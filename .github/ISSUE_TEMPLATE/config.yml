@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Ask a question
+    url: https://github.com/genestealer/everblu-meters-esp8266-improved/discussions/categories/q-a
+    about: Setup help, compatibility questions (meter models, utilities, countries) and anything that isn't a bug.
