@@ -212,6 +212,22 @@ void test_freq_reset_also_erases_the_legacy_radio_offset(void)
     TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.0f, FrequencyManager::getOffset());
 }
 
+void test_freq_reset_reports_a_refused_legacy_erase(void)
+{
+    // The carried-over offset could not be re-saved, so only the legacy key holds it.
+    StorageAbstraction::saveFloat("freq_offset", 0.140717f, 0xABCD);
+    beginManager();
+    fakeStorage().failSaves = true;
+    FrequencyManager::Calibration calibration;
+    FrequencyManager::initialiseCalibration(calibration, BASE_FREQ, "freq_20_0257750");
+    TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(calibration));
+    fakeStorage().failClears = true;
+
+    TEST_ASSERT_FALSE(FrequencyManager::clearCalibration());
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.140717f, FrequencyManager::getOffset());
+    TEST_ASSERT_NOT_NULL(fakeStorage().find("freq_offset"));
+}
+
 void test_freq_auto_scan_is_requested_only_while_uncalibrated(void)
 {
     beginManager();

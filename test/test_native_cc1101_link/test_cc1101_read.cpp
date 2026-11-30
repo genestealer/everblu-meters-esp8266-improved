@@ -226,6 +226,8 @@ void test_read_keeps_the_frequency_estimate_from_frame_sync(void)
 
     TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
     TEST_ASSERT_EQUAL_INT8(-5, data.freqest);
+    // The register really did move on, so the value above came from frame sync.
+    TEST_ASSERT_EQUAL_HEX8(0xF7, native_cc1101_detail::readRegister(nativeCC1101(), 0x32, true));
 }
 
 void test_read_transmits_the_wake_up_burst_then_the_interrogation(void)

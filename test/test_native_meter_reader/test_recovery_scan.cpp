@@ -65,3 +65,69 @@ void test_recovery_scan_follows_day_to_day_drift()
         TEST_ASSERT_LESS_THAN_INT_MESSAGE(150, (int)fakeRadio().calls.size(), message);
     }
 }
+
+// Tuned at either end of the persistable range, one side of the outward sweep runs out
+// first; the sweep must carry on along the other side and never leave the range.
+void test_recovery_scan_stays_inside_the_range_at_its_edges()
+{
+    const float edges[] = {0.150f, -0.150f};
+    for (float edge : edges)
+    {
+        startWithStoredOffset(edge);
+        fakeRadio().carrierFrequency = BASE + edge - (edge > 0 ? 0.012f : -0.012f);
+        fakeRadio().carrierWidthMHz = 0.001f;
+
+        runRecoveryScan();
+
+        TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found);
+        for (const auto &call : fakeRadio().calls)
+        {
+            TEST_ASSERT_TRUE(call.frequency >= BASE - 0.150f - STEP && call.frequency <= BASE + 0.150f + STEP);
+        }
+    }
+}
+
+namespace
+{
+    float g_carrier = 0.0f;
+
+    // One stray decode at the first frequency asked, then only near g_carrier.
+    tmeter_data readOneStrayThenCarrier()
+    {
+        get_meter_data_for_meter(20, 257750); // record the call
+        if (fakeRadio().calls.size() == 1) return FakeRadio::success();
+        return fabsf(fakeRadio().lastInitFrequency() - g_carrier) < 0.001f ? FakeRadio::success()
+                                                                          : FakeRadio::failure(ReadFailure::NoReply);
+    }
+
+    // Frames that pass every check except carrying a volume count as no answer.
+    tmeter_data readVolumeless()
+    {
+        get_meter_data_for_meter(20, 257750);
+        return fakeRadio().calls.size() == 1 ? FakeRadio::success() : FakeRadio::success(0);
+    }
+}
+
+// A false start during the local sweep resumes outward from where it was, not upward.
+void test_recovery_scan_resumes_outward_after_a_false_start()
+{
+    startWithStoredOffset(0.012f);
+    g_carrier = FrequencyManager::getTunedFrequency() + 0.0095f;
+    FrequencyManager::setMeterReadCallback(readOneStrayThenCarrier);
+
+    runRecoveryScan();
+
+    TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, g_carrier, FrequencyManager::getTunedFrequency());
+}
+
+void test_recovery_scan_ignores_replies_without_a_volume()
+{
+    startWithStoredOffset(0.012f);
+    FrequencyManager::setMeterReadCallback(readVolumeless);
+
+    runRecoveryScan();
+
+    TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::NotFound);
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.012f, FrequencyManager::getOffset());
+}

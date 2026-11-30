@@ -68,6 +68,10 @@ void test_follow_meter_scan_finds_a_meter_with_a_wide_band();
 void test_follow_meter_scan_finds_a_meter_whose_band_ends_at_the_first_hit();
 void test_recovery_scan_asks_the_saved_tuning_first();
 void test_recovery_scan_follows_day_to_day_drift();
+void test_recovery_scan_stays_inside_the_range_at_its_edges();
+void test_recovery_scan_resumes_outward_after_a_false_start();
+void test_recovery_scan_ignores_replies_without_a_volume();
+void test_freq_reset_reports_a_refused_legacy_erase(void);
 void test_auto_scan_on_failure_is_rearmed_by_the_next_scheduled_read(void);
 void test_auto_scan_on_failure_escalates_to_a_full_sweep(void);
 void test_auto_scan_on_failure_does_not_escalate_after_a_cancel(void);
@@ -267,6 +271,10 @@ int main(int, char **)
     RUN_TEST(test_follow_meter_scan_finds_a_meter_whose_band_ends_at_the_first_hit);
     RUN_TEST(test_recovery_scan_asks_the_saved_tuning_first);
     RUN_TEST(test_recovery_scan_follows_day_to_day_drift);
+    RUN_TEST(test_recovery_scan_stays_inside_the_range_at_its_edges);
+    RUN_TEST(test_recovery_scan_resumes_outward_after_a_false_start);
+    RUN_TEST(test_recovery_scan_ignores_replies_without_a_volume);
+    RUN_TEST(test_freq_reset_reports_a_refused_legacy_erase);
 
     return UNITY_END();
 }
