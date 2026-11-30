@@ -1,0 +1,78 @@
+# AGENTS.md
+
+Instructions for AI coding agents working in this repository. This file describes the current state only.
+
+## Read first
+
+The maintainer's machines have a private, git-ignored notes log at `private-notes/project-notes.md`. If it exists, read it before starting work. Record new lasting facts, decisions and changes there, following the rules at the top of that file, rather than in per-machine agent memory. Never copy secrets into it. If the file is not there (for example on a fork or a fresh clone), skip this section.
+
+## Project overview
+
+Reads Itron/Actaris EverBlu Cyble water and gas meters through a CC1101 433 MHz radio transceiver on an ESP8266 or ESP32. The readings go to Home Assistant. There are two deployment targets that share the same radio and protocol code:
+
+- standalone PlatformIO/Arduino firmware that publishes over MQTT (`src/`)
+- an ESPHome external component (`ESPHOME/components/everblu_meter/`)
+
+## Repository layout
+
+| Path | Purpose |
+| --- | --- |
+| `src/core/` | CC1101 driver, utils, logging, version (`version.h`) |
+| `src/services/` | Meter reading, scheduling, history, frequency calibration |
+| `src/adapters/` | Interfaces (`config_provider.h`, `data_publisher.h`, `time_provider.h`) and their MQTT, ESPHome and NTP implementations |
+| `ESPHOME/components/everblu_meter/` | Source for the ESPHome external component (C++ and Python) |
+| `ESPHOME/` | ESPHome YAML examples and the release-preparation scripts |
+| `ESPHOME-release/` | Generated output. Never edit by hand |
+| `.ci/esphome/` | ESPHome CI test configs and `prepare_examples.py` |
+| `include/private.h` | Device credentials (Wi-Fi, MQTT, meter serial). Git-ignored; `private.example.h` is the template |
+| `test/` | PlatformIO host (native) unit tests. See `test/README.md` |
+| `tests/esphome/` | pytest tests for the ESPHome component |
+| `docs/` | Design notes, datasheets and analysis. Not shipped |
+
+## Architecture
+
+- Adapter pattern: `src/adapters/` hides platform differences so the same service layer builds for MQTT and ESPHome.
+- The ESPHome component wraps the shared CC1101 and protocol code in an ESPHome `Component`/`Sensor` hierarchy. It does not duplicate `src/`.
+- `FrequencyManager` tunes the CC1101 carrier frequency at runtime to compensate for crystal drift.
+- Meters only answer during a daily time window; `ScheduleManager` aligns wake-ups to it.
+
+## Commands
+
+| Task | Command |
+| --- | --- |
+| Run everything CI runs (no hardware needed) | `pip install -r scripts/requirements-dev.txt` once, then `./scripts/run-tests.ps1 -Build` |
+| Build firmware | `pio run -e huzzah` (default, ESP8266) and `pio run -e esp32dev` |
+| Host unit tests (need a host GCC) | `pio test -e native`, `pio test -e native_esphome`, `pio test -e native_cc1101` |
+| ESPHome component tests | `pytest tests/esphome` |
+| Validate or build an ESPHome config | `esphome config <file>.yaml`, `esphome compile <file>.yaml` |
+| Lint and format | `pre-commit run --all-files` (ruff, yamllint, clang-format) |
+| Regenerate `ESPHOME-release/` | `./ESPHOME/prepare-component-release.ps1` (Windows) or `bash ./ESPHOME/prepare-component-release.sh` |
+
+## Branches and releases
+
+- `main` is the default branch and holds released code. `develop` is the working branch for the next minor version. Patch releases can be cut from `main`.
+- Tags are `vMAJOR.MINOR.PATCH`. Pushing a tag runs `.github/workflows/release.yml`. Never tag, push a tag or publish a release without the maintainer's approval.
+- `Closes #N` in a PR into `develop` does not close the issue, because the default branch is `main`. Close issues by hand or from the release PR into `main`.
+- Push only to `origin`. Never push to the `b4dpxl` or `upstream` remotes.
+- Use the GitHub CLI (`gh`) for issues, PRs, labels, milestones and releases.
+- `CHANGELOG.md` follows Keep a Changelog, with an `AI Metadata` YAML block per release. Curated notes go in `release_notes/RELEASE_NOTES_vX.Y.Z.md`. The full process is in `.github/skills/release/SKILL.md`.
+
+## Rules and conventions
+
+- Treat `ESPHOME-release/` as read-only. Change `src/` or `ESPHOME/components/everblu_meter/`, then regenerate it with the prepare script. CI fails if it is stale.
+- Keep ESP8266 compatibility (Arduino framework, no `std::` threading) unless a change is explicitly ESP32-only.
+- Do not treat a missing `include/private.h` as an error.
+- In `ESPHOME/components/everblu_meter/`, follow the upstream [ESPHome AGENTS.md](https://github.com/esphome/esphome/blob/dev/AGENTS.md). Rename YAML keys with `cv.rename_key` (see `CONTRIBUTING.md`).
+- General coding behaviour (surgical changes, simplicity first, verify before done): see [SKILL.md](SKILL.md).
+- Writing style for docs, comments, commit messages and anything written for the maintainer:
+  - UK English spelling (colour, behaviour, optimise, centre).
+  - No em dashes. Use a colon, comma, parentheses or separate sentences.
+  - Avoid the [signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing): puffery, "not only... but also", "moreover", vague attributions, needless summaries.
+  - Plain, direct language that matches the surrounding text.
+
+## Tool-specific files
+
+- `.github/copilot-instructions.md`: Copilot code review guidance (points back here).
+- `.github/instructions/`: path-specific Copilot instructions.
+- `.github/skills/`: the `release` and `apply-review` agent skills.
+- `.github/prompts/`: code review prompt files.

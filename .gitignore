@@ -69,6 +69,8 @@ issue-58-reply.md
 /temp
 # Third-party APKs, private correspondence and meter captures; never commit
 /research/
+# Maintainer's private agent notes (see AGENTS.md)
+/private-notes/
 
 # ESPHome build output from scripts/test_build_components
 .esphome/
