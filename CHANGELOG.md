@@ -150,7 +150,9 @@ scope_summary:
 
 - **CI checks what users copy.** A new `example-configs` job runs `esphome config` on every `ESPHOME/example-*.yaml`, pointed at the checked-out component by `.ci/esphome/prepare_examples.py`. Previously the examples triggered the workflow but were never validated.
 - **CI covers sub-devices.** New `test.esp8266-multi.yaml` declares two meters on one radio, each under its own `relation: via` sub-device. It fails without `relation:`.
-- **CI runs weekly against the newest ESPHome**, on `main` and on `develop`, so a breaking ESPHome release is caught even when nothing in this repository has changed.
+- **CI runs against the newest ESPHome weekly**, on `main` and on `develop`, so a breaking ESPHome release is caught even when nothing in this repository has changed.
+- **The ESPHome CI jobs use Python 3.13.** ESPHome 2026.7 and later need Python 3.12 or newer, so on Python 3.11 CI had quietly kept installing ESPHome 2026.6.5 and never tested a current release.
+- **The ESP32 and memory-size builds no longer pass `-v` to PlatformIO.** PlatformIO Core 6.2.0 fails verbose ESP32 builds with `TypeError: unsupported operand type(s) for +: '_Null' and 'str'` ([platformio-core#5516](https://github.com/platformio/platformio-core/issues/5516)).
 - **`research/` is ignored by Git.** It holds third-party APKs and private correspondence used for protocol research.
 
 ## [v3.5.0] - 2026-07-31

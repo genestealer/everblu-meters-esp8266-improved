@@ -88,7 +88,7 @@ jobs:
         id: build
         run: |
           # Build with verbose output
-          pio run -e ${{ matrix.environment.name }} -v 2>&1 | tee build-output.log
+          pio run -e ${{ matrix.environment.name }} 2>&1 | tee build-output.log
 
           # Extract memory usage from PlatformIO output
           # ESP8266/ESP32 reports: RAM:   [====      ]  45.2% (used 37084 bytes from 81920 bytes)
