@@ -21,6 +21,10 @@ void test_esphome_stop_reading_returns_to_idle(void);
 void test_esphome_reset_frequency_offset_retunes_and_publishes(void);
 void test_esphome_frequency_scan_publishes_the_new_offset(void);
 void test_esphome_statistics_are_republished_periodically(void);
+void test_esphome_read_publishes_the_corrected_wake_window(void);
+void test_esphome_read_without_esp_time_publishes_raw_window_only(void);
+void test_esphome_next_wake_and_sleep_roll_forward_once_passed(void);
+void test_esphome_scheduled_read_auto_aligns_to_the_corrected_window(void);
 
 void setUp(void) { esphomeReaderSetUp(); }
 
@@ -46,6 +50,11 @@ int main(int, char **)
     RUN_TEST(test_esphome_frequency_scan_publishes_the_new_offset);
     RUN_TEST(test_esphome_statistics_are_republished_periodically);
     RUN_TEST(test_esphome_calibration_is_per_meter_and_scan_is_exclusive);
+
+    RUN_TEST(test_esphome_read_publishes_the_corrected_wake_window);
+    RUN_TEST(test_esphome_read_without_esp_time_publishes_raw_window_only);
+    RUN_TEST(test_esphome_next_wake_and_sleep_roll_forward_once_passed);
+    RUN_TEST(test_esphome_scheduled_read_auto_aligns_to_the_corrected_window);
 
     return UNITY_END();
 }

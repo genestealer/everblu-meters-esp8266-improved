@@ -238,7 +238,16 @@ public:
     int historyPublishes = 0;
     std::vector<bool> historyAvailableFlags;
     int settingsPublishes = 0;
+    std::vector<std::string> readingTimes; // readingTime argument of each publishMeterSettings()
     int discoveryPublishes = 0;
+
+    struct WakeWindowPublish
+    {
+        MeterWakeWindow window;
+        time_t nextWakeUtc;
+        time_t nextSleepUtc;
+    };
+    std::vector<WakeWindowPublish> wakeWindows;
 
     void reset();
 
@@ -259,6 +268,7 @@ public:
     void publishMeterSettings(int meterYear, unsigned long meterSerial,
                               const char *schedule, const char *readingTime,
                               float frequency) override;
+    void publishWakeWindow(const MeterWakeWindow &window, time_t nextWakeUtc, time_t nextSleepUtc) override;
     void publishStatusMessage(const char *message) override;
     void publishRadioState(const char *state) override;
     void publishActiveReading(bool active) override;

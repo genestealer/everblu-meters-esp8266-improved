@@ -40,11 +40,12 @@ namespace
     {
         Sensor volume, battery, counter, rssi, rssiPercent, lqi, lqiPercent, frequency;
         Sensor totalAttempts, successfulReads, failedReads, uptime;
-        Sensor frequencyOffset, tunedFrequency, frequencyEstimate;
+        Sensor frequencyOffset, tunedFrequency, frequencyEstimate, clockOffset;
 
         TextSensor timeStart, timeEnd, status, error, radioState, timestamp, history;
         TextSensor version, meterSerial, meterYear, meterClock, meterModel;
         TextSensor readingSchedule, readingTimeUtc;
+        TextSensor wakeLocal, sleepLocal, nextWake, nextSleep;
 
         BinarySensor activeReading, radioConnected;
 
@@ -53,7 +54,7 @@ namespace
             Sensor *numeric[] = {&volume, &battery, &counter, &rssi, &rssiPercent, &lqi,
                                  &lqiPercent, &frequency, &totalAttempts, &successfulReads,
                                  &failedReads, &uptime, &frequencyOffset, &tunedFrequency,
-                                 &frequencyEstimate};
+                                 &frequencyEstimate, &clockOffset};
             for (Sensor *s : numeric)
             {
                 s->clear();
@@ -61,7 +62,8 @@ namespace
 
             TextSensor *text[] = {&timeStart, &timeEnd, &status, &error, &radioState,
                                   &timestamp, &history, &version, &meterSerial, &meterYear,
-                                  &meterClock, &meterModel, &readingSchedule, &readingTimeUtc};
+                                  &meterClock, &meterModel, &readingSchedule, &readingTimeUtc,
+                                  &wakeLocal, &sleepLocal, &nextWake, &nextSleep};
             for (TextSensor *t : text)
             {
                 t->clear();
@@ -112,6 +114,11 @@ namespace
         p.set_meter_year_sensor(&g_sensors.meterYear);
         p.set_meter_clock_sensor(&g_sensors.meterClock);
         p.set_meter_model_sensor(&g_sensors.meterModel);
+        p.set_wake_time_local_sensor(&g_sensors.wakeLocal);
+        p.set_sleep_time_local_sensor(&g_sensors.sleepLocal);
+        p.set_next_wake_time_sensor(&g_sensors.nextWake);
+        p.set_next_sleep_time_sensor(&g_sensors.nextSleep);
+        p.set_meter_clock_offset_sensor(&g_sensors.clockOffset);
         p.set_reading_schedule_sensor(&g_sensors.readingSchedule);
         p.set_reading_time_utc_sensor(&g_sensors.readingTimeUtc);
 
@@ -225,6 +232,55 @@ void test_pub_reading_publishes_frequency_estimate_in_khz(void)
     publisher().publishMeterReading(data, "t");
 
     TEST_ASSERT_FLOAT_WITHIN(0.001f, 12 * 1.587f, g_sensors.frequencyEstimate.last());
+}
+
+void test_pub_wake_window_publishes_all_corrected_sensors(void)
+{
+    MeterWakeWindow w;
+    w.espTimeValid = true;
+    w.meterClockValid = true;
+    w.clockOffsetMinutes = -63;
+    w.wakeLocalMinute = 9 * 60 + 3;
+    w.sleepLocalMinute = 19 * 60 + 3;
+    publisher().publishWakeWindow(w, 1749988800, 1750030200);
+
+    TEST_ASSERT_EQUAL_STRING("09:03", g_sensors.wakeLocal.last());
+    TEST_ASSERT_EQUAL_STRING("19:03", g_sensors.sleepLocal.last());
+    TEST_ASSERT_EQUAL_STRING("2025-06-15T12:00:00Z", g_sensors.nextWake.last());
+    TEST_ASSERT_EQUAL_STRING("2025-06-15T23:30:00Z", g_sensors.nextSleep.last());
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, -63.0f, g_sensors.clockOffset.last());
+}
+
+void test_pub_wake_window_without_esp_time_publishes_local_times_only(void)
+{
+    // No set ESP clock: the raw hours go out as local times, but there is no
+    // next instant and no offset, and 0 must not be published as the offset.
+    MeterWakeWindow w;
+    w.espTimeValid = false;
+    w.meterClockValid = true;
+    w.wakeLocalMinute = 8 * 60;
+    w.sleepLocalMinute = 18 * 60;
+    publisher().publishWakeWindow(w, 0, 0);
+
+    TEST_ASSERT_EQUAL_STRING("08:00", g_sensors.wakeLocal.last());
+    TEST_ASSERT_EQUAL_STRING("18:00", g_sensors.sleepLocal.last());
+    TEST_ASSERT_FALSE(g_sensors.nextWake.published());
+    TEST_ASSERT_FALSE(g_sensors.nextSleep.published());
+    TEST_ASSERT_FALSE(g_sensors.clockOffset.published());
+}
+
+void test_pub_wake_window_without_meter_clock_omits_the_offset(void)
+{
+    MeterWakeWindow w;
+    w.espTimeValid = true;
+    w.meterClockValid = false;
+    w.wakeLocalMinute = 8 * 60;
+    w.sleepLocalMinute = 18 * 60;
+    publisher().publishWakeWindow(w, 1749988800, 1750030200);
+
+    TEST_ASSERT_TRUE(g_sensors.nextWake.published());
+    TEST_ASSERT_TRUE(g_sensors.nextSleep.published());
+    TEST_ASSERT_FALSE(g_sensors.clockOffset.published());
 }
 
 void test_pub_reading_without_sensors_is_safe(void)

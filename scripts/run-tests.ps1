@@ -172,6 +172,7 @@ try {
             "--filter", "src/core/utils.cpp",
             "--filter", "src/adapters/implementations/esphome_data_publisher.cpp",
             "--filter", "src/services/frequency_manager.cpp",
+            "--filter", "src/services/meter_clock.cpp",
             "--filter", "src/services/meter_history.cpp",
             "--filter", "src/services/meter_reader.cpp",
             "--filter", "src/services/schedule_manager.cpp"
