@@ -133,7 +133,7 @@ scope_summary:
 release_type: patch
 base_branch: main
 release_branch: hotfix/esphome-device-relation
-includes_prs: []
+includes_prs: [176]
 scope_summary:
   - "No firmware behaviour changes; the version string is the only source change"
   - "ESPHome 2026.11 made `relation:` required on sub-devices, so the multi-meter example stopped validating"
