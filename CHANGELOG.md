@@ -12,6 +12,16 @@ Releases are created manually by tagging commits with version tags matching `v*.
 - Keep PR coverage explicit per release so branch-only work is auditable against merge history.
 - Add new versions below, not above this section.
 
+## [Unreleased]
+
+### Changed
+
+- README rewritten as a short landing page with a step-by-step onboarding guide (meter label to Energy dashboard) and a flowchart. Reference material moved to new pages: `docs/HARDWARE.md`, `docs/MQTT_FIRMWARE.md`, `docs/MQTT_TOPICS.md`, `docs/HOME_ASSISTANT.md`, `docs/TROUBLESHOOTING.md` and `docs/FRAME_VALIDATION.md`.
+
+### Fixed
+
+- Documentation statements that no longer matched the firmware: the first-boot frequency scan is off in `private.example.h`, auto-align uses the start of the wake window in the example file, the read counter wraps from 255 to 1, MQTT history is published as `liters_attributes` (there is no `history` topic), frames are 124 bytes, and leading zeros in the meter serial are accepted.
+
 ## [v3.6.0] - 2026-09-16
 
 ### AI Metadata
