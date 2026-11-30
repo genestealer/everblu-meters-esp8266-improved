@@ -222,7 +222,8 @@ public:
     /**
      * @brief Start a scan centred on the saved tuning rather than the configured base
      *
-     * Ordinary drift is recovered by a short local sweep. If that finds nothing the scan
+     * Ordinary drift is recovered by a short local sweep that starts at the saved tuning
+     * and steps outward, alternating above and below. If that finds nothing the scan
      * widens itself to the full range, so drift larger than the local window does not
      * leave the meter unreachable until someone presses Deep Scan by hand.
      */
@@ -297,6 +298,9 @@ private:
         int32_t seed = 0;           // Word where acquisition first got a response
         int32_t refineEnd = 0;      // Last word of the refinement window
         int32_t best = 0;           // Best candidate word found by the refinement
+        int32_t centre = 0;         // Outward sweep: the word it started from
+        int32_t ring = 0;           // Outward sweep: words visited after the centre
+        bool outward = false;       // Sweep outward from centre instead of upward from start
         int falseStarts = 0;        // Responses that refinement could not reproduce
         bool expandOnMiss = false;  // Recovery scan: widen to full range if local is empty
         bool finerFallback = false; // One finer acquisition pass is still available
@@ -351,6 +355,7 @@ private:
     static bool better(const Quality &candidate, const Quality &previous);
     static void finishScan(ScanOutcome outcome, const char *message);
     static void stepAcquire();
+    static void advanceOutward();
     static void stepRefine();
     static bool resumeAcquisition();
     static void stepVerify();

@@ -170,6 +170,7 @@ void FrequencyManager::startSweep(float centre, float range, float step)
     s_scan.current = s_scan.start;
     s_scan.step = (int32_t)lroundf(step / CC1101_MIN_STEP_MHZ);
     if (s_scan.step < 1) s_scan.step = 1;
+    s_scan.outward = false;
     s_scan.phase = ScanPhase::Acquire;
     LOG_I("everblu_meter", "Acquisition %.6f - %.6f MHz, %.3f kHz steps",
           s_scan.start * CC1101_MIN_STEP_MHZ, s_scan.end * CC1101_MIN_STEP_MHZ,
@@ -214,7 +215,36 @@ void FrequencyManager::beginRecoveryScan(StatusCallback callback)
     if (!isScanInProgress()) return;
     s_scan.expandOnMiss = true;
     startSweep(getTunedFrequency(), 0.020f, 0.001f);
+    // Ask where the meter last answered first, then step outward, alternating sides.
+    s_scan.outward = true;
+    s_scan.ring = 0;
+    s_scan.centre = (int32_t)lroundf(getTunedFrequency() / CC1101_MIN_STEP_MHZ);
+    if (s_scan.centre < s_scan.start) s_scan.centre = s_scan.start;
+    if (s_scan.centre > s_scan.end) s_scan.centre = s_scan.end;
+    s_scan.current = s_scan.centre;
     reportPhase("Local acquisition");
+}
+
+// Next word of an outward sweep (+1, -1, +2, -2 ... steps from the centre), skipping
+// words outside the window; past both edges it leaves current beyond the end.
+void FrequencyManager::advanceOutward()
+{
+    while (true)
+    {
+        s_scan.ring++;
+        const int32_t distance = ((s_scan.ring + 1) / 2) * s_scan.step;
+        if (s_scan.centre + distance > s_scan.end && s_scan.centre - distance < s_scan.start)
+        {
+            s_scan.current = s_scan.end + 1;
+            return;
+        }
+        const int32_t word = s_scan.centre + (s_scan.ring % 2 ? distance : -distance);
+        if (word >= s_scan.start && word <= s_scan.end)
+        {
+            s_scan.current = word;
+            return;
+        }
+    }
 }
 
 bool FrequencyManager::isScanInProgress() { return s_scan.phase != ScanPhase::Idle; }
@@ -324,6 +354,7 @@ void FrequencyManager::stepAcquire()
               s_scan.current * CC1101_MIN_STEP_MHZ, s_scan.refineEnd * CC1101_MIN_STEP_MHZ,
               MAP_STEP * CC1101_MIN_STEP_MHZ * 1000.0f);
     }
+    else if (s_scan.outward) advanceOutward();
     else if (s_scan.current == s_scan.end) s_scan.current++;
     else
     {
@@ -374,7 +405,8 @@ void FrequencyManager::stepRefine()
 bool FrequencyManager::resumeAcquisition()
 {
     if (++s_scan.falseStarts > MAX_FALSE_STARTS) return false;
-    s_scan.current = s_scan.seed + s_scan.step;
+    if (s_scan.outward) advanceOutward();
+    else s_scan.current = s_scan.seed + s_scan.step;
     s_scan.best = 0;
     s_scan.sample = Quality{};
     s_scan.bestQuality = Quality{};
