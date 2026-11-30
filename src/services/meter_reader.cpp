@@ -272,6 +272,19 @@ void MeterReader::loop()
         {
             triggerReading(true);
         }
+
+        // Roll Next Wake / Next Sleep forward once they pass, so they do not go
+        // stale while the device waits days for its next read. Only a window
+        // worked out against a set clock has next instants to refresh.
+        if (m_haveWakeWindow && m_wakeWindow.espTimeValid && m_timeProvider->isTimeSynced() &&
+            m_publisher != nullptr && m_publisher->isReady())
+        {
+            const time_t utcNow = m_timeProvider->getCurrentTime();
+            if (utcNow >= m_nextWakeUtc || utcNow >= m_nextSleepUtc)
+            {
+                publishWakeWindow();
+            }
+        }
     }
 
     // Publish statistics periodically
@@ -480,6 +493,32 @@ void MeterReader::handleSuccessfulRead(const tmeter_data &data)
     // Publish meter data
     m_publisher->publishMeterReading(data, iso8601);
 
+    // Wake window in real local time. An unset ESP clock is passed as 0 so the
+    // helper falls back to the raw hours and leaves the offset unknown.
+    const time_t utcForWindow = m_timeProvider->isTimeSynced() ? now : 0;
+    m_wakeWindow = MeterClock::compute(data.meter_time, data.time_start, data.time_end,
+                                       utcForWindow, m_config->getTimezoneOffsetMinutes());
+    m_haveWakeWindow = true;
+    if (m_wakeWindow.offsetKnown())
+    {
+        LOG_I("everblu_meter", "Meter clock offset %ld min; wake window %02d:%02d-%02d:%02d local",
+              (long)m_wakeWindow.clockOffsetMinutes,
+              m_wakeWindow.wakeLocalMinute / 60, m_wakeWindow.wakeLocalMinute % 60,
+              m_wakeWindow.sleepLocalMinute / 60, m_wakeWindow.sleepLocalMinute % 60);
+    }
+    else
+    {
+        LOG_I("everblu_meter", "Meter clock offset unknown (%s); using raw wake window %02d:00-%02d:00",
+              m_wakeWindow.espTimeValid ? "no meter clock in frame" : "ESP time not set",
+              data.time_start, data.time_end);
+    }
+    publishWakeWindow();
+
+    if (m_isScheduledRead && m_config->isAutoAlignReadingTime())
+    {
+        autoAlignToWakeWindow();
+    }
+
     // Published unconditionally: a reading that decoded no history must clear the
     // sensor rather than leave the previous reading's JSON in place.
     m_publisher->publishHistory(data.history, data.history_available);
@@ -497,6 +536,68 @@ void MeterReader::handleSuccessfulRead(const tmeter_data &data)
     m_readingInProgress = false;
 
     LOG_I("everblu_meter", "Data published successfully");
+}
+
+void MeterReader::publishWakeWindow()
+{
+    if (!m_haveWakeWindow || m_publisher == nullptr)
+        return;
+
+    m_nextWakeUtc = 0;
+    m_nextSleepUtc = 0;
+    if (m_wakeWindow.espTimeValid && m_timeProvider->isTimeSynced())
+    {
+        const time_t now = m_timeProvider->getCurrentTime();
+        const int tz = m_config->getTimezoneOffsetMinutes();
+        m_nextWakeUtc = MeterClock::nextOccurrenceUtc(m_wakeWindow.wakeLocalMinute, now, tz);
+        m_nextSleepUtc = MeterClock::nextOccurrenceUtc(m_wakeWindow.sleepLocalMinute, now, tz);
+    }
+
+    m_publisher->publishWakeWindow(m_wakeWindow, m_nextWakeUtc, m_nextSleepUtc);
+}
+
+void MeterReader::getReadingTimeUtc(int &hourUtc, int &minuteUtc) const
+{
+    int utcMinute = (m_readHourLocal * 60 + m_readMinuteLocal - m_config->getTimezoneOffsetMinutes()) % (24 * 60);
+    if (utcMinute < 0)
+        utcMinute += 24 * 60;
+    hourUtc = utcMinute / 60;
+    minuteUtc = utcMinute % 60;
+}
+
+void MeterReader::autoAlignToWakeWindow()
+{
+    // Start from the configured read minute every time so repeated alignment
+    // cannot keep adding the clock offset to the minute.
+    int configuredHourLocal = 0;
+    int configuredMinuteLocal = 0;
+    const int tz = m_config->getTimezoneOffsetMinutes();
+    ScheduleManager::localReadingTime(m_config->getReadHourUTC(), m_config->getReadMinuteUTC(), tz,
+                                      configuredHourLocal, configuredMinuteLocal);
+
+    const int aligned = ScheduleManager::alignedReadMinuteOfDay(
+        m_wakeWindow.wakeLocalMinute, m_wakeWindow.sleepLocalMinute, configuredMinuteLocal,
+        m_config->useAutoAlignMidpoint());
+    if (aligned < 0)
+    {
+        LOG_W("everblu_meter", "Cannot auto-align: meter wake window is empty");
+        return;
+    }
+
+    m_readHourLocal = aligned / 60;
+    m_readMinuteLocal = aligned % 60;
+
+    int utcHour = 0;
+    int utcMinute = 0;
+    getReadingTimeUtc(utcHour, utcMinute);
+
+    char utcBuf[8];
+    snprintf(utcBuf, sizeof(utcBuf), "%02d:%02d", utcHour, utcMinute);
+    LOG_I("everblu_meter", "Auto-aligned reading time to %02d:%02d local (%s UTC)",
+          m_readHourLocal, m_readMinuteLocal, utcBuf);
+
+    m_publisher->publishMeterSettings(m_config->getMeterYear(), m_config->getMeterSerial(),
+                                      m_config->getReadingSchedule(), utcBuf, m_config->getFrequency());
 }
 
 void MeterReader::handleFailedRead(ReadFailure reason)

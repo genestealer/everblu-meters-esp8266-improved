@@ -169,6 +169,51 @@ void ESPHomeDataPublisher::publishHistory(const uint32_t *history, bool historyA
 #endif
 }
 
+void ESPHomeDataPublisher::publishWakeWindow(const MeterWakeWindow &window, time_t nextWakeUtc, time_t nextSleepUtc)
+{
+#ifdef USE_ESPHOME
+    char buf[24];
+
+    if (wake_time_local_sensor_)
+    {
+        MeterClock::formatHHMM(window.wakeLocalMinute, buf, sizeof(buf));
+        wake_time_local_sensor_->publish_state(buf);
+    }
+
+    if (sleep_time_local_sensor_)
+    {
+        MeterClock::formatHHMM(window.sleepLocalMinute, buf, sizeof(buf));
+        sleep_time_local_sensor_->publish_state(buf);
+    }
+
+    // Without a set ESP clock the next instants cannot be placed in time, so the
+    // previous values are left as they are rather than replaced with a guess.
+    if (window.espTimeValid)
+    {
+        if (next_wake_time_sensor_ && nextWakeUtc != 0)
+        {
+            MeterClock::formatIsoUtc(nextWakeUtc, buf, sizeof(buf));
+            next_wake_time_sensor_->publish_state(buf);
+        }
+        if (next_sleep_time_sensor_ && nextSleepUtc != 0)
+        {
+            MeterClock::formatIsoUtc(nextSleepUtc, buf, sizeof(buf));
+            next_sleep_time_sensor_->publish_state(buf);
+        }
+    }
+
+    // An unknown offset is not published as 0, which would claim the clock is exact.
+    if (meter_clock_offset_sensor_ && window.offsetKnown())
+    {
+        meter_clock_offset_sensor_->publish_state(window.clockOffsetMinutes);
+    }
+#else
+    (void)window;
+    (void)nextWakeUtc;
+    (void)nextSleepUtc;
+#endif
+}
+
 void ESPHomeDataPublisher::publishWiFiDetails(const char *ip, int rssi, int signalPercent,
                                               const char *mac, const char *ssid, const char *bssid)
 {
