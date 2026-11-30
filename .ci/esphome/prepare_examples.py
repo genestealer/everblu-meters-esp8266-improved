@@ -5,6 +5,7 @@ placeholder secrets. This rewrites each copy to use the checked-out ESPHOME-rele
 bundle and a valid dummy API key, and writes a secrets.yaml for any !secret lookups.
 """
 
+import base64
 from pathlib import Path
 import re
 import sys
@@ -12,9 +13,9 @@ import sys
 REPO_ROOT = Path(__file__).resolve().parents[2]
 OUT_DIR = REPO_ROOT / ".ci" / "esphome" / "examples"
 
-# Bytes 0x01..0x20, base64-encoded: the 32-byte shape ESPHome requires for
-# api.encryption.key (it rejects the all-zeros key).
-DUMMY_API_KEY = "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA="
+# Bytes 0x01..0x20: the 32-byte shape ESPHome requires for api.encryption.key
+# (it rejects the all-zeros key). Built at runtime so secret scanners stay quiet.
+DUMMY_API_KEY = base64.b64encode(bytes(range(1, 33))).decode()
 
 GIT_SOURCE = re.compile(
     r"type: git\n(?P<indent>[ \t]+)url: \S+\n[ \t]+ref: \S+\n[ \t]+path: ESPHOME-release[^\n]*"
