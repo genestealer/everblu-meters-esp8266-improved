@@ -1,82 +1,73 @@
 name: "Bug report"
-description: "Report a problem and include required details"
+description: "Something isn't working"
 title: "[Bug]: <short summary>"
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting a bug! Please complete all required fields.
-
-        • Tell us whether you use the ESPHome integration or the MQTT integration.
-        • Attach DEBUG-level logs. See docs/LOGGING_SYSTEM.md for guidance.
-        • Attach the diagnostic / self-test output. This is the single most useful thing you can
-          include: it tells a wiring fault apart from an RF problem in one step. See the
-          "Diagnostic report" field below for how to generate it.
+        Please paste the diagnostic report and a debug log. Between them they show your firmware
+        version, radio wiring and what the radio did, so you don't need to type those out.
 
   - type: dropdown
     id: integration
     attributes:
       label: Integration type
-      description: Which integration are you using with this project?
       options:
         - ESPHome
         - MQTT
-        - Both (ESPHome + MQTT)
-        - Other / Unsure
     validations:
       required: true
 
-  - type: input
-    id: firmware_version
+  - type: textarea
+    id: description
     attributes:
-      label: Firmware version (EVERBLU_FW_VERSION)
-      description: Found in src/core/version.h or shown at startup in logs.
+      label: What happened?
+      description: What went wrong, and what did you expect to happen?
     validations:
       required: true
 
-  - type: dropdown
-    id: chip_family
+  - type: textarea
+    id: diagnostic_report
     attributes:
-      label: Chip family
-      description: Select the microcontroller family.
-      options:
-        - ESP8266
-        - ESP32
-        - Other
+      label: Diagnostic report
+      description: |
+        - **ESPHome:** add `diagnostic_report_button:` to your `everblu_meter:` block, reflash, then press **Diagnostic Report** with the log open.
+        - **MQTT:** press **Diagnostic Report** on the device in Home Assistant.
+
+        Copy the whole `===== EverBlu diagnostic report =====` block. You can blank out your meter serial.
+      render: shell
     validations:
       required: true
 
-  - type: input
-    id: chip_family_other
+  - type: textarea
+    id: logs
     attributes:
-      label: If "Other", enter chip family
-      placeholder: e.g. RP2040
-      description: Only fill this if you selected "Other" above.
+      label: Debug log
+      description: "A DEBUG-level log covering at least one read attempt. For ESPHome, set `logger: level: DEBUG` and `debug_cc1101: true`."
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: setup
+    attributes:
+      label: Setup
+      value: |-
+        - Board and radio module:
+        - Antenna:
+        - Distance to the meter, and any walls in between:
+        - ESPHome version (if used):
+        - Frequency scan tried? Result:
     validations:
       required: false
 
-  - type: dropdown
-    id: board_model
+  - type: textarea
+    id: config
     attributes:
-      label: Board / Model
-      description: Select your board from the supported PlatformIO environments or choose "Other".
-      options:
-        - Adafruit HUZZAH ESP8266 (huzzah)
-        - WeMos D1 Mini Pro (d1_mini_pro)
-        - WeMos D1 Mini (d1_mini)
-        - NodeMCU v2 (ESP-12E) (nodemcuv2)
-        - ESP32 DevKit (esp32dev)
-        - Other (not listed)
-    validations:
-      required: true
-
-  - type: input
-    id: board_model_other
-    attributes:
-      label: If "Other", enter model name
-      placeholder: e.g., TTGO T-Display, custom board
-      description: Only fill this if you selected "Other" above.
+      label: Configuration
+      description: Your ESPHome YAML or `private.h`, with Wi-Fi details, passwords and other secrets removed.
+      render: yaml
     validations:
       required: false
 
@@ -85,107 +76,7 @@ body:
     attributes:
       label: Checklist
       options:
-        - label: I have searched the existing issues for duplicates
+        - label: I've searched existing issues
           required: true
-        - label: I am using the latest release or recent commit
+        - label: I'm on the latest release
           required: true
-
-  - type: textarea
-    id: versions
-    attributes:
-      label: Versions / environment
-      description: ESPHome version, firmware commit/branch, PlatformIO version, Home Assistant version (if applicable), OS, etc.
-      render: text
-    validations:
-      required: false
-
-  - type: textarea
-    id: hardware
-    attributes:
-      label: Hardware details
-      description: Board model (ESP8266 variant), CC1101 module details, wiring, power, antenna, distance from meter, etc.
-      render: text
-    validations:
-      required: false
-
-  - type: textarea
-    id: diagnostic_questions
-    attributes:
-      label: Diagnostic questions (helps us narrow down the issue)
-      description: Please answer these questions to help diagnose the problem.
-      value: |-
-        - How far is the CC1101 radio from the water/gas meter? (distance in meters)
-        - Have you tried moving the radio closer to the meter (e.g., within 2-3 meters) to test if distance/signal is the issue?
-        - Are there any walls, metal obstacles, or other RF sources between the radio and meter?
-        - What type of antenna does your CC1101 module have (wire, PCB trace, external)?
-        - Have you tried running a frequency scan to find a better frequency? (See QUICK_REFERENCE.md or ESPHOME_INTEGRATION_GUIDE.md for how to trigger the scan button)
-        - Have you tried using the **Reset Frequency Offset** button/command to clear any stored calibration and let the radio re-lock from scratch?
-      render: text
-    validations:
-      required: false
-
-  - type: textarea
-    id: config
-    attributes:
-      label: Minimal configuration
-      description: Provide a minimal YAML/CPP config that reproduces the problem (redact secrets).
-      placeholder: |
-        ```yaml
-        # Your ESPHome/config YAML here
-        ```
-      render: yaml
-    validations:
-      required: false
-
-
-  - type: textarea
-    id: description
-    attributes:
-      label: Description
-      description: What happened, and what did you expect to happen?
-      placeholder: Clear and concise description of the issue.
-    validations:
-      required: true
-
-  - type: textarea
-    id: diagnostic_report
-    attributes:
-      label: Diagnostic report / self-test output (REQUIRED)
-      description: |
-        **ESPHome users:** add `diagnostic_report_button:` to your `everblu_meter:` block (see
-        `ESPHOME/example-water-meter.yaml`), reflash, then press the **Diagnostic Report** button in
-        Home Assistant while the ESPHome log stream is open.
-
-        **MQTT users:** press the **Diagnostic Report** button on the device in Home Assistant, or
-        publish `report` to `everblu/cyble/<meter-serial>/diagnostic_report`. Then read it back from
-        the `Diagnostic Report` sensor: open Developer tools -> States, select the entity and copy its
-        `report` attribute. It is also written to the log if you have the serial monitor open at
-        115200 baud (`pio device monitor`) or the WiFi serial monitor connected
-        (`telnet <device-ip> 23`, see docs/WIFI_SERIAL_MONITOR.md).
-
-        Either way, copy the whole `===== EverBlu diagnostic report =====` block. Both builds produce
-        the same format, and it works even when the radio never came up.
-
-        Redact your meter serial and any credentials if you would rather not share them.
-      placeholder: |
-        ```
-        <paste the diagnostic report or boot self-test output here>
-        ```
-      render: shell
-    validations:
-      required: true
-
-  - type: textarea
-    id: logs
-    attributes:
-      label: Debug logs (REQUIRED)
-      description: |
-        Please paste DEBUG-level logs that capture the issue. Redact any sensitive information.
-        See docs/LOGGING_SYSTEM.md for how to enable and collect detailed logs.
-      placeholder: |
-        ```
-        <paste logs here>
-        ```
-      render: shell
-    validations:
-      required: true
