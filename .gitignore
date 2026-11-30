@@ -72,3 +72,6 @@ issue-58-reply.md
 # ESPHome build output from scripts/test_build_components
 .esphome/
 .ci/esphome/*/.gitignore
+
+# Added by ggshield
+.cache_ggshield
