@@ -229,10 +229,10 @@ timezone_offset: -420  # US Pacific PDT (UTC-7) - Summer
 
 #### Time Alignment
 
-| Parameter             | Type | Default | Description                       |
-| --------------------- | ---- | ------- | --------------------------------- |
-| `auto_align_time`     | bool | `true`  | Align readings to configured time |
-| `auto_align_midpoint` | bool | `true`  | Use midpoint of reading window    |
+| Parameter             | Type | Default | Description                                                                         |
+| --------------------- | ---- | ------- | ----------------------------------------------------------------------------------- |
+| `auto_align_time`     | bool | `true`  | Move the read time into the meter's wake window, corrected for the meter's clock    |
+| `auto_align_midpoint` | bool | `true`  | Aim for the middle of the wake window instead of its start                          |
 
 #### Retry Configuration
 
@@ -303,11 +303,10 @@ The component exposes sensors for monitoring your meter:
 | `rssi_percentage`  | %       | Signal strength as percentage (0-100) | `measurement`      |
 | `lqi`              | -       | Link quality indicator (0-127, lower is better) | `measurement`      |
 | `lqi_percentage`   | %       | Link quality as percentage (0-100)    | `measurement`      |
-| `time_start`       | ms      | Reading start timestamp               | `measurement`      |
-| `time_end`         | ms      | Reading end timestamp                 | `measurement`      |
 | `total_attempts`   | -       | Total read attempts                   | `total_increasing` |
 | `successful_reads` | -       | Number of successful reads            | `total_increasing` |
 | `failed_reads`     | -       | Number of failed reads                | `total_increasing` |
+| `meter_clock_offset` | min   | Minutes the meter's clock is ahead (+) or behind (-) local time | `measurement`      |
 
 ### Text Sensors
 
@@ -317,6 +316,9 @@ The component exposes sensors for monitoring your meter:
 | `error`       | Last error message                | Error description or empty              |
 | `radio_state` | Current radio state               | `Init`, `Scanning`, `Receiving`, `Idle` |
 | `timestamp`   | Last successful reading timestamp | ISO 8601 format                         |
+| `time_start` / `time_end` | Wake/sleep hour on the meter's own clock | `HH:MM`                   |
+| `wake_time_local` / `sleep_time_local` | Wake/sleep time corrected to local time | `HH:MM`        |
+| `next_wake_time` / `next_sleep_time` | Next time the meter starts/stops answering | ISO 8601 format |
 
 ### Binary Sensors
 

@@ -598,7 +598,7 @@ EverbluMeterComponent (ESPHome)
 - **wake_time_local** / **sleep_time_local** - The meter's wake window corrected for its clock error, as local `HH:MM` (diagnostic)
 - **next_wake_time** / **next_sleep_time** - Next time the meter starts / stops answering, as timestamps (diagnostic). Rolled forward as soon as they pass
 - **reading_schedule_sensor** - Active reading schedule
-- **reading_time_utc_sensor** - Configured reading time (UTC)
+- **reading_time_utc_sensor** - Read time in use (UTC). Starts at the configured time and moves when auto-align puts it inside the meter's wake window
 
 ### Binary Sensors
 
@@ -751,7 +751,7 @@ This will output detailed hex dumps of the decoded frame, helping identify:
 
 1. **Check hardware connections** (see hardware setup section)
 2. **Verify frequency**: Try frequency scan button
-3. **Check wake window**: Meter may only respond during specific hours
+3. **Check wake window**: Meter may only respond during specific hours. After one good read, `wake_time_local` and `sleep_time_local` show those hours in your local time
 4. **Increase retries**: `max_retries: 15`
 
 ### Signal Quality Issues
