@@ -8,13 +8,16 @@
  *
  * Algorithm summary
  * -----------------
- * The meter transmits every data bit four times (4× oversampling):
- *   logical '1' → 0xF0 on air  (1111 0000 in binary, MSB first)
- *   logical '0' → 0x0F on air  (0000 1111 in binary)
- * Each byte is framed: 1 start bit (0) + 8 data bits (LSB first) + 3 stop
- * bits (1).  The decoder counts consecutive same-polarity samples, divides
- * by four to recover the original bit count, strips start/stop bits, and
- * reconstructs bytes MSB-first.
+ * The meter sends plain NRZ at 2.4 kbps. The CC1101 receives at 9.6 kbps, so
+ * each bit on air arrives as about four equal samples (4x oversampling is a
+ * receiver technique, not a property of the signal).
+ * Each byte is framed: 1 start bit (0) + 8 data bits (LSB first) + stop bits
+ * (1). The meter sends 2 stop bits plus a short idle; we send 3. The decoder
+ * counts consecutive same-polarity samples, divides by four to recover the
+ * original bit count, strips start/stop bits, and reconstructs bytes
+ * MSB-first. It does not check the first stop position, counts a 0 in the
+ * second as a framing error and takes a 0 from the third on as the next start
+ * bit.
  */
 
 #include "radian_decoder.h"
