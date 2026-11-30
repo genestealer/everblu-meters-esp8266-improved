@@ -66,6 +66,9 @@ jobs:
           # Two meters on one radio, grouped under HA sub-devices
           - id: esp8266-multi
             config: .ci/esphome/everblu_meter/test.esp8266-multi.yaml
+          # No native API (MQTT only): the meter reader must still start
+          - id: esp8266-no-api
+            config: .ci/esphome/everblu_meter/test.esp8266-no-api.yaml
           # Legacy GDO2 opt-out path - disable_gdo2_fifo_management: true
           - id: esp8266-legacy-gdo2
             config: .ci/esphome/everblu_meter/test.esp8266-legacy-gdo2.yaml
@@ -148,6 +151,9 @@ jobs:
           # Xtensa / Arduino - two meters on one radio, grouped under HA sub-devices
           - id: esp8266-multi
             config: .ci/esphome/everblu_meter/test.esp8266-multi.yaml
+          # Xtensa / Arduino - no native API (MQTT only)
+          - id: esp8266-no-api
+            config: .ci/esphome/everblu_meter/test.esp8266-no-api.yaml
           # Xtensa / Arduino - legacy GDO2 polling (disable_gdo2_fifo_management: true)
           - id: esp8266-legacy-gdo2
             config: .ci/esphome/everblu_meter/test.esp8266-legacy-gdo2.yaml

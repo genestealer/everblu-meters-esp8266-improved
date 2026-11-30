@@ -328,8 +328,9 @@ private:
 
     // Constants
     static constexpr float FREQEST_TO_MHZ = 0.001587;     // ~1.59 kHz per LSB (26 MHz crystal)
-    static constexpr float MIN_OFFSET = -0.1;             // Min offset: -100 kHz
-    static constexpr float MAX_OFFSET = 0.1;              // Max offset: +100 kHz
+    // Must cover the default deep-scan sweep (+/-150 kHz), or a saved offset is rejected on reload (#158)
+    static constexpr float MIN_OFFSET = -0.150f;
+    static constexpr float MAX_OFFSET = 0.150f;
     static constexpr float ADAPT_MIN_ERROR_KHZ = 2.0;     // Min error to trigger adaptation (kHz)
     static constexpr float ADAPT_CORRECTION_FACTOR = 0.5; // Apply 50% correction to avoid oscillation
     static constexpr int MISS_TOLERANCE = 5;              // Consecutive misses that close the response window

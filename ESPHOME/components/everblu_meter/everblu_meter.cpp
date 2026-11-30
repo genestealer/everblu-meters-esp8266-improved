@@ -266,6 +266,14 @@ void EverbluMeterComponent::republish_initial_states() {
   }
 }
 
+void EverbluMeterComponent::initialize_meter_reader_() {
+  this->apply_radio_context();
+  this->meter_reader_->begin();
+  FrequencyManager::setAdaptiveThreshold(this->adaptive_threshold_);
+  this->meter_initialized_ = true;
+  ESP_LOGI(TAG, "Meter reader initialized successfully");
+}
+
 void EverbluMeterComponent::loop() {
   // Let the meter reader handle its periodic tasks
   if (this->meter_reader_ != nullptr) {
@@ -282,14 +290,7 @@ void EverbluMeterComponent::loop() {
       // Initialize meter reader if not already done
       if (!this->meter_initialized_ && is_ha_connected) {
         ESP_LOGI(TAG, "Home Assistant connected, initializing meter reader");
-        this->apply_radio_context();
-        this->meter_reader_->begin();
-
-        // Set adaptive frequency tracking threshold
-        FrequencyManager::setAdaptiveThreshold(this->adaptive_threshold_);
-
-        this->meter_initialized_ = true;
-        ESP_LOGI(TAG, "Meter reader initialized successfully");
+        this->initialize_meter_reader_();
       }
 
       // Republish initial states when HA connects (if already initialized)
@@ -306,6 +307,17 @@ void EverbluMeterComponent::loop() {
           this->meter_reader_->setHAConnected(false);
         }
         this->last_api_client_count_ = false;
+      }
+    }
+#else
+    // Without the native API there is no Home Assistant connection to wait for (#171).
+    if (!this->meter_initialized_) {
+#ifdef USE_NETWORK
+      if (network::is_connected())
+#endif
+      {
+        ESP_LOGI(TAG, "No native API configured, initializing meter reader");
+        this->initialize_meter_reader_();
       }
     }
 #endif

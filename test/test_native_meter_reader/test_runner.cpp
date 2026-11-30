@@ -58,6 +58,7 @@ void test_stop_reading_cancels_a_scan_with_no_read_in_progress(void);
 void test_freq_begin_without_callbacks_is_refused(void);
 void test_freq_begin_starts_uncalibrated_when_storage_is_empty(void);
 void test_freq_offset_survives_a_reboot(void);
+void test_freq_offset_found_by_a_full_width_scan_survives_a_reboot(void);
 void test_freq_offset_outside_the_valid_range_is_discarded(void);
 void test_freq_offset_with_a_wrong_magic_is_discarded(void);
 void test_freq_auto_scan_is_requested_only_while_uncalibrated(void);
@@ -146,6 +147,7 @@ int main(int, char **)
     RUN_TEST(test_freq_begin_without_callbacks_is_refused);
     RUN_TEST(test_freq_begin_starts_uncalibrated_when_storage_is_empty);
     RUN_TEST(test_freq_offset_survives_a_reboot);
+    RUN_TEST(test_freq_offset_found_by_a_full_width_scan_survives_a_reboot);
     RUN_TEST(test_freq_offset_outside_the_valid_range_is_discarded);
     RUN_TEST(test_freq_offset_with_a_wrong_magic_is_discarded);
     RUN_TEST(test_freq_auto_scan_is_requested_only_while_uncalibrated);

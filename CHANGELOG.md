@@ -12,6 +12,32 @@ Releases are created manually by tagging commits with version tags matching `v*.
 - Keep PR coverage explicit per release so branch-only work is auditable against merge history.
 - Add new versions below, not above this section.
 
+## [v3.5.2] - 2026-11-30
+
+### AI Metadata
+
+```yaml
+release_type: patch
+base_branch: main
+release_branch: hotfix/v3.5.2
+includes_prs: []
+scope_summary:
+  - "Bug fixes backported to v3.5.x while v3.6.0 is held for a stability investigation of develop"
+  - "Saved frequency offsets between 100 and 150 kHz now survive a reboot (#158)"
+  - "The standalone ESP32 build can save its frequency offset at all (#173)"
+  - "An ESPHome configuration without an api: section now starts the meter reader (#171)"
+```
+
+### Fixed
+
+- **A frequency offset between 100 and 150 kHz now survives a reboot** ([#158](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/158)). The deep scan sweeps ±150 kHz, but a stored offset was only accepted on load if it was within ±100 kHz. A meter that needed, say, 140 kHz was found and read once, then the offset was discarded at the next boot with `Invalid freq_offset value ... out of range [-0.10, 0.10]` and every read failed until the next scan. The load range now matches the scan range. Diagnosed and tested on hardware by @nlandeker; reported by @romek2000 and @rommess.
+- **The standalone ESP32 build saves its frequency offset** ([#173](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/173)). The magic number was stored under a separate `freq_offset_magic` key, which is longer than the 15 characters ESP32 NVS allows, so the save failed with `KEY_TOO_LONG` while the log still reported success. After a reboot the offset was rejected as `magic mismatch`. The magic number and offset are now stored together in one entry under the original key, and over-long keys are refused with an error. Nothing needs migrating because the old layout never saved successfully. Reported by @carbon-astatine. The ESP8266 and ESPHome builds were not affected.
+- **ESPHome configurations without an `api:` section now start the meter reader** ([#171](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/171)). Start-up waited for a Home Assistant API connection, and that code is compiled out when there is no `api:` section, so the radio was never initialised: the carrier read 0 MHz and scans failed with `Radio init callback not set`. Without the API the meter reader now starts once the network is connected. Diagnosed by @DenisMartin0.
+
+### Changed
+
+- **CI compiles a configuration without `api:`** (`test.esp8266-no-api.yaml`, MQTT only) so the start-up path for #171 stays covered.
+
 ## [v3.5.1] - 2026-11-30
 
 ### AI Metadata

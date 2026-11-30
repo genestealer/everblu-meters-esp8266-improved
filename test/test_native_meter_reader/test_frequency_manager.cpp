@@ -152,6 +152,24 @@ void test_freq_offset_survives_a_reboot(void)
     TEST_ASSERT_FLOAT_WITHIN(0.000001f, BASE_FREQ - 0.0175f, FrequencyManager::getTunedFrequency());
 }
 
+void test_freq_offset_found_by_a_full_width_scan_survives_a_reboot(void)
+{
+    // #158: scans sweep +/-150 kHz, so a saved offset beyond 100 kHz must reload.
+    beginManager();
+    FrequencyManager::saveFrequencyOffset(0.140717f);
+
+    FrequencyManager::setOffset(0.0f);
+    beginManager();
+
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.140717f, FrequencyManager::getOffset());
+
+    FrequencyManager::saveFrequencyOffset(-0.149f);
+    FrequencyManager::setOffset(0.0f);
+    beginManager();
+
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, -0.149f, FrequencyManager::getOffset());
+}
+
 void test_freq_offset_outside_the_valid_range_is_discarded(void)
 {
     // A corrupted cell must not tune the radio hundreds of kHz away.
