@@ -173,7 +173,7 @@ body:
         ```
       render: shell
     validations:
-      required: false
+      required: true
 
   - type: textarea
     id: logs
@@ -188,4 +188,4 @@ body:
         ```
       render: shell
     validations:
-      required: false
+      required: true
