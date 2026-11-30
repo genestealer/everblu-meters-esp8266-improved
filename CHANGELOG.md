@@ -14,13 +14,19 @@ Releases are created manually by tagging commits with version tags matching `v*.
 
 ## [Unreleased]
 
+### Added
+
+- Sensors for the meter's wake window in real local time ([#185](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/185)). The meter reports its wake and sleep hours on its own clock, which is often wrong (drift, no summer time, another zone). Each read now compares that clock with the device's time and publishes, as diagnostic entities on both builds: Wake Time (Local), Sleep Time (Local), Next Wake, Next Sleep and Meter Clock Offset (minutes). MQTT topics are `wake_time_local`, `sleep_time_local`, `next_wake`, `next_sleep` and `meter_clock_offset`; ESPHome keys are `wake_time_local`, `sleep_time_local`, `next_wake_time`, `next_sleep_time` and `meter_clock_offset`. Without a meter clock in the frame the meter's hours are used as they are and no offset is published. Without a set device clock (a manual read before time sync) only the local wake and sleep times are published.
+
 ### Changed
 
+- Auto-align now moves the read time into the wake window corrected for the meter's clock error, to the minute, instead of using the meter's hours as local time ([#185](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/185)). If your meter's clock is out, the aligned read time will move.
 - README rewritten as a short landing page with a step-by-step onboarding guide (meter label to Energy dashboard) and a flowchart. Reference material moved to new pages: `docs/HARDWARE.md`, `docs/MQTT_FIRMWARE.md`, `docs/MQTT_TOPICS.md`, `docs/HOME_ASSISTANT.md`, `docs/TROUBLESHOOTING.md` and `docs/FRAME_VALIDATION.md`.
 - The frequency offset is no longer adjusted from the radio's frequency estimate (FREQEST) after each read ([#179](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/179)). Read at frame sync it shows -1 or 0 at any tuning, so it cannot follow drift; v3.5.x read it after the frame, where it sat near its limit and moved the offset about 7 kHz per read. `adaptive_threshold` (ESPHome) and `ADAPTIVE_THRESHOLD` (MQTT) now have no effect. The Frequency Estimate sensor is still published.
 
 ### Fixed
 
+- ESPHome: `auto_align_time` had no effect. It was accepted in the configuration but the scheduled read time was never moved into the meter's wake window. It now is, after each scheduled read, and Reading Time (UTC) shows the aligned time, including after Home Assistant reconnects ([#185](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/185)). `auto_align_time` defaults to `true`, so ESPHome users may see their read time move.
 - Documentation statements that no longer matched the firmware: the first-boot frequency scan is off in `private.example.h`, auto-align uses the start of the wake window in the example file, the read counter wraps from 255 to 0, MQTT history is published as `liters_attributes` (there is no `history` topic), frames are 124 bytes, and leading zeros in the meter serial are accepted.
 - Frequency scans failed on some meters even though the meter was answering ([#179](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/179)). After refining around the first response, the scan verified 9.5 kHz below the last frequency that answered, and some meters do not reply that far below. Verification now uses the frequency nearest the last answer. The failed scan put the tuning back where it started, so readings were missed until the next scan.
 - Upgrading from v3.5.x kept no frequency calibration on the ESPHome build ([#179](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/179)). v3.5.x saved one offset for the radio; each meter now adopts it on first boot. Reset Frequency Offset removes the old value too, so a reset still sticks after a reboot.

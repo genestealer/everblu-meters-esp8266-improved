@@ -131,6 +131,8 @@ All settings go in `include/private.h`. "Example value" is what `private.example
 
 The firmware keeps its clock in UTC. The resolved read time is published to `everblu/cyble/<serial>/reading_time`, and the boot log prints the UTC time, your offset and the resulting local time.
 
+The meter reports its wake window on its own clock, which is often out by minutes or hours. Auto-align corrects for that using the meter clock decoded from each reading, so the read lands inside the window in your local time. The corrected window is published as diagnostic sensors; see [Meter clock and the local wake window](MQTT_TOPICS.md#meter-clock-and-the-local-wake-window).
+
 ### Radio and frequency
 
 | Setting                        | Example value | If omitted | Purpose                                                                                                              |

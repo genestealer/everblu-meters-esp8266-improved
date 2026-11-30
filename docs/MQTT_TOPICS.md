@@ -17,8 +17,8 @@ With Home Assistant discovery enabled (`ENABLE_HA_DISCOVERY 1`, the default), ev
 | `RSSI (%)`   | `rssi_percentage` | The same value as a percentage. See the note below.         |
 | `LQI`        | `lqi`             | Raw link quality indicator (0-127, lower is better).        |
 | `LQI (%)`    | `lqi_percentage`  | Link quality inverted so that higher is better.             |
-| `Time Start` | `time_start`      | Time the meter's radio wakes up, as `HH:MM`.                |
-| `Time End`   | `time_end`        | Time the meter's radio goes to sleep, as `HH:MM`.           |
+| `Time Start` | `time_start`      | Radio wake time, `HH:MM` on the meter's own clock.          |
+| `Time End`   | `time_end`        | Radio sleep time, `HH:MM` on the meter's own clock.         |
 | `Timestamp`  | `timestamp`       | ISO 8601 timestamp of the last reading.                     |
 | `Meter Time` | `meter_time`      | The meter's own real-time clock, decoded from the frame.    |
 | `Meter Type` | `meter_type`      | The meter's type/identifier string, decoded from the frame. |
@@ -49,8 +49,22 @@ Two more topics have no entity of their own:
 | `Meter Serial`       | `everblu_meter_serial`    | Serial number parsed from `METER_CODE`.                     |
 | `Reading Schedule`   | `reading_schedule`        | Configured schedule, for example `Monday-Friday`.           |
 | `Reading Time (UTC)` | `reading_time`            | Resolved daily read time in UTC, which may be auto-aligned. |
+| `Wake Time (Local)`  | `wake_time_local`         | Time the meter starts answering, as local `HH:MM`.          |
+| `Sleep Time (Local)` | `sleep_time_local`        | Time the meter stops answering, as local `HH:MM`.           |
+| `Next Wake`          | `next_wake`               | Next time the meter starts answering, ISO 8601 UTC.         |
+| `Next Sleep`         | `next_sleep`              | Next time the meter stops answering, ISO 8601 UTC.          |
+| `Meter Clock Offset` | `meter_clock_offset`      | Minutes the meter's clock is ahead (+) or behind (-).       |
 
 The device also publishes `status` (availability and last will: `online` or `offline`) and `cc1101_availability`, which enables or disables the buttons when the radio fails to start.
+
+### Meter clock and the local wake window
+
+`Time Start` and `Time End` are whole hours on the meter's own clock, which is often wrong: it drifts, does not change for summer time, or was set to another time zone. At each read the firmware compares the meter clock (`meter_time`) with its own NTP time plus `TIMEZONE_OFFSET_MINUTES`, publishes the difference as `meter_clock_offset`, and shifts the window by it to give `wake_time_local` and `sleep_time_local`. Auto-align uses this corrected window.
+
+- If the frame carries no meter clock, the meter's hours are used as they are and `meter_clock_offset` is not published.
+- If the device has no valid time yet (for example a manual read before NTP sync), `wake_time_local` and `sleep_time_local` are published from the meter's hours as they are. `next_wake`, `next_sleep` and `meter_clock_offset` keep their previous retained values until a read is made with valid time.
+- `next_wake` and `next_sleep` are republished as soon as they pass, so they stay current between reads.
+- A meter whose date is wrong but whose time of day is right still gives the correct window. `meter_clock_offset` shows the full difference, including whole days.
 
 ## Device and network
 
