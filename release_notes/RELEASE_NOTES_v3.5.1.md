@@ -48,6 +48,6 @@ ESPHome versions before 2026.11 do not recognise `relation:`, so only add it onc
 
 ## What's Changed
 
-- Fix examples for ESPHome 2026.11 and validate them in CI by @genestealer
+- Release v3.5.1: fix examples for ESPHome 2026.11 and validate them in CI by @genestealer in [#176](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/176)
 
 **Full Changelog**: <https://github.com/genestealer/everblu-meters-esp8266-improved/compare/v3.5.0...v3.5.1>
