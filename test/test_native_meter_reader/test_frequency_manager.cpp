@@ -169,6 +169,49 @@ void test_freq_offset_with_a_wrong_magic_is_discarded(void)
     TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.0f, FrequencyManager::getOffset());
 }
 
+// v3.5.x kept one offset for the whole radio under "freq_offset". Without carrying it
+// over, every upgrade would start uncalibrated on the configured frequency (#179).
+void test_freq_meter_calibration_carries_over_the_legacy_radio_offset(void)
+{
+    StorageAbstraction::saveFloat("freq_offset", 0.140717f, 0xABCD);
+    StorageAbstraction::saveFloat("freq_20_0259301", 0.010f, 0xABCD);
+    beginManager();
+
+    FrequencyManager::Calibration upgraded;
+    FrequencyManager::initialiseCalibration(upgraded, BASE_FREQ, "freq_20_0257750");
+    TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(upgraded));
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.140717f, FrequencyManager::getOffset());
+    const FakeStorage::Entry *saved = fakeStorage().find("freq_20_0257750");
+    TEST_ASSERT_NOT_NULL(saved);
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.140717f, saved->value);
+
+    // A meter that already has its own calibration keeps it.
+    FrequencyManager::Calibration calibrated;
+    FrequencyManager::initialiseCalibration(calibrated, BASE_FREQ, "freq_20_0259301");
+    TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(calibrated));
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.010f, FrequencyManager::getOffset());
+}
+
+void test_freq_reset_also_erases_the_legacy_radio_offset(void)
+{
+    StorageAbstraction::saveFloat("freq_offset", 0.140717f, 0xABCD);
+    beginManager();
+    {
+        FrequencyManager::Calibration calibration;
+        FrequencyManager::initialiseCalibration(calibration, BASE_FREQ, "freq_20_0257750");
+        TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(calibration));
+        TEST_ASSERT_TRUE(FrequencyManager::clearCalibration());
+    }
+    TEST_ASSERT_NULL(fakeStorage().find("freq_offset"));
+    TEST_ASSERT_NULL(fakeStorage().find("freq_20_0257750"));
+
+    // After a reboot the reset must stick rather than re-adopt the legacy offset.
+    FrequencyManager::Calibration rebooted;
+    FrequencyManager::initialiseCalibration(rebooted, BASE_FREQ, "freq_20_0257750");
+    TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(rebooted));
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.0f, FrequencyManager::getOffset());
+}
+
 void test_freq_auto_scan_is_requested_only_while_uncalibrated(void)
 {
     beginManager();

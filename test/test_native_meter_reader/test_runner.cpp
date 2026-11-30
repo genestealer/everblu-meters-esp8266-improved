@@ -99,6 +99,8 @@ void test_freq_begin_starts_uncalibrated_when_storage_is_empty(void);
 void test_freq_offset_survives_a_reboot(void);
 void test_freq_offset_outside_the_valid_range_is_discarded(void);
 void test_freq_offset_with_a_wrong_magic_is_discarded(void);
+void test_freq_meter_calibration_carries_over_the_legacy_radio_offset(void);
+void test_freq_reset_also_erases_the_legacy_radio_offset(void);
 void test_freq_auto_scan_is_requested_only_while_uncalibrated(void);
 void test_freq_stored_offset_is_readable_without_reloading_the_manager(void);
 void test_freq_releasing_the_active_calibration_ends_its_scan(void);
@@ -215,6 +217,8 @@ int main(int, char **)
     RUN_TEST(test_freq_offset_survives_a_reboot);
     RUN_TEST(test_freq_offset_outside_the_valid_range_is_discarded);
     RUN_TEST(test_freq_offset_with_a_wrong_magic_is_discarded);
+    RUN_TEST(test_freq_meter_calibration_carries_over_the_legacy_radio_offset);
+    RUN_TEST(test_freq_reset_also_erases_the_legacy_radio_offset);
     RUN_TEST(test_freq_auto_scan_is_requested_only_while_uncalibrated);
     RUN_TEST(test_freq_stored_offset_is_readable_without_reloading_the_manager);
     RUN_TEST(test_freq_releasing_the_active_calibration_ends_its_scan);

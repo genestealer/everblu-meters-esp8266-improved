@@ -329,6 +329,7 @@ private:
     static constexpr float MIN_OFFSET = -0.150f;
     static constexpr float MAX_OFFSET = 0.150f;
     static constexpr uint16_t STORAGE_MAGIC = 0xABCD;
+    static constexpr const char *LEGACY_STORAGE_KEY = "freq_offset"; // v3.5.x: one offset per radio
     static constexpr int MAP_STEP = 6; // Finer acquisition fallback and refinement stride, ~2.380 kHz
     // Field logs show the meter decoding across a band far wider than the tuning
     // resolution, so refinement only has to escape a marginal corner of that band

@@ -73,6 +73,17 @@ void FrequencyManager::initialiseCalibration(Calibration &calibration, float bas
     snprintf(calibration.storageKey, sizeof(calibration.storageKey), "%s", storageKey);
     StorageAbstraction::begin();
     float loaded = StorageAbstraction::loadFloat(calibration.storageKey, NAN, STORAGE_MAGIC, MIN_OFFSET, MAX_OFFSET);
+    // v3.5.x stored one offset for the whole radio under the legacy key; adopt it on upgrade.
+    if (!std::isfinite(loaded) && strcmp(calibration.storageKey, LEGACY_STORAGE_KEY) != 0)
+    {
+        loaded = StorageAbstraction::loadFloat(LEGACY_STORAGE_KEY, NAN, STORAGE_MAGIC, MIN_OFFSET, MAX_OFFSET);
+        if (std::isfinite(loaded))
+        {
+            StorageAbstraction::saveFloat(calibration.storageKey, loaded, STORAGE_MAGIC);
+            LOG_I("everblu_meter", "Calibration %s: carried over %.3f kHz from %s", calibration.storageKey,
+                  loaded * 1000.0f, LEGACY_STORAGE_KEY);
+        }
+    }
     calibration.hasStored = std::isfinite(loaded);
     calibration.offset = calibration.hasStored ? loaded : 0.0f;
     calibration.successfulReads = 0;
@@ -116,6 +127,10 @@ bool FrequencyManager::clearCalibration()
     // host fake both report false for one, so only a refused erase counts as failure.
     if (StorageAbstraction::hasKey(s_calibration->storageKey) &&
         !StorageAbstraction::clearKey(s_calibration->storageKey))
+        return false;
+    // Otherwise the next boot would carry the old radio-wide offset straight back in.
+    if (strcmp(s_calibration->storageKey, LEGACY_STORAGE_KEY) != 0 && StorageAbstraction::hasKey(LEGACY_STORAGE_KEY) &&
+        !StorageAbstraction::clearKey(LEGACY_STORAGE_KEY))
         return false;
     s_calibration->offset = 0.0f;
     s_calibration->hasStored = false;
