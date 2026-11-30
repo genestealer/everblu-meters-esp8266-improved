@@ -192,6 +192,23 @@ void test_freq_meter_calibration_carries_over_the_legacy_radio_offset(void)
     TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.010f, FrequencyManager::getOffset());
 }
 
+// v3.5.3 saves offsets up to +/-200 kHz (#158); the upgrade must not discard them.
+void test_freq_meter_calibration_carries_over_a_v353_offset_past_150_khz(void)
+{
+    StorageAbstraction::saveFloat("freq_offset", 0.180f, 0xABCD);
+    beginManager();
+
+    FrequencyManager::Calibration upgraded;
+    FrequencyManager::initialiseCalibration(upgraded, BASE_FREQ, "freq_20_0257750");
+    TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(upgraded));
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.180f, FrequencyManager::getOffset());
+
+    FrequencyManager::Calibration rebooted;
+    FrequencyManager::initialiseCalibration(rebooted, BASE_FREQ, "freq_20_0257750");
+    TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(rebooted));
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.180f, FrequencyManager::getOffset());
+}
+
 void test_freq_reset_also_erases_the_legacy_radio_offset(void)
 {
     StorageAbstraction::saveFloat("freq_offset", 0.140717f, 0xABCD);

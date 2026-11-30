@@ -87,7 +87,7 @@ scope_summary:
 - **ESPHome history sensor always publishes a parseable document** ([#67](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/67)): a reading that decoded no history, and the state published at boot, are now a valid empty document rather than `unavailable`, so templates parsing the JSON never see `unknown`. History is published on every successful read, so a read without history clears the sensor rather than leaving the previous reading's payload in place.
 - **Per-meter ESPHome calibration:** each meter has independent base frequency, saved offset, adaptive tracking and frequency sensors. Add Scan, Deep Scan, Reset and Stop buttons to each entry. Reads reapply that meter's tuning; another meter cannot reset or cancel an active scan. Run a scan for each meter after upgrading: the old shared offset has no meter identity and is not imported.
 - **Staged scans in both targets:** wide acquisition uses nominal 10 kHz jumps, with one nominal 2.5 kHz fallback pass if empty. From the first response the scanner samples nine settings spanning ±9.5 kHz, twice each, ranks decode reliability before FREQEST, and confirms the candidate before saving. A response that cannot be reproduced is treated as a false start and the sweep carries on from where it left off, up to twice per scan. Local recovery starts around the saved tuning and widens if empty. MQTT scans now step from the main loop rather than blocking it, so Wi-Fi and MQTT stay serviced for the duration.
-- **Calibration safeguards:** cancelled or unsuccessful scans restore previous tuning, radio faults abort, first-time calibration requires verification, and stored offsets support the full ±150 kHz scan range. Frequency-word conversion now rounds to the nearest register value. FREQEST is captured at data-frame sync rather than after decoding and logging.
+- **Calibration safeguards:** cancelled or unsuccessful scans restore previous tuning, radio faults abort, first-time calibration requires verification, and stored offsets are accepted up to ±200 kHz, beyond the ±150 kHz scan range so an offset refined at its edge survives a reboot (#158). Frequency-word conversion now rounds to the nearest register value. FREQEST is captured at data-frame sync rather than after decoding and logging.
 - **Confirmation read after a scan verifies a tuning:** a scan only reaches its verified outcome by decoding frames, so the meter is awake at that moment. Previously the reader published the new offset and went idle, leaving a recovery scan to sit out the full `retry_cooldown` on a calibration that had just been proven to work. It now takes one read on the tuning it verified, reported as `Confirming new calibration`. It is a single attempt: a miss ends the failure streak rather than starting a fresh retry cycle, and does not trigger another scan. A scan started by a failed read takes that reading even when it re-confirms the offset already stored, since the meter has just answered either way; a scan you press yourself queues nothing when the offset is unchanged.
 
 ### Fixed
@@ -116,6 +116,24 @@ scope_summary:
 - **`averageMonthlyUsage`** from `HistoryStats` and `calculateStats()`. It divided the total usage by `monthCount + 1`, counting the phantom oldest month (whose usage is always 0) as a period, so the figure was wrong. Nothing read it: it was never published over MQTT or the ESPHome API, and the only consumer was a unit test that asserted the buggy result and so locked the defect in. Rather than invent a definition for an undocumented metric, the field is gone.
 - **`echo_cc1101_version()` and `show_cc1101_registers_settings()`** from the CC1101 driver. Both dumped register state to the serial log, and neither had a caller anywhere in the firmware. Being non-`static` with no declaration in `cc1101.h`, they raised no unused-function warning and were compiled into every build of both targets. `cc1101_print_diagnostic_report()` already reports the part number, version and key registers in a form meant for pasting into a bug report.
 
+## [v3.5.3] - 2026-11-30
+
+### AI Metadata
+
+```yaml
+release_type: patch
+base_branch: main
+release_branch: hotfix/v3.5.3
+includes_prs: [184]
+scope_summary:
+  - "A frequency offset moved past 150 kHz by adaptive tracking now survives a reboot (#158)"
+  - "Saved offsets are accepted up to +/-200 kHz; the deep scan still sweeps +/-150 kHz"
+```
+
+### Fixed
+
+- **An offset that adaptive tracking moves past 150 kHz now survives a reboot** ([#158](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/158)). v3.5.2 accepted saved offsets up to ±150 kHz, the same as the deep scan. A meter found near the edge of the scan could then be nudged past it by adaptive frequency tracking after a good read (146.149 kHz to 150.910 kHz in the report). The new value was saved, rejected at the next boot with `out of range [-0.15, 0.15]`, and every read failed until another deep scan. Saved offsets are now accepted up to ±200 kHz, adaptive tracking stops at that limit and an offset outside it is never saved. Reported with logs by @rommess.
+
 ## [v3.5.2] - 2026-11-30
 
 ### AI Metadata
@@ -134,7 +152,7 @@ scope_summary:
 
 ### Fixed
 
-- **A frequency offset between 100 and 150 kHz now survives a reboot** ([#158](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/158)). The deep scan sweeps ┬▒150 kHz, but a stored offset was only accepted on load if it was within ┬▒100 kHz. A meter that needed, say, 140 kHz was found and read once, then the offset was discarded at the next boot with `Invalid freq_offset value ... out of range [-0.10, 0.10]` and every read failed until the next scan. The load range now matches the scan range. Diagnosed and tested on hardware by @nlandeker; reported by @romek2000 and @rommess.
+- **A frequency offset between 100 and 150 kHz now survives a reboot** ([#158](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/158)). The deep scan sweeps ±150 kHz, but a stored offset was only accepted on load if it was within ±100 kHz. A meter that needed, say, 140 kHz was found and read once, then the offset was discarded at the next boot with `Invalid freq_offset value ... out of range [-0.10, 0.10]` and every read failed until the next scan. The load range now matches the scan range. Diagnosed and tested on hardware by @nlandeker; reported by @romek2000 and @rommess.
 - **The standalone ESP32 build saves its frequency offset** ([#173](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/173)). The magic number was stored under a separate `freq_offset_magic` key, which is longer than the 15 characters ESP32 NVS allows, so the save failed with `KEY_TOO_LONG` while the log still reported success. After a reboot the offset was rejected as `magic mismatch`. The magic number and offset are now stored together in one entry under the original key, and over-long keys are refused with an error. Nothing needs migrating because the old layout never saved successfully. Reported by @carbon-astatine. The ESP8266 and ESPHome builds were not affected.
 - **ESPHome configurations without an `api:` section now start the meter reader** ([#171](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/171)). Start-up waited for a Home Assistant API connection, and that code is compiled out when there is no `api:` section, so the radio was never initialised: the carrier read 0 MHz and scans failed with `Radio init callback not set`. Without the API the meter reader now starts once the network is connected. Diagnosed by @DenisMartin0.
 

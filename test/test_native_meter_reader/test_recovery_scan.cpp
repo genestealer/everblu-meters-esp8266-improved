@@ -70,7 +70,7 @@ void test_recovery_scan_follows_day_to_day_drift()
 // first; the sweep must carry on along the other side and never leave the range.
 void test_recovery_scan_stays_inside_the_range_at_its_edges()
 {
-    const float edges[] = {0.150f, -0.150f};
+    const float edges[] = {0.200f, -0.200f};
     for (float edge : edges)
     {
         startWithStoredOffset(edge);
@@ -82,7 +82,7 @@ void test_recovery_scan_stays_inside_the_range_at_its_edges()
         TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found);
         for (const auto &call : fakeRadio().calls)
         {
-            TEST_ASSERT_TRUE(call.frequency >= BASE - 0.150f - STEP && call.frequency <= BASE + 0.150f + STEP);
+            TEST_ASSERT_TRUE(call.frequency >= BASE - 0.200f - STEP && call.frequency <= BASE + 0.200f + STEP);
         }
     }
 }

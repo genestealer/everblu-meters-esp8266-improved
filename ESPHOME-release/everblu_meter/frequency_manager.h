@@ -328,10 +328,10 @@ private:
     // Frequencies here are in MHz, so this must NOT also be divided by 1000.
     static constexpr float CC1101_MIN_STEP_MHZ = 26.0f / 65536.0f;
     static constexpr float FREQEST_TO_MHZ = 0.001587f; // ~1.59 kHz per LSB (26 MHz crystal)
-    // Scan bounds match the persistence range, so an offset found at the edge of a
-    // sweep is still accepted by the loader after a reboot.
-    static constexpr float MIN_OFFSET = -0.150f;
-    static constexpr float MAX_OFFSET = 0.150f;
+    // Wider than the +/-150 kHz deep scan so refinement can follow a meter found at its
+    // edge, and so an offset saved by v3.5.3 (up to +/-200 kHz) survives the upgrade (#158).
+    static constexpr float MIN_OFFSET = -0.200f;
+    static constexpr float MAX_OFFSET = 0.200f;
     static constexpr uint16_t STORAGE_MAGIC = 0xABCD;
     static constexpr const char *LEGACY_STORAGE_KEY = "freq_offset"; // v3.5.x: one offset per radio
     static constexpr int MAP_STEP = 6; // Finer acquisition fallback and refinement stride, ~2.380 kHz
