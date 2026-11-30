@@ -86,6 +86,9 @@ void test_freq_adaptive_tracking_cancels_symmetric_noise(void);
 void test_freq_adaptive_tracking_corrects_downwards(void);
 void test_freq_adaptive_tracking_retunes_and_saves_after_adjusting(void);
 void test_freq_reset_adaptive_tracking_discards_the_accumulator(void);
+void test_freq_adaptive_tracking_past_the_scan_edge_survives_a_reboot(void);
+void test_freq_adaptive_tracking_stops_at_the_offset_limit(void);
+void test_freq_offset_outside_the_limit_is_not_saved(void);
 void test_freq_scan_result_is_a_plain_tmeter_data_by_value(void);
 
 void setUp(void)
@@ -175,6 +178,9 @@ int main(int, char **)
     RUN_TEST(test_freq_adaptive_tracking_corrects_downwards);
     RUN_TEST(test_freq_adaptive_tracking_retunes_and_saves_after_adjusting);
     RUN_TEST(test_freq_reset_adaptive_tracking_discards_the_accumulator);
+    RUN_TEST(test_freq_adaptive_tracking_past_the_scan_edge_survives_a_reboot);
+    RUN_TEST(test_freq_adaptive_tracking_stops_at_the_offset_limit);
+    RUN_TEST(test_freq_offset_outside_the_limit_is_not_saved);
     RUN_TEST(test_freq_scan_result_is_a_plain_tmeter_data_by_value);
 
     return UNITY_END();

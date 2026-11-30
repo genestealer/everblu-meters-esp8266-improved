@@ -539,6 +539,52 @@ void test_freq_reset_adaptive_tracking_discards_the_accumulator(void)
     TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.0f, FrequencyManager::getOffset());
 }
 
+void test_freq_adaptive_tracking_past_the_scan_edge_survives_a_reboot(void)
+{
+    // #158 (rommess, v3.5.2): FREQEST moved 146.149 kHz to 150.910 kHz, which was then
+    // rejected on reload and every read failed until another deep scan.
+    beginManager();
+    FrequencyManager::saveFrequencyOffset(0.146149f);
+    FrequencyManager::setAdaptiveThreshold(1);
+
+    FrequencyManager::adaptiveFrequencyTracking(6);
+    const float tracked = FrequencyManager::getOffset();
+    TEST_ASSERT_TRUE(tracked > 0.150f);
+
+    FrequencyManager::setOffset(0.0f);
+    beginManager();
+
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, tracked, FrequencyManager::getOffset());
+}
+
+void test_freq_adaptive_tracking_stops_at_the_offset_limit(void)
+{
+    beginManager();
+    FrequencyManager::saveFrequencyOffset(0.199f);
+    FrequencyManager::setAdaptiveThreshold(1);
+
+    FrequencyManager::adaptiveFrequencyTracking(60);
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.200f, FrequencyManager::getOffset());
+
+    FrequencyManager::setOffset(0.0f);
+    beginManager();
+
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.200f, FrequencyManager::getOffset());
+}
+
+void test_freq_offset_outside_the_limit_is_not_saved(void)
+{
+    beginManager();
+    FrequencyManager::saveFrequencyOffset(0.120f);
+
+    FrequencyManager::saveFrequencyOffset(0.250f);
+    FrequencyManager::saveFrequencyOffset(NAN);
+
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.120f, FrequencyManager::getOffset());
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.120f,
+                             StorageAbstraction::loadFloat("freq_offset", 99.0f, 0xABCD));
+}
+
 void test_freq_scan_result_is_a_plain_tmeter_data_by_value(void)
 {
     // PR #138: a divergent local copy of tmeter_data in frequency_manager.h

@@ -129,6 +129,14 @@ float FrequencyManager::getTunedFrequency()
 
 void FrequencyManager::saveFrequencyOffset(float offset)
 {
+    // begin() would discard it on the next boot and the radio would fall back to 0 kHz (#158)
+    if (isnan(offset) || offset < MIN_OFFSET || offset > MAX_OFFSET)
+    {
+        LOG_W("everblu_meter", "Refusing to save frequency offset %.3f kHz (outside %.0f to %.0f kHz)",
+              offset * 1000.0, MIN_OFFSET * 1000.0, MAX_OFFSET * 1000.0);
+        return;
+    }
+
     StorageAbstraction::saveFloat(STORAGE_KEY, offset, STORAGE_MAGIC);
     s_storedOffset = offset;
     s_hasStoredCalibration = true; // A real value is now persisted; quality guard is active
@@ -532,7 +540,7 @@ void FrequencyManager::adaptiveFrequencyTracking(int8_t freqest)
 
             // Adjust the stored offset (apply 50% of the measured error to avoid over-correction)
             float adjustment = avgError * ADAPT_CORRECTION_FACTOR;
-            s_storedOffset += adjustment;
+            s_storedOffset = constrain(s_storedOffset + adjustment, MIN_OFFSET, MAX_OFFSET);
 
             LOG_I("everblu_meter", "Adjusting frequency offset by %.3f kHz (new offset: %.3f kHz)",
                   adjustment * 1000.0, s_storedOffset * 1000.0);

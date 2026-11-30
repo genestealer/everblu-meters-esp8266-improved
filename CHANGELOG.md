@@ -12,6 +12,24 @@ Releases are created manually by tagging commits with version tags matching `v*.
 - Keep PR coverage explicit per release so branch-only work is auditable against merge history.
 - Add new versions below, not above this section.
 
+## [v3.5.3] - 2026-11-30
+
+### AI Metadata
+
+```yaml
+release_type: patch
+base_branch: main
+release_branch: hotfix/v3.5.3
+includes_prs: []
+scope_summary:
+  - "A frequency offset moved past 150 kHz by adaptive tracking now survives a reboot (#158)"
+  - "Saved offsets are accepted up to +/-200 kHz; the deep scan still sweeps +/-150 kHz"
+```
+
+### Fixed
+
+- **An offset that adaptive tracking moves past 150 kHz now survives a reboot** ([#158](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/158)). v3.5.2 accepted saved offsets up to ±150 kHz, the same as the deep scan. A meter found near the edge of the scan could then be nudged past it by adaptive frequency tracking after a good read (146.149 kHz to 150.910 kHz in the report). The new value was saved, rejected at the next boot with `out of range [-0.15, 0.15]`, and every read failed until another deep scan. Saved offsets are now accepted up to ±200 kHz, adaptive tracking stops at that limit and an offset outside it is never saved. Reported with logs by @rommess.
+
 ## [v3.5.2] - 2026-11-30
 
 ### AI Metadata
