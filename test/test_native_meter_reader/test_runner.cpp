@@ -62,6 +62,8 @@ void test_staged_scan_radio_faults_never_save_candidates();
 void test_staged_scan_requires_verification_without_prior_calibration();
 void test_staged_scan_prefers_reliable_decodes_over_lower_error();
 void test_staged_scan_carries_on_through_a_quiet_spell();
+void test_follow_meter_scan_finds_a_meter_with_a_wide_band();
+void test_follow_meter_scan_finds_a_meter_whose_band_ends_at_the_first_hit();
 void test_auto_scan_on_failure_is_rearmed_by_the_next_scheduled_read(void);
 void test_auto_scan_on_failure_escalates_to_a_full_sweep(void);
 void test_auto_scan_on_failure_does_not_escalate_after_a_cancel(void);
@@ -253,6 +255,8 @@ int main(int, char **)
     RUN_TEST(test_staged_scan_requires_verification_without_prior_calibration);
     RUN_TEST(test_staged_scan_prefers_reliable_decodes_over_lower_error);
     RUN_TEST(test_staged_scan_carries_on_through_a_quiet_spell);
+    RUN_TEST(test_follow_meter_scan_finds_a_meter_with_a_wide_band);
+    RUN_TEST(test_follow_meter_scan_finds_a_meter_whose_band_ends_at_the_first_hit);
 
     return UNITY_END();
 }
