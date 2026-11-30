@@ -1,0 +1,110 @@
+# MQTT topic reference
+
+Topics published and subscribed to by the standalone MQTT firmware. ESPHome users get the same data as native entities; see [ESPHOME/README.md](../ESPHOME/README.md#available-sensors).
+
+All topics sit under `everblu/cyble/<serial>/`, where `<serial>` is the serial number parsed from `METER_CODE` (leading zeros removed). With `ENABLE_METER_PREFIX_IN_ENTITY_IDS 0` the serial is left out and topics sit under `everblu/cyble/` (see [METER_PREFIX_CONFIGURATION.md](METER_PREFIX_CONFIGURATION.md)).
+
+With Home Assistant discovery enabled (`ENABLE_HA_DISCOVERY 1`, the default), every topic below appears as an entity on one device, so you do not need to configure them by hand.
+
+## Meter readings
+
+| Sensor       | Topic suffix      | Description                                                 |
+| ------------ | ----------------- | ----------------------------------------------------------- |
+| `Liters`     | `liters`          | Total usage in litres, or m³ for a gas meter.               |
+| `Battery`    | `battery`         | Remaining battery life in months.                           |
+| `Counter`    | `counter`         | Times the meter has been read. Wraps from 255 to 1.         |
+| `RSSI (dBm)` | `rssi_dbm`        | Signal strength of the meter's reply, in dBm.               |
+| `RSSI (%)`   | `rssi_percentage` | The same value as a percentage. See the note below.         |
+| `LQI`        | `lqi`             | Raw link quality indicator (0-127, lower is better).        |
+| `LQI (%)`    | `lqi_percentage`  | Link quality inverted so that higher is better.             |
+| `Time Start` | `time_start`      | Time the meter's radio wakes up, as `HH:MM`.                |
+| `Time End`   | `time_end`        | Time the meter's radio goes to sleep, as `HH:MM`.           |
+| `Timestamp`  | `timestamp`       | ISO 8601 timestamp of the last reading.                     |
+| `Meter Time` | `meter_time`      | The meter's own real-time clock, decoded from the frame.    |
+| `Meter Type` | `meter_type`      | The meter's type/identifier string, decoded from the frame. |
+
+Two more topics have no entity of their own:
+
+- `liters_attributes` holds the monthly history that Home Assistant attaches to `Liters` as attributes. See [HISTORICAL_DATA.md](HISTORICAL_DATA.md).
+- `json` carries the whole reading as one document, for templates.
+
+`RSSI (%)` is for display only. It maps -120 to -40 dBm onto 0-100% so Home Assistant can draw a signal bar; the end points have no physical meaning. Judge link quality from the dBm and LQI values. The ESPHome `rssi_percentage` sensor and the device log use the same scale.
+
+## Device and radio diagnostics
+
+| Sensor               | Topic suffix              | Description                                                 |
+| -------------------- | ------------------------- | ----------------------------------------------------------- |
+| `Radio State`        | `cc1101_state`            | `Idle`, `Reading`, `Frequency Scanning` or `unavailable`.   |
+| `Active Reading`     | `active_reading`          | `true` while a read is in progress.                         |
+| `Status`             | `status_message`          | What the device is doing, in plain text.                    |
+| `Last Error`         | `last_error`              | Why the last read failed, or `None`.                        |
+| `Total Attempts`     | `total_attempts`          | Read attempts since boot.                                   |
+| `Successful Reads`   | `successful_reads`        | Successful reads since boot.                                |
+| `Failed Reads`       | `failed_reads`            | Reads that used up every retry.                             |
+| `Frequency Offset`   | `frequency_offset`        | Stored calibration offset, in kHz.                          |
+| `Tuned Frequency`    | `tuned_frequency`         | Frequency the radio is tuned to, in MHz.                    |
+| `Frequency Estimate` | `frequency_estimate`      | CC1101 FREQEST reading from the last frame, in kHz.         |
+| `Diagnostic Report`  | `diagnostic_report_state` | Last diagnostic report. See [below](#diagnostic-report).    |
+| `Meter Year`         | `everblu_meter_year`      | Production year parsed from `METER_CODE`.                   |
+| `Meter Serial`       | `everblu_meter_serial`    | Serial number parsed from `METER_CODE`.                     |
+| `Reading Schedule`   | `reading_schedule`        | Configured schedule, for example `Monday-Friday`.           |
+| `Reading Time (UTC)` | `reading_time`            | Resolved daily read time in UTC, which may be auto-aligned. |
+
+The device also publishes `status` (availability and last will: `online` or `offline`) and `cc1101_availability`, which enables or disables the buttons when the radio fails to start.
+
+## Device and network
+
+| Sensor             | Topic suffix             | Description                             |
+| ------------------ | ------------------------ | --------------------------------------- |
+| `Wi-Fi IP`         | `wifi_ip`                | IP address of the device.               |
+| `Wi-Fi RSSI`       | `wifi_rssi`              | Wi-Fi signal strength in dBm.           |
+| `Wi-Fi Signal (%)` | `wifi_signal_percentage` | Wi-Fi signal strength as a percentage.  |
+| `MAC Address`      | `mac_address`            | MAC address of the device.              |
+| `SSID`             | `wifi_ssid`              | Wi-Fi SSID the device is connected to.  |
+| `BSSID`            | `wifi_bssid`             | Wi-Fi BSSID the device is connected to. |
+| `Uptime`           | `uptime`                 | Device uptime in ISO 8601 format.       |
+
+## Command topics
+
+Each command appears in Home Assistant as a button on the device.
+
+| Button                   | Topic suffix        | Payload   | Description                                                         |
+| ------------------------ | ------------------- | --------- | ------------------------------------------------------------------- |
+| `Request Reading Now`    | `trigger_force`     | `update`  | Read the meter now, ignoring the retry cooldown.                    |
+| `Deep Frequency Scan`    | `deep_scan`         | `scan`    | Sweep ±150 kHz in 2.5 kHz steps and store the best offset.          |
+| `Reset Frequency Offset` | `reset_frequency`   | `reset`   | Set the stored offset to zero and re-tune from the base frequency.  |
+| `Diagnostic Report`      | `diagnostic_report` | `report`  | Log and publish the wiring, SPI and radio report.                   |
+| `Restart Device`         | `restart`           | `restart` | Reboot the ESP.                                                     |
+
+`trigger` (payload `update`) does the same as `trigger_force` but respects the retry cooldown.
+
+## Diagnostic report
+
+The diagnostic report is one block of text you can copy and paste. It covers:
+
+- the configured CS, GDO0 and GDO2 pins
+- a live SPI link self-test
+- the key CC1101 registers (PARTNUM, VERSION, MARCSTATE, FREQ2/1/0, MDMCFG4/3/2, PKTCTRL0)
+- RSSI and LQI
+- the GDO0 wiring self-test result
+- the current GDO0 and GDO2 line levels
+
+Run it first when opening an issue. It shows in one step whether the fault is wiring or RF, and it works even if the radio never started.
+
+The report goes to the log (serial monitor at 115200 baud, or the [Wi-Fi serial monitor](WIFI_SERIAL_MONITOR.md)). It is also published, retained, to `diagnostic_report_state`. Home Assistant caps a state at 255 characters, so the `Diagnostic Report` sensor's state is the time of the report and the text is in its `report` attribute. To copy it, open **Developer tools > States**, select the entity and copy the attribute. Because the topic is retained, the report survives a Home Assistant restart.
+
+The ESPHome component has the same button and prints the same format to the ESPHome log.
+
+## Turning off discovery
+
+To publish only the `everblu/cyble/...` topics, without `homeassistant/...` discovery, set:
+
+```cpp
+#define ENABLE_HA_DISCOVERY 0
+```
+
+Data and command topics keep working. Discovery topics are retained, so if discovery was on before, the old entities stay in Home Assistant until you clear those topics from the broker.
+
+## Several devices on one broker
+
+The firmware appends the meter serial to the MQTT client ID, so several devices can share one broker without kicking each other off. With `SECRET_MQTT_CLIENT_ID "everbluMeters"` and `METER_CODE "23-1234567-234"`, the client ID becomes `everbluMeters-1234567`.
