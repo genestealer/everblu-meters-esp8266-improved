@@ -366,6 +366,19 @@ void test_read_counter_of_zero_is_a_valid_reading(void)
     TEST_ASSERT_EQUAL(0, g_publisher.readings[0].data.reads_counter);
 }
 
+void test_frequency_estimate_does_not_move_the_offset(void)
+{
+    // FREQEST sampled at sync reads -1 or 0 at any tuning, so it must not retune (#179).
+    fakeRadio().responses.push_back(FakeRadio::success(12345, 50));
+
+    MeterReader reader = makeReader();
+    for (int i = 0; i < 12; i++) reader.triggerReading(false);
+
+    TEST_ASSERT_EQUAL(12, (int)g_publisher.readings.size());
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.0f, reader.getFrequencyOffset());
+    TEST_ASSERT_EQUAL(0, fakeStorage().saveCalls);
+}
+
 // ---------------------------------------------------------------------------
 // Concurrency guard and manual stop
 // ---------------------------------------------------------------------------
@@ -1209,25 +1222,6 @@ void test_reset_frequency_offset_reports_storage_failure(void)
 
     TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.030f, FrequencyManager::getOffset());
     TEST_ASSERT_TRUE(g_publisher.lastError().find("reset failed") != std::string::npos);
-}
-
-void test_successful_reads_feed_adaptive_frequency_tracking(void)
-{
-    // Ten reads each reporting the same sizeable error must move the offset by
-    // half the average error, and persist it.
-    g_config.frequency = 433.82f;
-    fakeRadio().responses.push_back(FakeRadio::success(1000, 40));
-
-    MeterReader reader = makeReader();
-    for (int i = 0; i < 10; i++)
-    {
-        reader.triggerReading(false);
-    }
-
-    const float expected = 10 * (40 * 0.001587f) / 10 * 0.5f;
-    TEST_ASSERT_FLOAT_WITHIN(0.0005f, expected, FrequencyManager::getOffset());
-    TEST_ASSERT_FLOAT_WITHIN(0.0005f, expected,
-                             StorageAbstraction::loadFloat("freq_offset", 0.0f, 0xABCD));
 }
 
 void test_small_frequency_errors_do_not_move_the_offset(void)

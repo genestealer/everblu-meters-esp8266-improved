@@ -262,7 +262,7 @@ void printDiagnosticReport();
  *
  * @param freqest Frequency offset estimate from CC1101 FREQEST register (-128 to +127)
  */
-void adaptiveFrequencyTracking(int8_t freqest);
+void publishReadFrequencies(int8_t freqest);
 
 // Secrets pulled from private.h file
 // Note: MQTT Client ID is made unique per device by appending the meter serial number
@@ -854,8 +854,7 @@ void onUpdateData()
 
   publishSub("last_error", "None", true);
 
-  // Perform adaptive frequency tracking based on FREQEST register
-  adaptiveFrequencyTracking(meter_data.freqest);
+  publishReadFrequencies(meter_data.freqest);
 
   // Reset scheduled read flag for next invocation
   g_isScheduledRead = false;
@@ -1823,25 +1822,12 @@ void printDiagnosticReport()
   free(payload);
 }
 
-// Function: adaptiveFrequencyTracking
-// Description: Thin MQTT wrapper over the shared adaptive frequency tracking.
-//              Delegates the FREQEST accumulation / correction / persistence and
-//              radio re-tune to FrequencyManager (shared with the ESPHome build),
-//              then mirrors the resulting offset to MQTT.
-void adaptiveFrequencyTracking(int8_t freqest)
+// Function: publishReadFrequencies
+// Description: Publish tuned_frequency and frequency_estimate after each read so the
+//              corresponding HA sensors are not left blank/unknown. FREQEST no longer
+//              moves the offset: sampled at sync it reads -1 or 0 at any tuning (#179).
+void publishReadFrequencies(int8_t freqest)
 {
-  // Publish frequency_offset only when the shared tracker actually changed the
-  // stored offset, to avoid churning the retained MQTT topic on every read when
-  // the frequency is already stable.
-  const float offsetBefore = FrequencyManager::getOffset();
-  FrequencyManager::adaptiveFrequencyTracking(freqest);
-  if (FrequencyManager::getOffset() != offsetBefore)
-  {
-    publishFrequencyOffsetToMqtt();
-  }
-
-  // Always publish tuned_frequency and frequency_estimate after each read so
-  // the corresponding HA sensors are not left blank/unknown.
   char topicBuffer[MQTT_TOPIC_BUFFER_SIZE];
   char freqBuffer[16];
 

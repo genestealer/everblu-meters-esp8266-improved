@@ -106,9 +106,7 @@ void MeterReader::begin()
     FrequencyManager::initialiseCalibration(m_calibration, frequency, storageKey);
     FrequencyManager::setAutoScanEnabled(m_config->isAutoScanEnabled());
 
-    // Note: Adaptive threshold is set by the platform (ESPHome/MQTT) after this method
-    // For MQTT: set via ADAPTIVE_THRESHOLD define in private.h
-    // For ESPHome: set via setAdaptiveThreshold() in everblu_meter.cpp
+    // Adaptive FREQEST tracking is off (#179), so the adaptive threshold has no effect.
 
     float effectiveFrequency = frequency + FrequencyManager::getOffset();
 
@@ -470,9 +468,6 @@ void MeterReader::handleSuccessfulRead(const tmeter_data &data)
     // Update statistics
     m_successfulReads++;
     m_lastErrorMessage = "None";
-
-    // Perform adaptive frequency tracking based on FREQEST register
-    FrequencyManager::adaptiveFrequencyTracking(data.freqest);
 
     // Get timestamp
     char iso8601[32];
