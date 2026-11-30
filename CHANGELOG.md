@@ -20,7 +20,7 @@ Releases are created manually by tagging commits with version tags matching `v*.
 release_type: patch
 base_branch: main
 release_branch: hotfix/v3.5.3
-includes_prs: []
+includes_prs: [184]
 scope_summary:
   - "A frequency offset moved past 150 kHz by adaptive tracking now survives a reboot (#158)"
   - "Saved offsets are accepted up to +/-200 kHz; the deep scan still sweeps +/-150 kHz"

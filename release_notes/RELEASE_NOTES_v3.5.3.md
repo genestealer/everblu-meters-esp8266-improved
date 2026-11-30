@@ -25,6 +25,6 @@ After that every read failed until another deep scan. Saved offsets are now acce
 
 ## What's Changed
 
-- Release v3.5.3: keep offsets moved past 150 kHz by adaptive tracking by @genestealer
+- Release v3.5.3: keep offsets moved past 150 kHz by adaptive tracking by @genestealer in [#184](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/184)
 
 **Full Changelog**: <https://github.com/genestealer/everblu-meters-esp8266-improved/compare/v3.5.2...v3.5.3>
