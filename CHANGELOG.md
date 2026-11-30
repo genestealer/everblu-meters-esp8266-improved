@@ -12,6 +12,34 @@ Releases are created manually by tagging commits with version tags matching `v*.
 - Keep PR coverage explicit per release so branch-only work is auditable against merge history.
 - Add new versions below, not above this section.
 
+## [v3.5.1] - 2026-11-30
+
+### AI Metadata
+
+```yaml
+release_type: patch
+base_branch: main
+release_branch: hotfix/esphome-device-relation
+includes_prs: []
+scope_summary:
+  - "No firmware behaviour changes; the version string is the only source change"
+  - "ESPHome 2026.11 made `relation:` required on sub-devices, so the multi-meter example stopped validating"
+  - "Every ESPHome example now passes `esphome config` on current ESPHome; four had been failing for some time"
+  - "CI now validates the examples, covers sub-devices and runs weekly against the newest ESPHome on main and develop"
+```
+
+### Fixed
+
+- **The multi-meter example works with ESPHome 2026.11 and later.** ESPHome 2026.11 made `relation:` a required option for sub-devices under `esphome: devices:`, so `example-multi-meter.yaml` failed with `'relation' is a required option for [devices]`. Each meter device now has `relation: via`, because each meter is separate hardware reached over RF. Older ESPHome versions reject the key, so the example sets `min_version: 2026.11.0`. Existing multi-meter configurations need the same one-line change per device.
+- **The other ESPHome examples validate again.** `example-water-meter.yaml`, `example-advanced.yaml`, `example-nano-esp32.yaml` and `example-gas-meter-minimal.yaml` used the pre-2024.6 `ota:` form without `platform: esphome`, which ESPHome rejects. The Nano ESP32 example also had `platformio_options` under `esp32:` instead of `esphome:`, and the advanced example set the global log level below the component's `DEBUG` level and referenced a `meter_status` id that was never declared.
+
+### Changed
+
+- **CI checks what users copy.** A new `example-configs` job runs `esphome config` on every `ESPHOME/example-*.yaml`, pointed at the checked-out component by `.ci/esphome/prepare_examples.py`. Previously the examples triggered the workflow but were never validated.
+- **CI covers sub-devices.** New `test.esp8266-multi.yaml` declares two meters on one radio, each under its own `relation: via` sub-device. It fails without `relation:`.
+- **CI runs weekly against the newest ESPHome**, on `main` and on `develop`, so a breaking ESPHome release is caught even when nothing in this repository has changed.
+- **`research/` is ignored by Git.** It holds third-party APKs and private correspondence used for protocol research.
+
 ## [v3.5.0] - 2026-07-31
 
 ### AI Metadata

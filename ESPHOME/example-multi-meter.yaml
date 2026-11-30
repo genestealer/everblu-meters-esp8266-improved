@@ -13,15 +13,19 @@ substitutions:
 esphome:
   name: ${device_name}
   friendly_name: ${friendly_name}
+  min_version: 2026.11.0  # `relation:` on sub-devices is required from 2026.11 and rejected before it
   # Sub-devices: each meter appears as its own device in Home Assistant.
   # Entities below reference these via `device_id:`. Shared-radio entities
   # (CC1101 state/connected, firmware, frequency calibration) are left without
   # a device_id so they stay on the main ${friendly_name} node.
+  # `relation: via` marks each meter as separate hardware reached over RF.
   devices:
     - id: water_meter_device_1
       name: "${meter_1_prefix}"
+      relation: via
     - id: water_meter_device_2
       name: "${meter_2_prefix}"
+      relation: via
 
 # Choose your board configuration below (uncomment one):
 

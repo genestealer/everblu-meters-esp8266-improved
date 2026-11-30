@@ -36,7 +36,8 @@ api:
 
 # Enable OTA updates
 ota:
-  password: "YourOTAPassword"
+  - platform: esphome
+    password: "YourOTAPassword"
 
 # Time component (required for scheduled readings)
 time:

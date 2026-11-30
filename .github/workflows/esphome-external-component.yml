@@ -6,6 +6,7 @@ on:
     paths:
       - ESPHOME/components/everblu_meter/**
       - .ci/esphome/everblu_meter/**
+      - .ci/esphome/prepare_examples.py
       - ESPHOME/example-*.yaml
       - ESPHOME/README.md
       - .github/workflows/esphome-external-component.yml
@@ -24,6 +25,7 @@ on:
     paths:
       - ESPHOME/components/everblu_meter/**
       - .ci/esphome/everblu_meter/**
+      - .ci/esphome/prepare_examples.py
       - ESPHOME/example-*.yaml
       - ESPHOME/README.md
       - .github/workflows/esphome-external-component.yml
@@ -34,6 +36,11 @@ on:
       - platformio.ini
       - ESPHOME-release/**
   workflow_dispatch:
+  # Weekly run against the newest ESPHome so a breaking ESPHome release is caught
+  # even when nothing in this repo has changed (e.g. 2026.11 making sub-device
+  # `relation:` required).
+  schedule:
+    - cron: "0 6 * * 1"
 
 concurrency:
   group: esphome-external-${{ github.workflow }}-${{ github.ref }}
@@ -56,6 +63,9 @@ jobs:
           # Full coverage - every sensor, button, and non-default option on ESP8266
           - id: esp8266-full
             config: .ci/esphome/everblu_meter/test.esp8266-full.yaml
+          # Two meters on one radio, grouped under HA sub-devices
+          - id: esp8266-multi
+            config: .ci/esphome/everblu_meter/test.esp8266-multi.yaml
           # Legacy GDO2 opt-out path - disable_gdo2_fifo_management: true
           - id: esp8266-legacy-gdo2
             config: .ci/esphome/everblu_meter/test.esp8266-legacy-gdo2.yaml
@@ -135,6 +145,9 @@ jobs:
           # Xtensa / Arduino - all sensors, all options, all buttons
           - id: esp8266-full
             config: .ci/esphome/everblu_meter/test.esp8266-full.yaml
+          # Xtensa / Arduino - two meters on one radio, grouped under HA sub-devices
+          - id: esp8266-multi
+            config: .ci/esphome/everblu_meter/test.esp8266-multi.yaml
           # Xtensa / Arduino - legacy GDO2 polling (disable_gdo2_fifo_management: true)
           - id: esp8266-legacy-gdo2
             config: .ci/esphome/everblu_meter/test.esp8266-legacy-gdo2.yaml
@@ -284,6 +297,85 @@ jobs:
             echo ""
             echo "Expected rejection substring: \`${{ matrix.expect }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # The user-facing examples in ESPHOME/ are what people copy, so they must pass
+  # `esphome config`. prepare_examples.py points each copy at the checked-out
+  # ESPHOME-release/ bundle and fills in placeholder secrets.
+  example-configs:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Cache pip
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-esphome-${{ hashFiles('.github/workflows/esphome-external-component.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-pip-esphome-
+
+      - name: Install ESPHome
+        run: |
+          python -m pip install --upgrade pip
+          pip install "esphome>=2025.0"
+
+      - name: Validate every example
+        run: |
+          python .ci/esphome/prepare_examples.py
+          status=0
+          for config in .ci/esphome/examples/example-*.yaml; do
+            echo "::group::$config"
+            if ! esphome config "$config"; then
+              echo "::error file=ESPHOME/$(basename "$config")::esphome config failed"
+              status=1
+            fi
+            echo "::endgroup::"
+          done
+          exit $status
+
+  # Weekly: build develop against the newest ESPHome too. The scheduled run of
+  # the jobs above only covers the default branch (main).
+  scheduled-develop:
+    if: ${{ github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: esp8266-full
+            config: .ci/esphome/everblu_meter/test.esp8266-full.yaml
+          - id: esp8266-multi
+            config: .ci/esphome/everblu_meter/test.esp8266-multi.yaml
+          - id: esp32-ard
+            config: .ci/esphome/everblu_meter/test.esp32-ard.yaml
+
+    name: develop ${{ matrix.id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: develop
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install ESPHome
+        run: |
+          python -m pip install --upgrade pip
+          pip install "esphome>=2025.0"
+
+      - name: Validate configuration
+        run: esphome config ${{ matrix.config }}
+
+      - name: Compile
+        run: esphome compile ${{ matrix.config }}
 
   # Python unit tests for the component's config validators. These run the
   # validators directly (no ESPHome compile) so failures are precise and fast.
