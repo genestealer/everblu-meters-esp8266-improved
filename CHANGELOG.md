@@ -20,7 +20,7 @@ Releases are created manually by tagging commits with version tags matching `v*.
 release_type: patch
 base_branch: main
 release_branch: hotfix/v3.5.2
-includes_prs: []
+includes_prs: [178]
 scope_summary:
   - "Bug fixes backported to v3.5.x while v3.6.0 is held for a stability investigation of develop"
   - "Saved frequency offsets between 100 and 150 kHz now survive a reboot (#158)"

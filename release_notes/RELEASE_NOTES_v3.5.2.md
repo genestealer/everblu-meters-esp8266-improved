@@ -42,6 +42,6 @@ The component waited for Home Assistant to connect over the native API before st
 
 ## What's Changed
 
-- Backport offset range, ESP32 storage and no-API start-up fixes by @genestealer
+- Release v3.5.2: keep frequency offsets across reboots and start without api: by @genestealer in [#178](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/178)
 
 **Full Changelog**: <https://github.com/genestealer/everblu-meters-esp8266-improved/compare/v3.5.1...v3.5.2>
