@@ -326,6 +326,7 @@ bool g_autoScanAfterFailureDone = false;      // Guards the failure-recovery fre
 bool g_postScanReadAttempted = false;         // Guards the single post-scan re-read to once per failure streak
 bool g_scanActive = false;
 bool g_scanRetryRead = false;
+float g_offsetBeforeScan = 0.0f; // Offset when the running scan started, to spot a real change
 ReadFailure g_retryFailureReason = ReadFailure::None; // Most informative failure seen so far in the current retry sequence
 
 // Non-blocking NTP synchronisation state. configTzTime() is kicked off in
@@ -1669,6 +1670,15 @@ static void publishFrequencyOffsetToMqtt()
   mqtt.publish(topicBuffer, freqBuffer, true);
 }
 
+static void publishTunedFrequencyToMqtt()
+{
+  char topicBuffer[MQTT_TOPIC_BUFFER_SIZE];
+  char freqBuffer[16];
+  snprintf(freqBuffer, sizeof(freqBuffer), "%.6f", FrequencyManager::getTunedFrequency());
+  snprintf(topicBuffer, sizeof(topicBuffer), "%s/tuned_frequency", mqttBaseTopic);
+  mqtt.publish(topicBuffer, freqBuffer, false);
+}
+
 // Function: performDeepFrequencyScan
 // Description: Thin MQTT wrapper over the shared Deep frequency scan. The scan
 //              algorithm itself (window mapping, zoom, issue #104 quality guard)
@@ -1679,6 +1689,7 @@ void performDeepFrequencyScan(float scanRangeMHz, float scanStepMHz)
 {
   if (FrequencyManager::isScanInProgress() || _retry > 0) return;
   g_scanRetryRead = false;
+  g_offsetBeforeScan = FrequencyManager::getOffset();
   FrequencyManager::beginDeepFrequencyScan(scanRangeMHz, scanStepMHz, mqttFrequencyStatus);
   g_scanActive = FrequencyManager::isScanInProgress();
 }
@@ -1687,6 +1698,7 @@ static void startRecoveryScan(bool retryRead)
 {
   if (FrequencyManager::isScanInProgress()) return;
   g_scanRetryRead = retryRead;
+  g_offsetBeforeScan = FrequencyManager::getOffset();
   FrequencyManager::beginRecoveryScan(mqttFrequencyStatus);
   g_scanActive = FrequencyManager::isScanInProgress();
 }
@@ -1728,11 +1740,7 @@ void resetFrequencyOffset()
 
   // Mirror the reset values to Home Assistant.
   publishFrequencyOffsetToMqtt();
-  char topicBuffer[MQTT_TOPIC_BUFFER_SIZE];
-  char freqBuffer[16];
-  snprintf(freqBuffer, sizeof(freqBuffer), "%.6f", FrequencyManager::getTunedFrequency());
-  snprintf(topicBuffer, sizeof(topicBuffer), "%s/tuned_frequency", mqttBaseTopic);
-  mqtt.publish(topicBuffer, freqBuffer, false);
+  publishTunedFrequencyToMqtt();
 }
 
 // Function: printDiagnosticReport
@@ -2210,13 +2218,17 @@ void loop()
     {
       g_scanActive = false;
       publishFrequencyOffsetToMqtt();
+      publishTunedFrequencyToMqtt();
       // A scan started by a failed read still owes that reading once it has verified a
       // tuning, even when that tuning is the one already stored: a meter that went quiet
       // and came back on the same frequency would otherwise wait out the whole cooldown.
-      if (g_scanRetryRead && !g_postScanReadAttempted &&
-          FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found)
+      // Any other scan that changed the tuning reads once to confirm it.
+      const bool owed = g_scanRetryRead ? !g_postScanReadAttempted
+                                        : FrequencyManager::getOffset() != g_offsetBeforeScan;
+      if (owed && FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found)
       {
-        g_postScanReadAttempted = true;
+        if (g_scanRetryRead) g_postScanReadAttempted = true;
+        g_autoScanAfterFailureDone = true; // a miss here must not start another sweep straight away
         g_inCooldown = false;
         lastFailedAttempt = 0;
         _retry = max_retries - 1;

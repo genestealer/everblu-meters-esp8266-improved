@@ -85,6 +85,9 @@ public:
      */
     static bool matchesReadingDay(const char *schedule, const struct tm *ptm);
 
+    /** @brief True for a preset ("Monday-Friday", ...) or a single day name. */
+    static bool isKnownSchedule(const char *schedule);
+
     /**
      * @brief Year-aware identity for a calendar date, for once-per-day latches
      *

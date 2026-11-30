@@ -41,6 +41,7 @@ void test_schedule_null(void);
 void test_all_schedules_all_days(void);
 void test_schedule_null_tm_is_not_a_reading_day(void);
 void test_matches_reading_day_defaults_a_null_schedule_to_weekdays(void);
+void test_matches_reading_day_warns_about_an_unknown_schedule(void);
 void test_date_key_is_year_aware(void);
 void test_reading_time_utc_to_local_positive_offset(void);
 void test_reading_time_utc_to_local_negative_offset(void);
@@ -137,6 +138,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_all_schedules_all_days);
     RUN_TEST(test_schedule_null_tm_is_not_a_reading_day);
     RUN_TEST(test_matches_reading_day_defaults_a_null_schedule_to_weekdays);
+    RUN_TEST(test_matches_reading_day_warns_about_an_unknown_schedule);
     RUN_TEST(test_date_key_is_year_aware);
     RUN_TEST(test_reading_time_utc_to_local_positive_offset);
     RUN_TEST(test_reading_time_utc_to_local_negative_offset);

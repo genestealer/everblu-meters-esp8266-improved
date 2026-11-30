@@ -8,6 +8,8 @@
 #include <unity.h>
 #include <ctime>
 #include <cstring>
+#include <string>
+#include <Arduino.h>
 #include "services/schedule_manager.h"
 
 // Wrapper to drive ScheduleManager using the legacy isReadingDay signature
@@ -268,6 +270,25 @@ void test_matches_reading_day_defaults_a_null_schedule_to_weekdays(void)
 
     TEST_ASSERT_TRUE(ScheduleManager::matchesReadingDay(nullptr, &monday));
     TEST_ASSERT_FALSE(ScheduleManager::matchesReadingDay(nullptr, &saturday));
+}
+
+/**
+ * Test: an unrecognised schedule never matches and says why (Copilot finding on #163)
+ */
+void test_matches_reading_day_warns_about_an_unknown_schedule(void)
+{
+    struct tm monday = createTmForDay(1);
+    std::string log;
+    NativeSerial::capture() = &log;
+    const bool matched = ScheduleManager::matchesReadingDay("Everyday", &monday);
+    NativeSerial::capture() = nullptr;
+
+    TEST_ASSERT_FALSE(matched);
+    TEST_ASSERT_TRUE(log.find("Unknown reading_schedule 'Everyday'") != std::string::npos);
+    TEST_ASSERT_FALSE(ScheduleManager::isKnownSchedule("Everyday"));
+    TEST_ASSERT_FALSE(ScheduleManager::isKnownSchedule(nullptr));
+    TEST_ASSERT_TRUE(ScheduleManager::isKnownSchedule("Thursday"));
+    TEST_ASSERT_TRUE(ScheduleManager::isKnownSchedule("Monday-Saturday"));
 }
 
 /**
