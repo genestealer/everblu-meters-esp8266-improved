@@ -342,9 +342,9 @@ void FrequencyManager::stepRefine()
     if (!readAt(s_scan.current * CC1101_MIN_STEP_MHZ, data)) return;
     record(s_scan.sample, data);
     if (s_scan.sample.attempts < REFINE_READS) return;
+    // Refinement walks upward, so a later tie is nearer where the meter last answered (#179).
     bool tied = s_scan.sample.successes == s_scan.bestQuality.successes && s_scan.sample.error == s_scan.bestQuality.error;
-    if (better(s_scan.sample, s_scan.bestQuality) ||
-        (s_scan.sample.successes > 0 && tied && abs(s_scan.current - s_scan.seed) < abs(s_scan.best - s_scan.seed)))
+    if (better(s_scan.sample, s_scan.bestQuality) || (s_scan.sample.successes > 0 && tied))
     {
         s_scan.best = s_scan.current;
         s_scan.bestQuality = s_scan.sample;
