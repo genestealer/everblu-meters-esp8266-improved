@@ -30,8 +30,9 @@ wifi:
     subnet: 255.255.255.0
 
 # Enable logging with custom levels
+# The global level is the most verbose any component can log at
 logger:
-  level: INFO
+  level: DEBUG
   logs:
     everblu_meter: DEBUG
     sensor: WARN
@@ -43,7 +44,8 @@ api:
 
 # Enable OTA updates
 ota:
-  password: "YourOTAPassword"
+  - platform: esphome
+    password: "YourOTAPassword"
 
 # Web server for diagnostics
 web_server:

@@ -96,4 +96,4 @@ The once-per-day latch is also keyed on the full date rather than the day of yea
 - Fix open issues: disable scheduled readings (#159), history JSON (#67), schedule wiring; docs for #158/#136 by @genestealer in [#162](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/162)
 - Add per-meter calibration, staged scans, and fix ESPHome history JSON by @genestealer in [#163](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/163)
 
-**Full Changelog**: https://github.com/genestealer/everblu-meters-esp8266-improved/compare/v3.5.0...v3.6.0
+**Full Changelog**: https://github.com/genestealer/everblu-meters-esp8266-improved/compare/v3.5.2...v3.6.0

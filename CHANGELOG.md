@@ -99,6 +99,60 @@ scope_summary:
 - **`averageMonthlyUsage`** from `HistoryStats` and `calculateStats()`. It divided the total usage by `monthCount + 1`, counting the phantom oldest month (whose usage is always 0) as a period, so the figure was wrong. Nothing read it: it was never published over MQTT or the ESPHome API, and the only consumer was a unit test that asserted the buggy result and so locked the defect in. Rather than invent a definition for an undocumented metric, the field is gone.
 - **`echo_cc1101_version()` and `show_cc1101_registers_settings()`** from the CC1101 driver. Both dumped register state to the serial log, and neither had a caller anywhere in the firmware. Being non-`static` with no declaration in `cc1101.h`, they raised no unused-function warning and were compiled into every build of both targets. `cc1101_print_diagnostic_report()` already reports the part number, version and key registers in a form meant for pasting into a bug report.
 
+## [v3.5.2] - 2026-11-30
+
+### AI Metadata
+
+```yaml
+release_type: patch
+base_branch: main
+release_branch: hotfix/v3.5.2
+includes_prs: []
+scope_summary:
+  - "Bug fixes backported to v3.5.x while v3.6.0 is held for a stability investigation of develop"
+  - "Saved frequency offsets between 100 and 150 kHz now survive a reboot (#158)"
+  - "The standalone ESP32 build can save its frequency offset at all (#173)"
+  - "An ESPHome configuration without an api: section now starts the meter reader (#171)"
+```
+
+### Fixed
+
+- **A frequency offset between 100 and 150 kHz now survives a reboot** ([#158](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/158)). The deep scan sweeps ┬▒150 kHz, but a stored offset was only accepted on load if it was within ┬▒100 kHz. A meter that needed, say, 140 kHz was found and read once, then the offset was discarded at the next boot with `Invalid freq_offset value ... out of range [-0.10, 0.10]` and every read failed until the next scan. The load range now matches the scan range. Diagnosed and tested on hardware by @nlandeker; reported by @romek2000 and @rommess.
+- **The standalone ESP32 build saves its frequency offset** ([#173](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/173)). The magic number was stored under a separate `freq_offset_magic` key, which is longer than the 15 characters ESP32 NVS allows, so the save failed with `KEY_TOO_LONG` while the log still reported success. After a reboot the offset was rejected as `magic mismatch`. The magic number and offset are now stored together in one entry under the original key, and over-long keys are refused with an error. Nothing needs migrating because the old layout never saved successfully. Reported by @carbon-astatine. The ESP8266 and ESPHome builds were not affected.
+- **ESPHome configurations without an `api:` section now start the meter reader** ([#171](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/171)). Start-up waited for a Home Assistant API connection, and that code is compiled out when there is no `api:` section, so the radio was never initialised: the carrier read 0 MHz and scans failed with `Radio init callback not set`. Without the API the meter reader now starts once the network is connected. Diagnosed by @DenisMartin0.
+
+### Changed
+
+- **CI compiles a configuration without `api:`** (`test.esp8266-no-api.yaml`, MQTT only) so the start-up path for #171 stays covered.
+
+## [v3.5.1] - 2026-11-30
+
+### AI Metadata
+
+```yaml
+release_type: patch
+base_branch: main
+release_branch: hotfix/esphome-device-relation
+includes_prs: []
+scope_summary:
+  - "No firmware behaviour changes; the version string is the only source change"
+  - "ESPHome 2026.11 made `relation:` required on sub-devices, so the multi-meter example stopped validating"
+  - "Every ESPHome example now passes `esphome config` on current ESPHome; four had been failing for some time"
+  - "CI now validates the examples, covers sub-devices and runs weekly against the newest ESPHome on main and develop"
+```
+
+### Fixed
+
+- **The multi-meter example works with ESPHome 2026.11 and later.** ESPHome 2026.11 made `relation:` a required option for sub-devices under `esphome: devices:`, so `example-multi-meter.yaml` failed with `'relation' is a required option for [devices]`. Each meter device now has `relation: via`, because each meter is separate hardware reached over RF. Older ESPHome versions reject the key, so the example sets `min_version: 2026.11.0`. Existing multi-meter configurations need the same one-line change per device.
+- **The other ESPHome examples validate again.** `example-water-meter.yaml`, `example-advanced.yaml`, `example-nano-esp32.yaml` and `example-gas-meter-minimal.yaml` used the pre-2024.6 `ota:` form without `platform: esphome`, which ESPHome rejects. The Nano ESP32 example also had `platformio_options` under `esp32:` instead of `esphome:`, and the advanced example set the global log level below the component's `DEBUG` level and referenced a `meter_status` id that was never declared.
+
+### Changed
+
+- **CI checks what users copy.** A new `example-configs` job runs `esphome config` on every `ESPHOME/example-*.yaml`, pointed at the checked-out component by `.ci/esphome/prepare_examples.py`. Previously the examples triggered the workflow but were never validated.
+- **CI covers sub-devices.** New `test.esp8266-multi.yaml` declares two meters on one radio, each under its own `relation: via` sub-device. It fails without `relation:`.
+- **CI runs weekly against the newest ESPHome**, on `main` and on `develop`, so a breaking ESPHome release is caught even when nothing in this repository has changed.
+- **`research/` is ignored by Git.** It holds third-party APKs and private correspondence used for protocol research.
+
 ## [v3.5.0] - 2026-07-31
 
 ### AI Metadata

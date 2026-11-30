@@ -67,7 +67,8 @@ scripts/dev_notes.txt
 /test/rommess
 issue-58-reply.md
 /temp
-/Research/
+# Third-party APKs, private correspondence and meter captures; never commit
+/research/
 
 # ESPHome build output from scripts/test_build_components
 .esphome/

@@ -6,6 +6,7 @@
 #include "storage_abstraction.h"
 #include "logging.h"
 
+#include <cstring>
 #include <utility>
 #include <vector>
 
@@ -18,6 +19,14 @@
 #elif defined(ESP32)
 #include <Preferences.h>
 static Preferences preferences;
+
+// One NVS entry per key: a separate "<key>_magic" entry overflowed the 15-character NVS key limit (#173).
+struct Esp32FloatRecord
+{
+    uint16_t magic;
+    float value;
+};
+static constexpr size_t NVS_KEY_MAX_LEN = 15;
 #endif
 
 #ifdef EVERBLU_USE_ESPHOME_PREFS
@@ -160,19 +169,28 @@ bool StorageAbstraction::saveFloat(const char *key, float value, uint16_t magic)
     return success;
 
 #elif defined(ESP32)
-    // ESP32: Use Preferences (namespace-based key-value store)
+    if (strlen(key) > NVS_KEY_MAX_LEN)
+    {
+        LOG_E("everblu_meter", "Cannot save %s: NVS keys are limited to %u characters", key,
+              (unsigned)NVS_KEY_MAX_LEN);
+        return false;
+    }
+
     preferences.begin("everblu", false); // false = read-write mode
 
-    // Save magic number as separate key
-    char magicKey[32];
-    snprintf(magicKey, sizeof(magicKey), "%s_magic", key);
-    preferences.putUShort(magicKey, magic);
+    // NVS entries are typed; builds before v3.5.2 stored this key as a float.
+    if (preferences.isKey(key) && preferences.getBytesLength(key) != sizeof(Esp32FloatRecord))
+    {
+        preferences.remove(key);
+    }
 
-    // Save the actual value
-    size_t written = preferences.putFloat(key, value);
+    Esp32FloatRecord record;
+    record.magic = magic;
+    record.value = value;
+    size_t written = preferences.putBytes(key, &record, sizeof(record));
     preferences.end();
 
-    bool success = (written > 0);
+    bool success = (written == sizeof(record));
     if (success)
     {
         LOG_I("everblu_meter", "Saved %s = %.6f to Preferences", key, value);
@@ -264,34 +282,24 @@ float StorageAbstraction::loadFloat(const char *key, float defaultValue, uint16_
     return value;
 
 #elif defined(ESP32)
-    // ESP32: Read from Preferences with magic number validation
     preferences.begin("everblu", true); // true = read-only mode
 
-    // Check magic number
-    char magicKey[32];
-    snprintf(magicKey, sizeof(magicKey), "%s_magic", key);
-    uint16_t storedMagic = preferences.getUShort(magicKey, 0);
-
-    if (storedMagic != magic)
-    {
-        LOG_I("everblu_meter", "No valid data for %s in Preferences (magic mismatch)", key);
-        preferences.end();
-        return defaultValue;
-    }
-
-    // Read the value
-    if (!preferences.isKey(key))
-    {
-        LOG_I("everblu_meter", "Key %s not found in Preferences", key);
-        preferences.end();
-        return defaultValue;
-    }
-
-    float value = preferences.getFloat(key, defaultValue);
+    Esp32FloatRecord record;
+    record.magic = 0;
+    record.value = defaultValue;
+    size_t read = preferences.isKey(key) ? preferences.getBytes(key, &record, sizeof(record)) : 0;
     preferences.end();
 
-    // Sanity check
-    if (value < minValue || value > maxValue)
+    if (read != sizeof(record) || record.magic != magic)
+    {
+        LOG_I("everblu_meter", "No valid data for %s in Preferences", key);
+        return defaultValue;
+    }
+
+    float value = record.value;
+
+    // Written as a negated range test so a NaN is rejected too
+    if (!(value >= minValue && value <= maxValue))
     {
         LOG_W("everblu_meter", "Invalid %s value %.6f in Preferences (out of range [%.2f, %.2f])",
               key, value, minValue, maxValue);
@@ -374,12 +382,6 @@ bool StorageAbstraction::clearKey(const char *key)
 #elif defined(ESP32)
     preferences.begin("everblu", false); // Read-write
     bool success = preferences.remove(key);
-
-    // Also remove magic key
-    char magicKey[32];
-    snprintf(magicKey, sizeof(magicKey), "%s_magic", key);
-    preferences.remove(magicKey);
-
     preferences.end();
     return success;
 

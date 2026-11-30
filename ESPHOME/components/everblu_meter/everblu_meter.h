@@ -29,6 +29,9 @@
 #ifdef USE_API
 #include "esphome/components/api/api_server.h"
 #endif
+#ifdef USE_NETWORK
+#include "esphome/components/network/util.h"
+#endif
 
 // Include core meter reading components
 // These are in src/ subdirectory within the component
@@ -177,6 +180,7 @@ class EverbluMeterComponent final : public PollingComponent,
   void publish_boot_states();
   void republish_initial_states();
   void apply_radio_context();
+  void initialize_meter_reader_();
   bool gdo0_error_logged_{false};  // One-shot flag to prevent log flooding
 
   // Boot-time SPI link probe result, captured in setup() and reported by dump_config()
