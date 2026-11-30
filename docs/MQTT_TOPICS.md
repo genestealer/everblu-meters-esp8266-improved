@@ -12,7 +12,7 @@ With Home Assistant discovery enabled (`ENABLE_HA_DISCOVERY 1`, the default), ev
 | ------------ | ----------------- | ----------------------------------------------------------- |
 | `Liters`     | `liters`          | Total usage in litres, or m³ for a gas meter.               |
 | `Battery`    | `battery`         | Remaining battery life in months.                           |
-| `Counter`    | `counter`         | Times the meter has been read. Wraps from 255 to 1.         |
+| `Counter`    | `counter`         | Times the meter has been read. Wraps from 255 to 0.         |
 | `RSSI (dBm)` | `rssi_dbm`        | Signal strength of the meter's reply, in dBm.               |
 | `RSSI (%)`   | `rssi_percentage` | The same value as a percentage. See the note below.         |
 | `LQI`        | `lqi`             | Raw link quality indicator (0-127, lower is better).        |

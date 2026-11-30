@@ -27,7 +27,7 @@ Water/gas meter data structure containing current readings and metadata.
 | Field               | Type         | Description                                                                   |
 | ------------------- | ------------ | ----------------------------------------------------------------------------- |
 | `volume`            | `int`        | Current consumption reading in liters (water) or liters (gas, pre-conversion) |
-| `reads_counter`     | `int`        | Number of times meter has been read (wraps 255→1)                             |
+| `reads_counter`     | `int`        | Number of times meter has been read (wraps 255→0)                             |
 | `battery_left`      | `int`        | Estimated battery life remaining in months                                    |
 | `time_start`        | `int`        | Reading window start time (24-hour format, e.g., 8 = 8am)                     |
 | `time_end`          | `int`        | Reading window end time (24-hour format, e.g., 18 = 6pm)                      |
