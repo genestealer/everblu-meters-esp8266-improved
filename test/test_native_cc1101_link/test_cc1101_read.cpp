@@ -210,6 +210,24 @@ void test_read_reports_the_link_quality_it_measured(void)
     TEST_ASSERT_EQUAL_INT8(-2, data.freqest);
 }
 
+void test_read_keeps_the_frequency_estimate_from_frame_sync(void)
+{
+    // After the frame the FOC wanders on noise; v3.5.x read it there and saw about -9
+    // on every frame, which walked the offset 7 kHz per read (#179).
+    RawCapture capture;
+    if (!armRadioWithCapture(capture))
+    {
+        TEST_IGNORE_MESSAGE("raw_frames.lst not found; skipping radio replay");
+    }
+    nativeCC1101().freqEst = 0xFB;           // -5 LSB while the frame arrives
+    nativeCC1101().freqEstAfterReply = 0xF7; // -9 LSB once it has gone
+
+    const tmeter_data data = readFixtureMeter();
+
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
+    TEST_ASSERT_EQUAL_INT8(-5, data.freqest);
+}
+
 void test_read_transmits_the_wake_up_burst_then_the_interrogation(void)
 {
     RawCapture capture;
