@@ -17,10 +17,17 @@ Releases are created manually by tagging commits with version tags matching `v*.
 ### Changed
 
 - README rewritten as a short landing page with a step-by-step onboarding guide (meter label to Energy dashboard) and a flowchart. Reference material moved to new pages: `docs/HARDWARE.md`, `docs/MQTT_FIRMWARE.md`, `docs/MQTT_TOPICS.md`, `docs/HOME_ASSISTANT.md`, `docs/TROUBLESHOOTING.md` and `docs/FRAME_VALIDATION.md`.
+- The frequency offset is no longer adjusted from the radio's frequency estimate (FREQEST) after each read ([#179](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/179)). Read at frame sync it shows -1 or 0 at any tuning, so it cannot follow drift; v3.5.x read it after the frame, where it sat near its limit and moved the offset about 7 kHz per read. `adaptive_threshold` (ESPHome) and `ADAPTIVE_THRESHOLD` (MQTT) now have no effect. The Frequency Estimate sensor is still published.
 
 ### Fixed
 
 - Documentation statements that no longer matched the firmware: the first-boot frequency scan is off in `private.example.h`, auto-align uses the start of the wake window in the example file, the read counter wraps from 255 to 1, MQTT history is published as `liters_attributes` (there is no `history` topic), frames are 124 bytes, and leading zeros in the meter serial are accepted.
+- Frequency scans failed on some meters even though the meter was answering ([#179](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/179)). After refining around the first response, the scan verified 9.5 kHz below the last frequency that answered, and some meters do not reply that far below. Verification now uses the frequency nearest the last answer. The failed scan put the tuning back where it started, so readings were missed until the next scan.
+- Upgrading from v3.5.x kept no frequency calibration on the ESPHome build ([#179](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/179)). v3.5.x saved one offset for the radio; each meter now adopts it on first boot. Reset Frequency Offset removes the old value too, so a reset still sticks after a reboot.
+- The recovery scan after failed reads, and the Frequency Scan button, now start at the current tuning and step outward, instead of sweeping up from 20 kHz below it.
+- Valid readings were discarded when the meter's read counter wrapped through 255 and 0 ([#179](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/179)), and on meters that report battery life as 0xFF ([#170](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/170)). Those readings are now kept. An unreported battery shows as unknown on ESPHome; the MQTT build skips the `battery` topic and the JSON payload carries -1.
+- MQTT build: `tuned_frequency` is republished after every scan, and a manual or start-up scan that changes the offset takes one confirmation read, as the ESPHome build already did.
+- An unrecognised `reading_schedule` now logs a warning instead of silently never reading.
 
 ## [v3.6.0] - 2026-09-16
 
