@@ -29,6 +29,7 @@ void test_final_error_keeps_the_most_informative_failure(void);
 void test_no_reply_failure_reports_the_no_response_message(void);
 void test_success_after_failures_clears_the_error(void);
 void test_zero_volume_reading_counts_as_a_failure(void);
+void test_read_counter_of_zero_is_a_valid_reading(void);
 void test_trigger_is_ignored_while_a_sequence_is_running(void);
 void test_stop_cancels_a_pending_retry(void);
 void test_stop_when_idle_does_not_publish_state(void);
@@ -158,6 +159,7 @@ int main(int, char **)
     RUN_TEST(test_no_reply_failure_reports_the_no_response_message);
     RUN_TEST(test_success_after_failures_clears_the_error);
     RUN_TEST(test_zero_volume_reading_counts_as_a_failure);
+    RUN_TEST(test_read_counter_of_zero_is_a_valid_reading);
     RUN_TEST(test_trigger_is_ignored_while_a_sequence_is_running);
     RUN_TEST(test_stop_cancels_a_pending_retry);
     RUN_TEST(test_stop_when_idle_does_not_publish_state);

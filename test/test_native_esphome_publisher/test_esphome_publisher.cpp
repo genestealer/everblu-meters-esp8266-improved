@@ -11,6 +11,7 @@
 #include <unity.h>
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 
 #include "esphome/components/binary_sensor/binary_sensor.h"
@@ -164,6 +165,16 @@ void test_pub_reading_populates_every_sensor(void)
     TEST_ASSERT_EQUAL_STRING("08:00", g_sensors.timeStart.last());
     TEST_ASSERT_EQUAL_STRING("18:00", g_sensors.timeEnd.last());
     TEST_ASSERT_EQUAL_STRING("2026-04-27T09:59:49Z", g_sensors.timestamp.last());
+}
+
+void test_pub_reading_publishes_unreported_battery_as_unknown(void)
+{
+    tmeter_data data = sampleReading();
+    data.battery_left = -1; // the meter sent 0xFF (#170)
+    publisher().publishMeterReading(data, "2026-04-27T09:59:49Z");
+
+    TEST_ASSERT_TRUE(std::isnan(g_sensors.battery.last()));
+    TEST_ASSERT_EQUAL_FLOAT(123456.0f, g_sensors.volume.last());
 }
 
 void test_pub_reading_publishes_each_sensor_once(void)

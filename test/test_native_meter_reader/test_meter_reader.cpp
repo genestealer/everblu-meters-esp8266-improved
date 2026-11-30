@@ -351,6 +351,21 @@ void test_zero_volume_reading_counts_as_a_failure(void)
     TEST_ASSERT_EQUAL_STRING("Failed after max retries", g_publisher.lastStatus().c_str());
 }
 
+void test_read_counter_of_zero_is_a_valid_reading(void)
+{
+    // The meter's read counter wraps 255 -> 0, so 0 is an ordinary value (#179).
+    tmeter_data wrapped = FakeRadio::success(98765);
+    wrapped.reads_counter = 0;
+    g_config.maxRetries = 1;
+    fakeRadio().responses.push_back(wrapped);
+
+    MeterReader reader = makeReader();
+    reader.triggerReading(false);
+
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readings.size());
+    TEST_ASSERT_EQUAL(0, g_publisher.readings[0].data.reads_counter);
+}
+
 // ---------------------------------------------------------------------------
 // Concurrency guard and manual stop
 // ---------------------------------------------------------------------------

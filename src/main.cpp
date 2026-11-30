@@ -611,7 +611,7 @@ void onUpdateData()
 
   // Handle data retrieval failure (including first-layer protection rejecting
   // corrupted frames and returning zeros).
-  if (meter_data.reads_counter == 0 || meter_data.volume == 0)
+  if (meter_data.failure != ReadFailure::None || meter_data.volume == 0)
   {
     TS_PRINTF("[ERROR] Unable to retrieve data from meter (attempt %d/%d)\n", _retry + 1, max_retries);
 
@@ -757,9 +757,12 @@ void onUpdateData()
   publishSub("counter", valueBuffer, true);
   delay(5);
 
-  snprintf(valueBuffer, sizeof(valueBuffer), "%d", meter_data.battery_left);
-  publishSub("battery", valueBuffer, true);
-  delay(5);
+  if (meter_data.battery_left >= 0)
+  {
+    snprintf(valueBuffer, sizeof(valueBuffer), "%d", meter_data.battery_left);
+    publishSub("battery", valueBuffer, true);
+    delay(5);
+  }
 
   snprintf(valueBuffer, sizeof(valueBuffer), "%d", meter_data.rssi_dbm);
   publishSub("rssi_dbm", valueBuffer, true);

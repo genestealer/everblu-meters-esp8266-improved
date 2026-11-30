@@ -101,12 +101,6 @@ bool radian_parse_primary_data(const uint8_t *decoded_buffer, size_t size, struc
             memset(out, 0, sizeof(*out));
             return false;
         }
-
-        if (out->battery_left == 0xFF || out->reads_counter == 0xFF)
-        {
-            memset(out, 0, sizeof(*out));
-            return false;
-        }
     }
 
     // Meter real-time clock and identifier string. Byte offsets are taken

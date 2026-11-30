@@ -382,15 +382,18 @@ void test_radian_parse_primary_data_edge_cases(void)
     make_test_buf(buf, sizeof(buf), 774431UL, 6, 18);
     TEST_ASSERT_FALSE(radian_parse_primary_data(buf, 20, &out));
 
-    // battery_left == 0xFF must be rejected (invalid sentinel).
+    // battery_left == 0xFF: some meters never report battery life (#170). The
+    // frame is still valid; the caller maps the sentinel to "not reported".
     make_test_buf(buf, sizeof(buf), 774431UL, 6, 18);
     buf[31] = 0xFF;
-    TEST_ASSERT_FALSE(radian_parse_primary_data(buf, sizeof(buf), &out));
+    TEST_ASSERT_TRUE(radian_parse_primary_data(buf, sizeof(buf), &out));
+    TEST_ASSERT_EQUAL_UINT32(0xFF, out.battery_left);
 
-    // reads_counter == 0xFF must be rejected (invalid sentinel).
+    // reads_counter == 0xFF is an ordinary value: the counter wraps 255 -> 0.
     make_test_buf(buf, sizeof(buf), 774431UL, 6, 18);
     buf[48] = 0xFF;
-    TEST_ASSERT_FALSE(radian_parse_primary_data(buf, sizeof(buf), &out));
+    TEST_ASSERT_TRUE(radian_parse_primary_data(buf, sizeof(buf), &out));
+    TEST_ASSERT_EQUAL_UINT32(0xFF, out.reads_counter);
 
     // 30 <= size < 49: volume is parsed but the extended fields (battery,
     // counter, wake window) and history are skipped and remain zero.

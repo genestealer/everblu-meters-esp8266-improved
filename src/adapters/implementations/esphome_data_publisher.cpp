@@ -9,6 +9,7 @@
 // no ESPHome dependency, and this translation unit is compiled by the MQTT build
 // too, where guarding it would leave the helpers below returning a constant.
 #include "../../core/utils.h"
+#include <cmath>
 
 #ifdef USE_ESPHOME
 #include "esphome/components/sensor/sensor.h"
@@ -41,7 +42,7 @@ void ESPHomeDataPublisher::publishMeterReading(const tmeter_data &data, const ch
 
     if (battery_sensor_)
     {
-        battery_sensor_->publish_state(data.battery_left);
+        battery_sensor_->publish_state(data.battery_left >= 0 ? (float)data.battery_left : NAN);
     }
 
     if (counter_sensor_)

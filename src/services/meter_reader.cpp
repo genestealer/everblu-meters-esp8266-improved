@@ -445,8 +445,8 @@ void MeterReader::performReading()
     m_radioConnected = true;
     struct tmeter_data meter_data = meterReadCallback();
 
-    // Validate data
-    if (meter_data.reads_counter == 0 || meter_data.volume == 0)
+    // Validate data. The read counter wraps through 0, so it cannot mark a failure.
+    if (meter_data.failure != ReadFailure::None || meter_data.volume == 0)
     {
         handleFailedRead(meter_data.failure);
         return;

@@ -405,6 +405,30 @@ void test_every_recorded_capture_replays_through_the_radio(void)
     TEST_ASSERT_GREATER_THAN_INT(0, replayed);
 }
 
+// Defined in cc1101.cpp; not part of the public header.
+struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size);
+
+void test_parse_meter_report_marks_an_unreported_battery(void)
+{
+    // Some meters send 0xFF for battery life (#170): keep the reading, flag the battery.
+    uint8_t frame[124] = {};
+    frame[18] = 0x10; // volume 10000 L, little-endian
+    frame[19] = 0x27;
+    frame[31] = 0xFF;
+    frame[44] = 6;
+    frame[45] = 18;
+    frame[48] = 7;
+
+    tmeter_data data = parse_meter_report(frame, sizeof(frame));
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
+    TEST_ASSERT_EQUAL(10000, data.volume);
+    TEST_ASSERT_EQUAL(-1, data.battery_left);
+
+    frame[31] = 120;
+    data = parse_meter_report(frame, sizeof(frame));
+    TEST_ASSERT_EQUAL(120, data.battery_left);
+}
+
 // ---------------------------------------------------------------------------
 // Entering receive
 // ---------------------------------------------------------------------------
