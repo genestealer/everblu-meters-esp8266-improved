@@ -290,7 +290,7 @@ esp32:
 | `read_hour`          | int      | 10            | No       | Read hour (0-23)                                                                                                                                                                                                                             |
 | `read_minute`        | int      | 0             | No       | Read minute (0-59)                                                                                                                                                                                                                           |
 | `timezone_offset`    | int      | 0             | No       | Local time offset from UTC in **minutes**. Examples: `60` = UTC+1, `-300` = UTC-5, `330` = UTC+5:30. Applied to scheduling; does **not** auto-adjust for DST.                                                                               |
-| `auto_align_time`    | bool     | true          | No       | Automatically shift the read time to fall inside the meter's wake window                                                                                                                                                                     |
+| `auto_align_time`    | bool     | true          | No       | After a scheduled read, move the read time into the meter's wake window, corrected for the meter's clock error                                                                                                                               |
 | `auto_align_midpoint`| bool     | true          | No       | When auto-aligning, target the midpoint of the wake window instead of its start                                                                                                                                                              |
 | `max_retries`        | int      | 5             | No       | Max read attempts                                                                                                                                                                                                                            |
 | `retry_cooldown`     | duration | 1h            | No       | Cooldown time                                                                                                                                                                                                                                |
@@ -575,7 +575,8 @@ EverbluMeterComponent (ESPHome)
 - **counter** - Alternative volume counter
 - **rssi** / **rssi_percentage** - Radio signal strength. `rssi_percentage` maps -120 to -40 dBm onto 0-100%; the scale is an arbitrary display convenience so Home Assistant can show a signal bar, not a calibrated measurement. Judge link quality from the dBm and LQI values instead.
 - **lqi** / **lqi_percentage** - Link quality indicator (raw `lqi` is 0-127 where *lower is better*; `lqi_percentage` inverts this so higher % = better link)
-- **time_start** / **time_end** - Reading timing
+- **time_start** / **time_end** - Wake window hours as the meter reports them, on the meter's own clock
+- **meter_clock_offset** - Minutes the meter's clock is ahead (+) or behind (-) real local time (diagnostic). Not published until a read has both a meter clock and a set ESPHome time
 - **frequency_offset** - Current frequency offset (kHz)
 - **tuned_frequency** - Actual tuned frequency (MHz)
 - **frequency_estimate** - CC1101 FREQEST reading from this meter's last frame (kHz) - helps monitor frequency drift. Like `frequency_offset` and `tuned_frequency`, it is **per-meter**: declare it on every `everblu_meter:` entry to compare how far apart your meters actually transmit
@@ -594,8 +595,10 @@ EverbluMeterComponent (ESPHome)
 - **meter_year_sensor** - Parsed year (`YY`) from `meter_code`
 - **meter_clock_sensor** - The meter's own real-time clock, decoded from the frame (`YYYY-MM-DD HH:MM:SS`)
 - **meter_model_sensor** - The meter's type/identifier string, decoded from the frame
+- **wake_time_local** / **sleep_time_local** - The meter's wake window corrected for its clock error, as local `HH:MM` (diagnostic)
+- **next_wake_time** / **next_sleep_time** - Next time the meter starts / stops answering, as timestamps (diagnostic). Rolled forward as soon as they pass
 - **reading_schedule_sensor** - Active reading schedule
-- **reading_time_utc_sensor** - Configured reading time (UTC)
+- **reading_time_utc_sensor** - Read time in use (UTC). Starts at the configured time and moves when auto-align puts it inside the meter's wake window
 
 ### Binary Sensors
 
@@ -748,7 +751,7 @@ This will output detailed hex dumps of the decoded frame, helping identify:
 
 1. **Check hardware connections** (see hardware setup section)
 2. **Verify frequency**: Try frequency scan button
-3. **Check wake window**: Meter may only respond during specific hours
+3. **Check wake window**: Meter may only respond during specific hours. After one good read, `wake_time_local` and `sleep_time_local` show those hours in your local time
 4. **Increase retries**: `max_retries: 15`
 
 ### Signal Quality Issues

@@ -358,6 +358,8 @@ void RecordingPublisher::reset()
     historyPublishes = 0;
     historyAvailableFlags.clear();
     settingsPublishes = 0;
+    readingTimes.clear();
+    wakeWindows.clear();
     discoveryPublishes = 0;
 }
 
@@ -393,9 +395,15 @@ void RecordingPublisher::publishHistory(const uint32_t *, bool historyAvailable)
 
 void RecordingPublisher::publishWiFiDetails(const char *, int, int, const char *, const char *, const char *) {}
 
-void RecordingPublisher::publishMeterSettings(int, unsigned long, const char *, const char *, float)
+void RecordingPublisher::publishMeterSettings(int, unsigned long, const char *, const char *readingTime, float)
 {
     settingsPublishes++;
+    readingTimes.push_back(readingTime ? readingTime : "");
+}
+
+void RecordingPublisher::publishWakeWindow(const MeterWakeWindow &window, time_t nextWakeUtc, time_t nextSleepUtc)
+{
+    wakeWindows.push_back({window, nextWakeUtc, nextSleepUtc});
 }
 
 void RecordingPublisher::publishStatusMessage(const char *message)

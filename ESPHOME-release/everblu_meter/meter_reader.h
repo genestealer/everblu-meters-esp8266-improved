@@ -147,6 +147,14 @@ public:
     bool isRadioConnected() const { return m_radioConnected; }
 
     /**
+     * @brief Scheduled read time currently in use, in UTC
+     *
+     * Differs from the configured time once auto-align has moved it into the
+     * meter's wake window.
+     */
+    void getReadingTimeUtc(int &hourUtc, int &minuteUtc) const;
+
+    /**
      * @brief Get last error message
      * @return Error message string
      */
@@ -203,6 +211,16 @@ private:
      */
     void resetRetryState();
 
+    /**
+     * @brief Publish the cached wake window with freshly computed next instants
+     */
+    void publishWakeWindow();
+
+    /**
+     * @brief Move this reader's scheduled read time into the meter's wake window
+     */
+    void autoAlignToWakeWindow();
+
     // Dependencies (injected)
     IConfigProvider *m_config;
     ITimeProvider *m_timeProvider;
@@ -247,6 +265,12 @@ private:
     int m_readMinuteLocal;
     int m_lastScheduledReadDateKey;  // ScheduleManager::dateKey() of the last serviced scheduled read; -1 = none yet
     int m_pendingScheduledReadDateKey; // Occurrence owed but deferred by a scan or cooldown; -1 = none owed
+
+    // Wake window from the last successful read, corrected for the meter's clock
+    MeterWakeWindow m_wakeWindow;
+    bool m_haveWakeWindow = false;
+    time_t m_nextWakeUtc = 0;
+    time_t m_nextSleepUtc = 0;
 };
 
 #endif // METER_READER_H

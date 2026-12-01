@@ -24,7 +24,7 @@ Start with the **Diagnostic Report** button (MQTT and ESPHome). It prints the pi
 Work through these in order:
 
 1. **Meter code.** Check `METER_CODE` / `meter_code` against the code under the barcode, with dashes. A wrong serial gets no reply at all.
-2. **Time of day.** Many meters only answer during working hours to save battery, typically 08:00 to 16:00, Monday to Friday. This is common in the UK. Do your first tests in that window.
+2. **Time of day.** Many meters only answer during working hours to save battery, typically 08:00 to 16:00, Monday to Friday. This is common in the UK. Do your first tests in that window. After one good read, the Wake Time (Local) and Sleep Time (Local) sensors show your meter's hours in local time.
 3. **Distance.** Move the device to within a few metres of the meter, with as few walls and as little metal in between as possible.
 4. **Frequency.** If the signal is fine but reads still fail, press **Frequency Scan**, or **Deep Frequency Scan** for a wider search. A scan can take several minutes. A CC1101 whose crystal is far off can need this, but most do not.
 5. **Wiring.** If none of the above helps, check GDO0 and GDO2 with the Diagnostic Report.

@@ -335,3 +335,127 @@ void test_esphome_statistics_are_republished_periodically(void)
 
     TEST_ASSERT_EQUAL(baseline + 1, (int)g_publisher.statistics.size());
 }
+
+// ---------------------------------------------------------------------------
+// Wake window corrected for the meter clock
+// ---------------------------------------------------------------------------
+
+namespace
+{
+    const time_t NOON_UTC = 1749988800; // 2025-06-15 12:00:00 UTC
+
+    tmeter_data readingWithClock(const char *meterTime)
+    {
+        tmeter_data data = FakeRadio::success(); // wake window 08:00-18:00 on the meter clock
+        snprintf(data.meter_time, sizeof(data.meter_time), "%s", meterTime);
+        return data;
+    }
+}
+
+void test_esphome_read_publishes_the_corrected_wake_window(void)
+{
+    // UTC+1 with the meter clock left on UTC: it runs an hour behind local time.
+    g_config.timezoneOffsetMinutes = 60;
+    g_time.nowUtc = NOON_UTC;
+    fakeRadio().responses.push_back(readingWithClock("2025-06-15 12:00:00"));
+
+    MeterReader reader(&g_config, &g_time, &g_publisher);
+    reader.begin();
+    g_publisher.reset();
+    reader.triggerReading(false);
+
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.wakeWindows.size());
+    const RecordingPublisher::WakeWindowPublish &p = g_publisher.wakeWindows[0];
+    TEST_ASSERT_TRUE(p.window.offsetKnown());
+    TEST_ASSERT_EQUAL_INT32(-60, p.window.clockOffsetMinutes);
+    TEST_ASSERT_EQUAL(9 * 60, p.window.wakeLocalMinute);
+    TEST_ASSERT_EQUAL(19 * 60, p.window.sleepLocalMinute);
+    // Local time is 13:00: the 09:00 wake is tomorrow, the 19:00 sleep is today.
+    TEST_ASSERT_EQUAL((long)(NOON_UTC + 20 * 3600), (long)p.nextWakeUtc);
+    TEST_ASSERT_EQUAL((long)(NOON_UTC + 6 * 3600), (long)p.nextSleepUtc);
+
+    // A manual read never moves the schedule.
+    TEST_ASSERT_EQUAL(0, g_publisher.settingsPublishes);
+}
+
+void test_esphome_read_without_esp_time_publishes_raw_window_only(void)
+{
+    g_time.synced = false;
+    fakeRadio().responses.push_back(readingWithClock("2025-06-15 12:00:00"));
+
+    MeterReader reader(&g_config, &g_time, &g_publisher);
+    reader.begin();
+    g_publisher.reset();
+    reader.triggerReading(false);
+
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.wakeWindows.size());
+    const RecordingPublisher::WakeWindowPublish &p = g_publisher.wakeWindows[0];
+    TEST_ASSERT_FALSE(p.window.espTimeValid);
+    TEST_ASSERT_FALSE(p.window.offsetKnown());
+    TEST_ASSERT_EQUAL(8 * 60, p.window.wakeLocalMinute);
+    TEST_ASSERT_EQUAL(18 * 60, p.window.sleepLocalMinute);
+    TEST_ASSERT_EQUAL(0, (long)p.nextWakeUtc);
+    TEST_ASSERT_EQUAL(0, (long)p.nextSleepUtc);
+
+    // Nothing to roll forward later, even once the clock is set.
+    g_time.synced = true;
+    g_time.nowUtc = NOON_UTC + 2 * 86400;
+    nativeClockAdvance(1000);
+    reader.loop();
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.wakeWindows.size());
+}
+
+void test_esphome_next_wake_and_sleep_roll_forward_once_passed(void)
+{
+    g_time.nowUtc = NOON_UTC;
+    fakeRadio().responses.push_back(readingWithClock("2025-06-15 12:00:00"));
+
+    MeterReader reader(&g_config, &g_time, &g_publisher);
+    reader.begin();
+    g_publisher.reset();
+    reader.triggerReading(false);
+    TEST_ASSERT_EQUAL((long)(NOON_UTC + 6 * 3600), (long)g_publisher.wakeWindows.back().nextSleepUtc);
+
+    // Before the sleep time nothing is republished
+    g_time.nowUtc = NOON_UTC + 3600;
+    nativeClockAdvance(1000);
+    reader.loop();
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.wakeWindows.size());
+
+    // Once 18:00 has passed, Next Sleep moves to tomorrow
+    g_time.nowUtc = NOON_UTC + 6 * 3600 + 1;
+    nativeClockAdvance(1000);
+    reader.loop();
+    TEST_ASSERT_EQUAL(2, (int)g_publisher.wakeWindows.size());
+    TEST_ASSERT_EQUAL((long)(NOON_UTC + 30 * 3600), (long)g_publisher.wakeWindows.back().nextSleepUtc);
+}
+
+void test_esphome_scheduled_read_auto_aligns_to_the_corrected_window(void)
+{
+    // Read at 10:00 UTC = 11:00 local (UTC+1); meter clock an hour behind, so
+    // its 08:00-18:00 window is 09:00-19:00 local with a 14:00 midpoint.
+    g_config.schedule = "Monday-Friday";
+    g_config.readHourUTC = 10;
+    g_config.readMinuteUTC = 0;
+    g_config.timezoneOffsetMinutes = 60;
+    g_config.autoAlign = true;
+    g_config.autoAlignMidpoint = true;
+    fakeRadio().responses.push_back(readingWithClock("2025-06-10 10:00:00"));
+
+    MeterReader reader(&g_config, &g_time, &g_publisher);
+    reader.begin();
+    reader.setHAConnected(true);
+    g_publisher.reset();
+
+    g_time.setUtc(2025, 6, 10, 10, 0, 0); // Tuesday
+    nativeClockAdvance(1000);
+    reader.loop();
+
+    TEST_ASSERT_EQUAL(1, (int)fakeRadio().calls.size());
+    TEST_ASSERT_EQUAL_STRING("13:00", g_publisher.readingTimes.back().c_str());
+
+    int hour = -1, minute = -1;
+    reader.getReadingTimeUtc(hour, minute);
+    TEST_ASSERT_EQUAL(13, hour);
+    TEST_ASSERT_EQUAL(0, minute);
+}

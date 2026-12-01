@@ -93,6 +93,11 @@ public:
     void set_meter_year_sensor(esphome::text_sensor::TextSensor *sensor) { meter_year_sensor_ = sensor; }
     void set_meter_clock_sensor(esphome::text_sensor::TextSensor *sensor) { meter_clock_sensor_ = sensor; }
     void set_meter_model_sensor(esphome::text_sensor::TextSensor *sensor) { meter_model_sensor_ = sensor; }
+    void set_wake_time_local_sensor(esphome::text_sensor::TextSensor *sensor) { wake_time_local_sensor_ = sensor; }
+    void set_sleep_time_local_sensor(esphome::text_sensor::TextSensor *sensor) { sleep_time_local_sensor_ = sensor; }
+    void set_next_wake_time_sensor(esphome::text_sensor::TextSensor *sensor) { next_wake_time_sensor_ = sensor; }
+    void set_next_sleep_time_sensor(esphome::text_sensor::TextSensor *sensor) { next_sleep_time_sensor_ = sensor; }
+    void set_meter_clock_offset_sensor(esphome::sensor::Sensor *sensor) { meter_clock_offset_sensor_ = sensor; }
     void set_reading_schedule_sensor(esphome::text_sensor::TextSensor *sensor) { reading_schedule_sensor_ = sensor; }
     void set_reading_time_utc_sensor(esphome::text_sensor::TextSensor *sensor) { reading_time_utc_sensor_ = sensor; }
 
@@ -109,6 +114,7 @@ public:
     // IDataPublisher interface implementation
     void publishMeterReading(const tmeter_data &data, const char *timestamp) override;
     void publishHistory(const uint32_t *history, bool historyAvailable) override;
+    void publishWakeWindow(const MeterWakeWindow &window, time_t nextWakeUtc, time_t nextSleepUtc) override;
     void publishWiFiDetails(const char *ip, int rssi, int signalPercent,
                             const char *mac, const char *ssid, const char *bssid) override;
     void publishMeterSettings(int meterYear, unsigned long meterSerial,
@@ -166,6 +172,12 @@ private:
     // Per-read meter-reported fields (clock and type/identifier from the frame).
     esphome::text_sensor::TextSensor *meter_clock_sensor_{nullptr};
     esphome::text_sensor::TextSensor *meter_model_sensor_{nullptr};
+    // Wake window corrected for the meter's clock error (see MeterClock).
+    esphome::text_sensor::TextSensor *wake_time_local_sensor_{nullptr};
+    esphome::text_sensor::TextSensor *sleep_time_local_sensor_{nullptr};
+    esphome::text_sensor::TextSensor *next_wake_time_sensor_{nullptr};
+    esphome::text_sensor::TextSensor *next_sleep_time_sensor_{nullptr};
+    esphome::sensor::Sensor *meter_clock_offset_sensor_{nullptr};
     esphome::text_sensor::TextSensor *reading_schedule_sensor_{nullptr};
     esphome::text_sensor::TextSensor *reading_time_utc_sensor_{nullptr};
 
