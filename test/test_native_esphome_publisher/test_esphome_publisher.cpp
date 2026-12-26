@@ -20,6 +20,7 @@
 #include "esphome/core/log.h"
 
 #include "esphome_data_publisher.h"
+#include "native_fakes.h"
 #include "utils.h"
 
 using esphome::binary_sensor::BinarySensor;
@@ -172,6 +173,30 @@ void test_pub_reading_populates_every_sensor(void)
     TEST_ASSERT_EQUAL_STRING("08:00", g_sensors.timeStart.last());
     TEST_ASSERT_EQUAL_STRING("18:00", g_sensors.timeEnd.last());
     TEST_ASSERT_EQUAL_STRING("2026-04-27T09:59:49Z", g_sensors.timestamp.last());
+}
+
+void test_pub_volume_uses_the_gas_divisor_per_meter(void)
+{
+    FakeConfig config;
+    ESPHomeDataPublisher water(config);
+    config.meterIsGas = true;
+    ESPHomeDataPublisher gas(config);
+    config.gasVolumeDivisor = 1000;
+    ESPHomeDataPublisher fineGas(config);
+
+    Sensor waterVolume, gasVolume, fineGasVolume;
+    water.set_volume_sensor(&waterVolume);
+    gas.set_volume_sensor(&gasVolume);
+    fineGas.set_volume_sensor(&fineGasVolume);
+    tmeter_data data = sampleReading();
+    data.volume = 81415;
+    water.publishMeterReading(data, "t");
+    gas.publishMeterReading(data, "t");
+    fineGas.publishMeterReading(data, "t");
+
+    TEST_ASSERT_EQUAL_FLOAT(81415.0f, waterVolume.last());
+    TEST_ASSERT_EQUAL_FLOAT(814.15f, gasVolume.last());
+    TEST_ASSERT_EQUAL_FLOAT(81.415f, fineGasVolume.last());
 }
 
 void test_pub_reading_publishes_unreported_battery_as_unknown(void)

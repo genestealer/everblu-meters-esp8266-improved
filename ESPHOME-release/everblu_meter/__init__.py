@@ -643,7 +643,9 @@ async def to_code(config):
                 else "mdi:water"
             )
         if "accuracy_decimals" not in volume_cfg:
-            volume_cfg["accuracy_decimals"] = 0
+            volume_cfg["accuracy_decimals"] = (
+                3 if config[CONF_METER_TYPE] == METER_TYPE_GAS else 0
+            )
         if "state_class" not in volume_cfg:
             volume_cfg["state_class"] = STATE_CLASS_TOTAL_INCREASING
         sens = await sensor.new_sensor(volume_cfg)

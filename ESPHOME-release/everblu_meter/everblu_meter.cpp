@@ -108,7 +108,7 @@ void EverbluMeterComponent::setup() {
   }
 
   // Create data publisher and link all sensors
-  this->data_publisher_ = new ESPHomeDataPublisher();
+  this->data_publisher_ = new ESPHomeDataPublisher(*this->config_provider_);
   this->data_publisher_->set_volume_sensor(this->volume_sensor_);
   this->data_publisher_->set_battery_sensor(this->battery_sensor_);
   this->data_publisher_->set_counter_sensor(this->counter_sensor_);

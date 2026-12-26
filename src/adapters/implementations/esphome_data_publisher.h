@@ -11,6 +11,8 @@
 
 #include "../data_publisher.h"
 
+class IConfigProvider;
+
 // Forward declarations for ESPHome components
 // These will be available when compiled in ESPHome environment
 #ifdef USE_ESPHOME
@@ -47,7 +49,8 @@ namespace esphome
 class ESPHomeDataPublisher : public IDataPublisher
 {
 public:
-    ESPHomeDataPublisher();
+    ESPHomeDataPublisher() = default;
+    explicit ESPHomeDataPublisher(const IConfigProvider &config);
     ~ESPHomeDataPublisher() override = default;
 
 #ifdef USE_ESPHOME
@@ -190,6 +193,8 @@ private:
     // Helper methods
     int calculateRssiPercentage(int rssi_dbm) const;
     int calculateLqiPercentage(int lqi) const;
+
+    float volume_divisor_{1.0f};
 
     // Cache last volume so history JSON can include current month usage
     uint32_t last_volume_{0};
