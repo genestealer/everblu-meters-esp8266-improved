@@ -91,7 +91,7 @@ GDO2   → GPIO 27
 ```
 
 - SCK, MISO and MOSI are the Arduino core's default hardware SPI pins and are used automatically by the MQTT firmware. In ESPHome, set them in the `spi:` block (the ESP8266 examples use GPIO 14/13/12, so change them).
-- The MQTT firmware drives chip select on the Arduino core's `SS` pin, GPIO 5, and `private.h` cannot change it. In ESPHome, GPIO 5 is a strapping pin that works but logs a boot warning, so GPIO 25 is preferred for `cs_pin`.
+- The MQTT firmware drives chip select on the Arduino core's `SS` pin, GPIO 5. `private.h` cannot change it. In ESPHome, GPIO 5 is a strapping pin that works but logs a boot warning, so GPIO 25 is preferred for `cs_pin`.
 
 ## CC1101 module pinout
 

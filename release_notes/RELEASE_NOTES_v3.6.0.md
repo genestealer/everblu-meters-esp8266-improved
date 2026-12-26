@@ -71,7 +71,7 @@ Set `DISABLE_SCHEDULED_READINGS` to `1` in `include/private.h`, or `disable_sche
 
 Five separate ways a day's reading could disappear:
 
-- **ESPHome without `api:` never took a scheduled reading.** Scheduled reads wait for Home Assistant, and only an API connection opened that gate, so a device without `api:` read only when asked. This affected v3.5.2 and v3.5.3.
+- **ESPHome without `api:` never took a scheduled reading.** Scheduled reads wait for Home Assistant. Only an API connection opened that gate, so a device without `api:` read only when asked. This affected v3.5.2 and v3.5.3.
 - **The configured day of week was ignored on the MQTT build.** `main.cpp` never applied `DEFAULT_READING_SCHEDULE` to the schedule manager, so a weekdays-only setting appeared in the logs and in Home Assistant discovery while the reading day came from the default. ESPHome was unaffected.
 - **The read fired only on the exact `:00` second.** A blocking read, a scan or a reconnect spanning that one-second window lost the day's reading. It now fires anywhere inside the scheduled minute, latched to one occurrence per day.
 - **The 1970 clock at boot could satisfy a 00:00 schedule** and consume the day's read before NTP had synced. The scheduler now waits for a plausible epoch.
