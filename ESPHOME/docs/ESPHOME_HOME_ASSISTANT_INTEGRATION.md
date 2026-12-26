@@ -48,8 +48,10 @@ template:
         state: >
           {% set history = states('sensor.everblu_meter_history') | from_json %}
           {{ history.current_month_usage if history else 0 }}
+        # A drop to 0 on the empty boot document would read as a meter reset.
         availability: >
-          {{ states('sensor.everblu_meter_history') not in ['unavailable', 'unknown', 'none'] }}
+          {{ states('sensor.everblu_meter_history') not in ['unavailable', 'unknown', 'none']
+             and ((states('sensor.everblu_meter_history') | from_json).months_available | int(0)) > 0 }}
 
       # Last month's closing total. The cumulative snapshot is no longer in the
       # payload, so derive it by backing this month's usage out of the volume.
@@ -76,6 +78,9 @@ template:
         state: >
           {% set history = states('sensor.everblu_meter_history') | from_json %}
           {{ history.monthly_usage[-1] if history and history.monthly_usage|length > 0 else 0 }}
+        availability: >
+          {{ states('sensor.everblu_meter_history') not in ['unavailable', 'unknown', 'none']
+             and ((states('sensor.everblu_meter_history') | from_json).monthly_usage | length) > 0 }}
 ```
 
 ## Setting Up a Utility Meter Helper (Recommended)
@@ -239,7 +244,8 @@ template:
           {% set history = states('sensor.everblu_meter_history') | from_json %}
           {{ history.current_month_usage if history else 0 }}
         availability: >
-          {{ states('sensor.everblu_meter_history') not in ['unavailable', 'unknown', 'none'] }}
+          {{ states('sensor.everblu_meter_history') not in ['unavailable', 'unknown', 'none']
+             and ((states('sensor.everblu_meter_history') | from_json).months_available | int(0)) > 0 }}
 
 # Utility meters for consumption tracking
 utility_meter:
