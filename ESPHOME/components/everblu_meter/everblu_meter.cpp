@@ -348,7 +348,8 @@ void EverbluMeterComponent::loop() {
     // Optionally kick off a first read once time is synced so users see data without waiting
     // Controlled by initial_read_on_boot_ (default: disabled to avoid boot-time blocking when meter is absent)
     if (this->initial_read_on_boot_ && !this->initial_read_triggered_ && this->meter_initialized_ &&
-        this->time_provider_ != nullptr && this->time_provider_->isTimeSynced()) {
+        !FrequencyManager::isScanInProgress() && this->time_provider_ != nullptr &&
+        this->time_provider_->isTimeSynced()) {
       this->initial_read_triggered_ = true;
       this->meter_reader_->triggerReading(false);
     }

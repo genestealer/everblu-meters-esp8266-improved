@@ -35,7 +35,7 @@ The ESPHome integration reads EverBlu Cyble Enhanced water and gas meters direct
 ### Hardware
 
 - **ESP8266** or **ESP32** board (ESP8266 D1 Mini recommended)
-- **CC1101 RF transceiver** module (868/915 MHz version)
+- **CC1101 RF transceiver** module (433 MHz version)
 - **EverBlu Cyble Enhanced** meter with RF module installed
 
 ### Wiring
@@ -69,7 +69,7 @@ Connect the CC1101 to your ESP board:
 
 ### Software
 
-- ESPHome 2023.x or later
+- ESPHome 2026.1.0 or later
 - Home Assistant (optional, but recommended)
 
 ## Installation
@@ -298,7 +298,7 @@ The component exposes sensors for monitoring your meter:
 | ------------------ | ------- | ------------------------------------- | ------------------ |
 | `volume`           | L or m³ | Current volume reading                | `total_increasing` |
 | `counter`          | L or m³ | Alternative volume counter            | `total_increasing` |
-| `battery`          | years   | Estimated battery life remaining      | `measurement`      |
+| `battery`          | months  | Estimated battery life remaining      | `measurement`      |
 | `rssi`             | dBm     | Radio signal strength                 | `measurement`      |
 | `rssi_percentage`  | %       | Signal strength as percentage (0-100) | `measurement`      |
 | `lqi`              | -       | Link quality indicator (0-127, lower is better) | `measurement`      |

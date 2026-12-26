@@ -178,7 +178,7 @@
 // firmware enters its cooldown period, automatically run a frequency scan to
 // check for meter carrier-frequency (crystal) drift. This helps users who
 // never trigger a manual scan recover from offset drift. Runs at most once per
-// failure streak (reset after the next successful read).
+// failure streak (re-armed by the next successful read or scheduled reading).
 //
 // 0 (default): Never auto-scan on failure (manual scan only)
 // 1:           Auto-scan once when entering cooldown after max retries

@@ -34,7 +34,7 @@ Water/gas meter data structure containing current readings and metadata.
 | `rssi`              | `int`        | Radio Signal Strength Indicator (raw value)                                   |
 | `rssi_dbm`          | `int`        | RSSI converted to dBm                                                         |
 | `lqi`               | `int`        | Link Quality Indicator (0-127; CRC_OK bit 7 masked off, lower is better)      |
-| `freqest`           | `int8_t`     | Frequency offset estimate from CC1101 for adaptive tracking                   |
+| `freqest`           | `int8_t`     | Frequency error estimate from CC1101, published as a diagnostic               |
 | `history[13]`       | `uint32_t[]` | Monthly historical readings (13 months), index 0 = oldest, 12 = most recent   |
 | `history_available` | `bool`       | True if historical data was successfully extracted                            |
 
@@ -628,9 +628,6 @@ Serial.printf("Loaded offset: %.6f MHz\n", offset);
 
 // Initialize with offset
 cc1101_init(FREQUENCY + offset);
-
-// After successful read, apply adaptive tracking
-adaptiveFrequencyTracking(data.freqest);
 
 // Manually trigger frequency scan
 performFrequencyScan();
