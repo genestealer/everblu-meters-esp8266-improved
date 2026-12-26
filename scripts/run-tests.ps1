@@ -1,5 +1,6 @@
 # run-tests.ps1
-# Runs the same checks CI runs, in the same order, without any hardware.
+# Runs the host tests, the ESPHome config tests and (with -Build) the firmware
+# builds, without any hardware. CI also runs esphome compile and ruff.
 #
 #   ./scripts/run-tests.ps1              # host test suites only (fast)
 #   ./scripts/run-tests.ps1 -Build       # also compile both firmware targets
