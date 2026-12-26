@@ -5,6 +5,8 @@ description: Conducts multi-axis code review. Use before merging any change. Use
 
 # Code Review and Quality
 
+**Origin:** copied on 2026-12-26 from [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills/tree/702dac3bb2282d8c88c003acb15070e21331cd08/skills/code-review-and-quality) at commit `702dac3`, MIT licence (see [LICENSE](LICENSE)). The only change is this note. Used by [review-pr](../review-pr/SKILL.md) for local PR reviews instead of Copilot reviews on GitHub.
+
 ## Overview
 
 Multi-dimensional code review with quality gates. Every change gets reviewed before merge — no exceptions. Review covers five axes: correctness, readability, architecture, security, and performance.
