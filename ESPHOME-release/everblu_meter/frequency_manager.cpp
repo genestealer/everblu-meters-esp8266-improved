@@ -72,17 +72,19 @@ void FrequencyManager::initialiseCalibration(Calibration &calibration, float bas
     calibration.baseFrequency = baseFrequency;
     snprintf(calibration.storageKey, sizeof(calibration.storageKey), "%s", storageKey);
     StorageAbstraction::begin();
+    // Read the legacy key first on every boot: ESP8266 ESPHome assigns preference slots in
+    // first-use order, so touching it only when a meter's own key is missing shifts the slots.
+    const bool usesLegacyKey = strcmp(calibration.storageKey, LEGACY_STORAGE_KEY) == 0;
+    const float legacy = usesLegacyKey ? NAN
+                                       : StorageAbstraction::loadFloat(LEGACY_STORAGE_KEY, NAN, STORAGE_MAGIC, MIN_OFFSET, MAX_OFFSET);
     float loaded = StorageAbstraction::loadFloat(calibration.storageKey, NAN, STORAGE_MAGIC, MIN_OFFSET, MAX_OFFSET);
     // v3.5.x stored one offset for the whole radio under the legacy key; adopt it on upgrade.
-    if (!std::isfinite(loaded) && strcmp(calibration.storageKey, LEGACY_STORAGE_KEY) != 0)
+    if (!std::isfinite(loaded) && std::isfinite(legacy))
     {
-        loaded = StorageAbstraction::loadFloat(LEGACY_STORAGE_KEY, NAN, STORAGE_MAGIC, MIN_OFFSET, MAX_OFFSET);
-        if (std::isfinite(loaded))
-        {
-            StorageAbstraction::saveFloat(calibration.storageKey, loaded, STORAGE_MAGIC);
-            LOG_I("everblu_meter", "Calibration %s: carried over %.3f kHz from %s", calibration.storageKey,
-                  loaded * 1000.0f, LEGACY_STORAGE_KEY);
-        }
+        loaded = legacy;
+        StorageAbstraction::saveFloat(calibration.storageKey, loaded, STORAGE_MAGIC);
+        LOG_I("everblu_meter", "Calibration %s: carried over %.3f kHz from %s", calibration.storageKey,
+              loaded * 1000.0f, LEGACY_STORAGE_KEY);
     }
     calibration.hasStored = std::isfinite(loaded);
     calibration.offset = calibration.hasStored ? loaded : 0.0f;

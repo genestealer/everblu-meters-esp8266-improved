@@ -662,8 +662,9 @@ starts a Deep Scan once after time synchronises when that meter has no saved
 calibration. A stored zero offset is a valid calibration, not a request to scan again.
 
 **Upgrade:** older versions saved a single `freq_offset` without a meter identity.
-The per-meter implementation does not import that ambiguous value. Run Deep Scan
-once per meter after upgrading, or enable `auto_scan`. Offsets use keys based on
+A meter with no saved calibration of its own starts from that value, so a
+single-meter setup keeps its tuning. With several meters each one starts from the
+same value; run Deep Scan once per meter if any of them read poorly. Offsets use keys based on
 meter year and serial and survive reboot. Reset/recalibrate after changing a
 meter's base `frequency`. Standalone MQTT retains its existing storage key.
 

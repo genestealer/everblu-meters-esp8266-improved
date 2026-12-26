@@ -22,7 +22,7 @@ After the CRC passes, the main fields are checked:
 
 - The volume must not be `0` or `0xFFFFFFFF`, and must not exceed 1,000,000,000 litres. Larger values come from misaligned decoding, not a real meter.
 - The wake window hours (Time Start and Time End) must be between 0 and 23.
-- The battery and read-counter bytes must not be `0xFF`.
+- The battery and read-counter bytes are not checked: valid frames can carry `0xFF` in either, and the read counter wraps through `0`.
 - The meter type string is dropped if it contains non-printable characters.
 
 Source: `radian_parse_primary_data()` in `src/core/radian_parser.cpp`.

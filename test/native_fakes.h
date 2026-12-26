@@ -120,6 +120,14 @@ struct FakeStorage
     // Model a backend that rejects the erase, so the reset path can be tested.
     bool failClears = false;
 
+    // Model ESP8266 ESPHome preferences: each boot hands out slots in first-use order, and a
+    // slot only reads back under the key that wrote it. reboot() starts a new boot.
+    bool slotsInUseOrder = false;
+    std::vector<std::string> slotOrder;
+    std::vector<Entry> slots;
+    void reboot() { slotOrder.clear(); }
+    Entry *slotFor(const char *key);
+
     void clear();
     const Entry *find(const char *key) const;
 };

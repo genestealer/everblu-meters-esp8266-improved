@@ -170,6 +170,21 @@ void FakeStorage::clear()
     saveCalls = 0;
     failSaves = false;
     failClears = false;
+    slotsInUseOrder = false;
+    slotOrder.clear();
+    slots.clear();
+}
+
+FakeStorage::Entry *FakeStorage::slotFor(const char *key)
+{
+    size_t index = 0;
+    while (index < slotOrder.size() && slotOrder[index] != key)
+        index++;
+    if (index == slotOrder.size())
+        slotOrder.push_back(key);
+    if (index >= slots.size())
+        slots.resize(index + 1, Entry{"", NAN, 0});
+    return &slots[index];
 }
 
 const FakeStorage::Entry *FakeStorage::find(const char *key) const
@@ -198,6 +213,11 @@ bool StorageAbstraction::saveFloat(const char *key, float value, uint16_t magic)
     {
         return false;
     }
+    if (storage.slotsInUseOrder)
+    {
+        *storage.slotFor(key) = {key, value, magic};
+        return true;
+    }
     for (FakeStorage::Entry &entry : storage.entries)
     {
         if (entry.key == key)
@@ -215,6 +235,12 @@ float StorageAbstraction::loadFloat(const char *key, float defaultValue, uint16_
                                     float minValue, float maxValue)
 {
     const FakeStorage::Entry *entry = fakeStorage().find(key);
+    if (fakeStorage().slotsInUseOrder)
+    {
+        entry = fakeStorage().slotFor(key);
+        if (entry->key != key)
+            entry = nullptr;
+    }
     if (!entry || entry->magic != magic)
     {
         return defaultValue;

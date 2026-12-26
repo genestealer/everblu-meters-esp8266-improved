@@ -451,6 +451,8 @@ void MeterReader::performReading()
     {
         m_radioConnected = false;
         handleFailedRead(ReadFailure::NotAttempted);
+        // handleFailedRead() leaves the state as Reading or Idle, which reads as connected.
+        m_publisher->publishRadioState("unavailable");
         return;
     }
     m_radioConnected = true;
@@ -725,10 +727,12 @@ void MeterReader::stopReading()
     // A blocking RF transfer already in flight cannot be aborted mid-transaction;
     // this cancels any pending retry sequence and returns the reader to idle so
     // it stops retrying and won't start the next queued read.
-    const bool wasActive = m_readingInProgress || m_retryCount > 0 || m_nextRetryTime > 0 || m_scanInProgress;
+    const bool wasActive = m_readingInProgress || m_retryCount > 0 || m_nextRetryTime > 0 || m_scanInProgress ||
+                           m_postScanReadPending;
 
     resetRetryState();
     m_readingInProgress = false;
+    m_postScanReadPending = false;
 
     // Also ask any in-progress deep frequency scan to bail at its next step
     // boundary (it cannot be interrupted within a single blocking step).
