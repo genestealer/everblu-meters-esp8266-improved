@@ -56,7 +56,7 @@ Reads Itron/Actaris EverBlu Cyble water and gas meters through a CC1101 433 MHz 
 - Push only to `origin`. Never push to the `b4dpxl` or `upstream` remotes.
 - Before merging any PR, even one the maintainer has asked you to merge:
   1. Run the `review-pr` skill on its head commit and confirm each finding against the code. Commits pushed after the review need reviewing too.
-  2. Run the tests for the areas it changes. `./scripts/run-tests.ps1 -Build` covers everything CI runs.
+  2. Run the tests for the areas it changes. `./scripts/run-tests.ps1 -Build` runs the host suites, the ESPHome config tests and both firmware builds. Also run `esphome compile` when the component changes and `ruff check` when Python changes.
   3. Wait for every CI check to finish (`gh pr checks <N> --watch`, in a terminal of its own). Do not merge with a failing check. `codecov/patch` is the only exception, and only when every uncovered line is in test code.
   4. Tell the maintainer what the review found and what was fixed before merging.
 - Use the GitHub CLI (`gh`) for issues, PRs, labels, milestones and releases.
