@@ -603,11 +603,13 @@ void test_freq_scan_saves_nothing_when_the_refinement_cannot_retune(void)
     placeCarrier(20.0f, 6.0f);
     failRadioInitWhenRefinementStarts();
 
-    FrequencyManager::performDeepFrequencyScan(0.050f, 0.0025f);
+    FrequencyManager::performDeepFrequencyScan(0.050f, 0.0025f, recordScanStatus);
 
     TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.0f, FrequencyManager::getOffset());
     TEST_ASSERT_EQUAL(0, fakeStorage().saveCalls);
     TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Aborted);
+    // Unlike a Stop, a radio that cannot retune is a fault the user has to see.
+    TEST_ASSERT_EQUAL_STRING("Error", g_scanStates.back().c_str());
 }
 
 // ---------------------------------------------------------------------------

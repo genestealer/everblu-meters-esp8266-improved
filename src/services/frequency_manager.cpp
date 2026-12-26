@@ -258,6 +258,8 @@ void FrequencyManager::requestScanCancel() { s_scanCancelRequested = true; }
 // faulted scan never leaves the meter tuned somewhere it was only experimenting.
 void FrequencyManager::finishScan(ScanOutcome outcome, const char *message)
 {
+    // A Stop also ends the scan as Aborted, but the radio is fine, so it reports Idle.
+    bool radioFault = outcome == ScanOutcome::Aborted && !s_scanCancelRequested;
     if (outcome != ScanOutcome::Found)
     {
         s_calibration->offset = s_scan.previousOffset;
@@ -265,6 +267,7 @@ void FrequencyManager::finishScan(ScanOutcome outcome, const char *message)
         {
             outcome = ScanOutcome::Aborted;
             message = "Radio fault while restoring tuning";
+            radioFault = true;
         }
     }
     g_echo_debug_quiet = s_scan.quietPrevious;
@@ -273,7 +276,7 @@ void FrequencyManager::finishScan(ScanOutcome outcome, const char *message)
     s_lastScanOutcome = outcome;
     LOG_I("everblu_meter", "%s: %s, tuning %.6f MHz", s_calibration->storageKey, message, getTunedFrequency());
     if (s_scan.statusCallback)
-        s_scan.statusCallback(outcome == ScanOutcome::Aborted ? "Error" : "Idle", message);
+        s_scan.statusCallback(radioFault ? "Error" : "Idle", message);
 }
 
 // One radio transaction. A failed retune is a hardware fault rather than an RF miss,

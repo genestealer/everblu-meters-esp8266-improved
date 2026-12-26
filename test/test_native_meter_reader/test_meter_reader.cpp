@@ -1374,6 +1374,8 @@ void test_stop_reading_cancels_a_scan_with_no_read_in_progress(void)
 
     drainFrequencyScan(reader);
     TEST_ASSERT_FALSE(FrequencyManager::isScanInProgress());
+    // A cancel is not a radio fault, so the scan must not leave "Error" behind.
+    TEST_ASSERT_EQUAL_STRING("Idle", g_publisher.lastRadioState().c_str());
 }
 
 void test_boot_scan_runs_once_when_the_meter_has_no_stored_calibration(void)
