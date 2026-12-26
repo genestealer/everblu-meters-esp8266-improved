@@ -7,6 +7,7 @@
 [![codecov](https://codecov.io/gh/genestealer/everblu-meters-esp8266-improved/branch/main/graph/badge.svg)](https://codecov.io/gh/genestealer/everblu-meters-esp8266-improved)
 [![Release](https://img.shields.io/github/v/release/genestealer/everblu-meters-esp8266-improved?sort=semver)](https://github.com/genestealer/everblu-meters-esp8266-improved/releases)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-yellow.svg)](LICENSE.md)
+[![Project board](https://img.shields.io/badge/project-board-0f6fa3.svg)](https://github.com/users/genestealer/projects/1)
 
 Read Itron EverBlu Cyble Enhanced water and gas meters over 433 MHz with an ESP8266 or ESP32 and a CC1101 radio module, and get the readings into Home Assistant. Two ways to run it, built from the same radio and protocol code:
 
@@ -19,6 +20,8 @@ Read Itron EverBlu Cyble Enhanced water and gas meters over 433 MHz with an ESP8
 
 > [!NOTE]
 > The repository name says `esp8266` for historical reasons. ESP8266, ESP32 and ESP32-C3 are all supported and built in CI.
+
+To see what is planned, in progress and recently done, look at the [project board](https://github.com/users/genestealer/projects/1).
 
 <details>
 <summary>Contents</summary>
