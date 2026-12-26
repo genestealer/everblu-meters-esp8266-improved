@@ -78,9 +78,9 @@ With `METER_TYPE "gas"` the reading is published in m³ with the `gas` device cl
 
 Readings are scheduled (10:00 UTC, Monday to Friday, by default), so you do not have to wait for the schedule. In Home Assistant, open the new device and press **Request Reading Now**, or publish `update` to `everblu/cyble/<serial>/trigger_force`.
 
-A successful read fills in the volume, battery, counter and signal sensors. If an attempt fails, the device tries again after 5 seconds, up to `MAX_RETRIES` attempts (default 5). After that it enters a one-hour cooldown. A scheduled read that falls inside the cooldown is skipped for that day, but **Request Reading Now** ignores the cooldown. See [troubleshooting](TROUBLESHOOTING.md) if reads keep failing.
+A successful read fills in the volume, battery, counter and signal sensors. If an attempt fails, the device tries again after 5 seconds, up to `MAX_RETRIES` attempts (default 5). After that it enters a one-hour cooldown: a scheduled read that falls inside the cooldown is taken when it ends, and **Request Reading Now** ignores the cooldown. See [troubleshooting](TROUBLESHOOTING.md) if reads keep failing.
 
-The CC1101 has a 270 kHz receive bandwidth and ±67.7 kHz of automatic frequency-offset compensation, so it usually locks on at the default 433.82 MHz without a scan. Run a **Deep Frequency Scan** only if reads keep failing with a good signal. See [frequency](#frequency).
+The CC1101 has a 270 kHz receive bandwidth and ±67.7 kHz of automatic frequency-offset compensation, so it usually locks on at the default 433.82 MHz without a scan. Run a **Frequency Scan** only if reads keep failing with a good signal. See [frequency](#frequency).
 
 ## 4. Later updates over Wi-Fi (OTA)
 
@@ -127,8 +127,11 @@ All settings go in `include/private.h`. "Example value" is what `private.example
 | `DEFAULT_READING_MINUTE_UTC` | `0`               | `0`               | Daily read minute.                                                                                     |
 | `AUTO_ALIGN_READING_TIME`    | `1`               | `1`               | Move the read time into the meter's wake window once it is known.                                      |
 | `AUTO_ALIGN_USE_MIDPOINT`    | `0`               | `1`               | `0` aligns to the start of the wake window, `1` to its midpoint.                                       |
+| `DISABLE_SCHEDULED_READINGS` | `0`               | `0`               | `1` turns off scheduled reads. **Request Reading Now** still works.                                    |
 
 The firmware keeps its clock in UTC. The resolved read time is published to `everblu/cyble/<serial>/reading_time`, and the boot log prints the UTC time, your offset and the resulting local time.
+
+The meter reports its wake window on its own clock, which is often out by minutes or hours. Auto-align corrects for that using the meter clock decoded from each reading, so the read lands inside the window in your local time. The corrected window is published as diagnostic sensors; see [Meter clock and the local wake window](MQTT_TOPICS.md#meter-clock-and-the-local-wake-window).
 
 ### Radio and frequency
 
@@ -139,20 +142,24 @@ The firmware keeps its clock in UTC. The resolved read time is published to `eve
 | `DISABLE_GDO2_FIFO_MANAGEMENT` | not defined   | -          | Define it to skip GDO2 and use SPI polling.                                                                          |
 | `FREQUENCY`                    | commented out | `433.82`   | Base frequency in MHz. Leave it alone unless you have measured the meter.                                            |
 | `AUTO_SCAN_ENABLED`            | `0`           | `1`        | `1` runs a Deep scan at boot when no calibration is stored.                                                          |
-| `AUTO_SCAN_ON_FAILURE_ENABLED` | `0`           | `0`        | `1` runs one scan when a read sequence fails `MAX_RETRIES` times. Re-armed after the next good read.                 |
+| `AUTO_SCAN_ON_FAILURE_ENABLED` | `0`           | `0`        | `1` runs one scan when a read sequence fails `MAX_RETRIES` times. Re-armed by the next good read or scheduled reading.                 |
 | `CLEAR_EEPROM_ON_BOOT`         | `0`           | `0`        | `1` erases the stored calibration at boot. Set it back to `0` after one boot.                                        |
-| `ADAPTIVE_THRESHOLD`           | `1`           | `1`        | Number of good reads averaged before the offset is nudged. Only errors over 2 kHz are corrected, by half.            |
+| `ADAPTIVE_THRESHOLD`           | `1`           | `1`        | Has no effect. Adaptive FREQEST tracking is turned off (#179). Kept so existing `private.h` files still build.       |
 | `RX_ATTENUATION_DB`            | `0`           | `0`        | `6`, `12` or `18` reduces receiver gain when mounted very close to the meter.                                        |
 | `DEBUG_CC1101`                 | `0`           | `0`        | `1` logs verbose radio output and hex dumps.                                                                         |
 | `MAX_RETRIES`                  | `5`           | `5`        | Attempts per read, 5 seconds apart, before the one-hour cooldown.                                                    |
 
 ## Frequency
 
-The meter transmits around 433.82 MHz, but cheap CC1101 modules have crystal errors that shift the actual frequency. The firmware handles this in three ways:
+The meter transmits around 433.82 MHz, but cheap CC1101 modules have crystal errors that shift the actual frequency. The firmware handles this in two ways:
 
-- **Frequency offset compensation** in the CC1101 absorbs small errors on every read.
-- **Adaptive tracking** reads the CC1101 frequency estimate after each good read and slowly corrects the stored offset.
-- **Deep Frequency Scan** searches for the meter when it cannot be heard at all. It sweeps ±150 kHz around the base frequency in 2.5 kHz steps and stores the best offset. The scan blocks for one to two minutes, during which Wi-Fi and MQTT may drop and reconnect. Progress is shown on the `Status` and `Radio State` entities.
+- **Frequency offset compensation** in the CC1101 absorbs small errors on every read. The frequency estimate is published after each good read but no longer changes the stored offset.
+- **Scans** search for the meter when it cannot be heard at all:
+  - **Frequency Scan** searches near the saved tuning first and widens if nothing answers.
+  - **Deep Frequency Scan** starts with a coarse sweep across ±150 kHz.
+  - **Stop Frequency Scan** cancels at the next transaction boundary and restores the previous tuning.
+
+  Both scan types refine the window that answered and verify it before saving. Each step is a full radio transaction of a few seconds, so a scan can take several minutes. Progress is shown on the `Status` and `Radio State` entities.
 
 The stored offset is kept in EEPROM (ESP8266) or Preferences (ESP32). Clear it with **Reset Frequency Offset**, or with `CLEAR_EEPROM_ON_BOOT 1` for one boot, after replacing the board, the CC1101 or the meter.
 

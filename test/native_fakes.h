@@ -114,6 +114,20 @@ struct FakeStorage
     int beginCalls = 0;
     int saveCalls = 0;
 
+    // Model a backend that rejects the write (worn flash, failed verify read-back).
+    bool failSaves = false;
+
+    // Model a backend that rejects the erase, so the reset path can be tested.
+    bool failClears = false;
+
+    // Model ESP8266 ESPHome preferences: each boot hands out slots in first-use order, and a
+    // slot only reads back under the key that wrote it. reboot() starts a new boot.
+    bool slotsInUseOrder = false;
+    std::vector<std::string> slotOrder;
+    std::vector<Entry> slots;
+    void reboot() { slotOrder.clear(); }
+    Entry *slotFor(const char *key);
+
     void clear();
     const Entry *find(const char *key) const;
 };
@@ -143,6 +157,7 @@ public:
     int timezoneOffsetMinutes = 0;
     bool autoAlign = false;
     bool autoAlignMidpoint = false;
+    bool scheduledReadingsDisabled = false;
 
     int maxRetries = 3;
     unsigned long retryCooldownMs = 60000;
@@ -162,6 +177,7 @@ public:
     int getTimezoneOffsetMinutes() const override { return timezoneOffsetMinutes; }
     bool isAutoAlignReadingTime() const override { return autoAlign; }
     bool useAutoAlignMidpoint() const override { return autoAlignMidpoint; }
+    bool areScheduledReadingsDisabled() const override { return scheduledReadingsDisabled; }
 
     int getMaxRetries() const override { return maxRetries; }
     unsigned long getRetryCooldownMs() const override { return retryCooldownMs; }
@@ -228,8 +244,18 @@ public:
     std::vector<Stats> statistics;
 
     int historyPublishes = 0;
+    std::vector<bool> historyAvailableFlags;
     int settingsPublishes = 0;
+    std::vector<std::string> readingTimes; // readingTime argument of each publishMeterSettings()
     int discoveryPublishes = 0;
+
+    struct WakeWindowPublish
+    {
+        MeterWakeWindow window;
+        time_t nextWakeUtc;
+        time_t nextSleepUtc;
+    };
+    std::vector<WakeWindowPublish> wakeWindows;
 
     void reset();
 
@@ -250,6 +276,7 @@ public:
     void publishMeterSettings(int meterYear, unsigned long meterSerial,
                               const char *schedule, const char *readingTime,
                               float frequency) override;
+    void publishWakeWindow(const MeterWakeWindow &window, time_t nextWakeUtc, time_t nextSleepUtc) override;
     void publishStatusMessage(const char *message) override;
     void publishRadioState(const char *state) override;
     void publishActiveReading(bool active) override;

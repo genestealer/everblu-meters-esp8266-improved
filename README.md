@@ -60,7 +60,7 @@ To see what is planned, in progress and recently done, look at the [project boar
 - Signal diagnostics (RSSI, LQI, frequency offset) and a **Diagnostic Report** button that checks the wiring and radio in one go.
 - A daily read on the days you choose, moved automatically into the meter's wake window.
 - CRC-16/KERMIT and plausibility checks on every frame, so corrupt readings are dropped before they reach Home Assistant. See [how frames are validated](docs/FRAME_VALIDATION.md).
-- Frequency tracking that corrects for CC1101 crystal drift, with a scan button for when the meter cannot be found.
+- Frequency tracking that corrects for CC1101 crystal drift, with scan buttons for when the meter cannot be found.
 - Over-the-air updates.
 
 ## Before you start
@@ -70,7 +70,7 @@ To see what is planned, in progress and recently done, look at the [project boar
 ![Itron EverBlu Cyble Enhanced](docs/images/meter.jpg)
 
 > [!IMPORTANT]
-> **The meter counts every read.** When your utility reads the meter wirelessly, its equipment may expect that counter to match its own records, and reading the meter daily pushes it higher. Most utilities never notice. If yours queries it, they can read the mechanical register by eye instead, or you can make extra reads until the counter wraps (it goes from 255 back to 1) to the value they expect. Note your counter value on the first day so you have it.
+> **The meter counts every read.** When your utility reads the meter wirelessly, its equipment may expect that counter to match its own records, and reading the meter daily pushes it higher. Most utilities never notice. If yours queries it, they can read the mechanical register by eye instead, or you can make extra reads until the counter wraps (it goes from 255 to 0) to the value they expect. Note your counter value on the first day so you have it.
 
 **Legal.** Only use this on a meter you are responsible for, at your own risk. In the UK, section 48 of the Wireless Telegraphy Act 2006 can make it an offence to intercept radio transmissions not intended for you, and the meter's transmissions are addressed to the utility. See [LEGAL_NOTICE.md](docs/LEGAL_NOTICE.md) before you start.
 
@@ -115,16 +115,16 @@ Also note whether it is a water or a gas meter.
 
 The CC1101 runs on **3.3V only**; 5V will damage it. Wire it to the board's hardware SPI pins plus two interrupt pins:
 
-| CC1101 | Wemos D1 Mini   | Feather HUZZAH | ESP32 DevKit |
-| ------ | --------------- | -------------- | ------------ |
-| VCC    | 3V3             | 3V             | 3V3          |
-| GND    | G               | GND            | GND          |
-| SCK    | D5 (GPIO 14)    | #14            | GPIO 18      |
-| MISO   | D6 (GPIO 12)    | #12            | GPIO 19      |
-| MOSI   | D7 (GPIO 13)    | #13            | GPIO 23      |
-| CSN    | D8 (GPIO 15)    | #15            | GPIO 25      |
-| GDO0   | D1 (GPIO 5)     | #5             | GPIO 4       |
-| GDO2   | D2 (GPIO 4)     | #4             | GPIO 27      |
+| CC1101 | Wemos D1 Mini   | Feather HUZZAH | ESP32 DevKit                     |
+| ------ | --------------- | -------------- | -------------------------------- |
+| VCC    | 3V3             | 3V             | 3V3                              |
+| GND    | G               | GND            | GND                              |
+| SCK    | D5 (GPIO 14)    | #14            | GPIO 18                          |
+| MISO   | D6 (GPIO 12)    | #12            | GPIO 19                          |
+| MOSI   | D7 (GPIO 13)    | #13            | GPIO 23                          |
+| CSN    | D8 (GPIO 15)    | #15            | GPIO 5 (MQTT), GPIO 25 (ESPHome) |
+| GDO0   | D1 (GPIO 5)     | #5             | GPIO 4                           |
+| GDO2   | D2 (GPIO 4)     | #4             | GPIO 27                          |
 
 GDO2 has been required since v3.0.0. If you cannot wire it, you have to opt out explicitly in the configuration. [docs/HARDWARE.md](docs/HARDWARE.md) has the full pin reference, module pinouts, boot-pin cautions for the HUZZAH and ESP32, and placement advice.
 
@@ -221,14 +221,14 @@ Steps and examples: [docs/HOME_ASSISTANT.md](docs/HOME_ASSISTANT.md).
 
 Press **Diagnostic Report** first. It shows the pins, an SPI self-test and key radio registers, which separates wiring faults from radio problems. Include its output in any issue.
 
-| Symptom                                                   | Usual fix                                                                                  |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Radio State `unavailable`                                 | Check power (3.3V) and the SPI wiring.                                                     |
-| "No ACK frame received" / "No data frame received"        | Check `METER_CODE`, try during working hours, move closer, then try a Deep Frequency Scan. |
-| Every frame fails CRC, RSSI above -50 dBm                 | Too close to the meter. Move it 1-2 m away, or set RX attenuation.                         |
-| Volume is 0, tiny or jumps around                         | Turn on `DEBUG_CC1101` / `debug_cc1101` and follow the corrupted readings guide.           |
-| Gas reading out by a factor of 10 or 100                  | Adjust the gas volume divisor.                                                             |
-| Build or validation error mentioning GDO2                 | Configure `GDO2` / `gdo2_pin`, or opt out.                                                 |
+| Symptom                                                   | Usual fix                                                                             |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Radio State `unavailable`                                 | Check power (3.3V) and the SPI wiring.                                                |
+| "No ACK frame received" / "No data frame received"        | Check `METER_CODE`, try during working hours, move closer, then try a Frequency Scan. |
+| Every frame fails CRC, RSSI above -50 dBm                 | Too close to the meter. Move it 1-2 m away, or set RX attenuation.                    |
+| Volume is 0, tiny or jumps around                         | Turn on `DEBUG_CC1101` / `debug_cc1101` and follow the corrupted readings guide.      |
+| Gas reading out by a factor of 10 or 100                  | Adjust the gas volume divisor.                                                        |
+| Build or validation error mentioning GDO2                 | Configure `GDO2` / `gdo2_pin`, or opt out.                                            |
 
 Details for each: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
@@ -246,7 +246,7 @@ Details for each: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 | [GAS_METER_CONFIGURATION.md](docs/GAS_METER_CONFIGURATION.md)                | Gas units and the volume divisor                               |
 | [HISTORICAL_DATA.md](docs/HISTORICAL_DATA.md)                                | Format of the 13-month history                                 |
 | [FRAME_VALIDATION.md](docs/FRAME_VALIDATION.md)                              | How each radio frame is checked before publishing              |
-| [FREQUENCY_CALIBRATION_SYSTEM.md](docs/FREQUENCY_CALIBRATION_SYSTEM.md)      | Frequency scans and adaptive tracking                          |
+| [FREQUENCY_CALIBRATION_SYSTEM.md](docs/FREQUENCY_CALIBRATION_SYSTEM.md)      | Frequency scans and calibration                                |
 | [WIFI_SERIAL_MONITOR.md](docs/WIFI_SERIAL_MONITOR.md)                        | Reading the log over the network                               |
 | [LEGAL_NOTICE.md](docs/LEGAL_NOTICE.md)                                      | Radio licensing and interception law (UK/EU)                   |
 | [CHANGELOG.md](CHANGELOG.md)                                                 | Changes in each release                                        |

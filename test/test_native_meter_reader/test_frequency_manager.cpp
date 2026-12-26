@@ -46,18 +46,18 @@ namespace
      * the only point a test can hook without reaching into the scan's private
      * state.
      */
-    bool isFirstZoomRetune(float freq)
+    bool isFirstRefineRetune(float freq)
     {
         const FakeRadio &radio = fakeRadio();
         return !radio.initFrequencies.empty() && freq < radio.lastInitFrequency();
     }
 
-    /// Model the meter dropping out (falling asleep) as the zoom pass starts.
-    void silenceMeterWhenZoomStarts()
+    /// Model the meter dropping out (falling asleep) as the refinement starts.
+    void silenceMeterWhenRefinementStarts()
     {
         fakeRadio().onInit = [](float freq)
         {
-            if (isFirstZoomRetune(freq))
+            if (isFirstRefineRetune(freq))
             {
                 fakeRadio().carrierFrequency = 0.0f;
                 fakeRadio().onInit = nullptr;
@@ -65,12 +65,12 @@ namespace
         };
     }
 
-    /// Model the radio failing to retune from the zoom pass onwards.
-    void failRadioInitWhenZoomStarts()
+    /// Model the radio failing to retune from the refinement onwards.
+    void failRadioInitWhenRefinementStarts()
     {
         fakeRadio().onInit = [](float freq)
         {
-            if (isFirstZoomRetune(freq))
+            if (isFirstRefineRetune(freq))
             {
                 fakeRadio().initSucceeds = false;
                 fakeRadio().onInit = nullptr;
@@ -152,24 +152,6 @@ void test_freq_offset_survives_a_reboot(void)
     TEST_ASSERT_FLOAT_WITHIN(0.000001f, BASE_FREQ - 0.0175f, FrequencyManager::getTunedFrequency());
 }
 
-void test_freq_offset_found_by_a_full_width_scan_survives_a_reboot(void)
-{
-    // #158: scans sweep +/-150 kHz, so a saved offset beyond 100 kHz must reload.
-    beginManager();
-    FrequencyManager::saveFrequencyOffset(0.140717f);
-
-    FrequencyManager::setOffset(0.0f);
-    beginManager();
-
-    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.140717f, FrequencyManager::getOffset());
-
-    FrequencyManager::saveFrequencyOffset(-0.149f);
-    FrequencyManager::setOffset(0.0f);
-    beginManager();
-
-    TEST_ASSERT_FLOAT_WITHIN(0.000001f, -0.149f, FrequencyManager::getOffset());
-}
-
 void test_freq_offset_outside_the_valid_range_is_discarded(void)
 {
     // A corrupted cell must not tune the radio hundreds of kHz away.
@@ -187,6 +169,136 @@ void test_freq_offset_with_a_wrong_magic_is_discarded(void)
     TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.0f, FrequencyManager::getOffset());
 }
 
+// Ported from v3.5.3 (#158): values outside the stored range are refused.
+void test_freq_offset_outside_the_limit_is_not_saved(void)
+{
+    beginManager();
+    FrequencyManager::saveFrequencyOffset(0.120f);
+
+    FrequencyManager::saveFrequencyOffset(0.250f);
+    FrequencyManager::saveFrequencyOffset(-0.250f);
+    FrequencyManager::saveFrequencyOffset(NAN);
+
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.120f, FrequencyManager::getOffset());
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.120f,
+                             StorageAbstraction::loadFloat("freq_offset", 99.0f, 0xABCD));
+}
+
+// v3.5.x kept one offset for the whole radio under "freq_offset". Without carrying it
+// over, every upgrade would start uncalibrated on the configured frequency (#179).
+void test_freq_meter_calibration_carries_over_the_legacy_radio_offset(void)
+{
+    StorageAbstraction::saveFloat("freq_offset", 0.140717f, 0xABCD);
+    StorageAbstraction::saveFloat("freq_20_0259301", 0.010f, 0xABCD);
+    beginManager();
+
+    FrequencyManager::Calibration upgraded;
+    FrequencyManager::initialiseCalibration(upgraded, BASE_FREQ, "freq_20_0257750");
+    TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(upgraded));
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.140717f, FrequencyManager::getOffset());
+    const FakeStorage::Entry *saved = fakeStorage().find("freq_20_0257750");
+    TEST_ASSERT_NOT_NULL(saved);
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.140717f, saved->value);
+
+    // A meter that already has its own calibration keeps it.
+    FrequencyManager::Calibration calibrated;
+    FrequencyManager::initialiseCalibration(calibrated, BASE_FREQ, "freq_20_0259301");
+    TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(calibrated));
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.010f, FrequencyManager::getOffset());
+}
+
+// v3.5.3 saves offsets up to +/-200 kHz (#158); the upgrade must not discard them.
+void test_freq_meter_calibration_carries_over_a_v353_offset_past_150_khz(void)
+{
+    StorageAbstraction::saveFloat("freq_offset", 0.180f, 0xABCD);
+    beginManager();
+
+    FrequencyManager::Calibration upgraded;
+    FrequencyManager::initialiseCalibration(upgraded, BASE_FREQ, "freq_20_0257750");
+    TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(upgraded));
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.180f, FrequencyManager::getOffset());
+
+    FrequencyManager::Calibration rebooted;
+    FrequencyManager::initialiseCalibration(rebooted, BASE_FREQ, "freq_20_0257750");
+    TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(rebooted));
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.180f, FrequencyManager::getOffset());
+}
+
+void test_freq_reset_also_erases_the_legacy_radio_offset(void)
+{
+    StorageAbstraction::saveFloat("freq_offset", 0.140717f, 0xABCD);
+    beginManager();
+    {
+        FrequencyManager::Calibration calibration;
+        FrequencyManager::initialiseCalibration(calibration, BASE_FREQ, "freq_20_0257750");
+        TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(calibration));
+        TEST_ASSERT_TRUE(FrequencyManager::clearCalibration());
+    }
+    TEST_ASSERT_NULL(fakeStorage().find("freq_offset"));
+    TEST_ASSERT_NULL(fakeStorage().find("freq_20_0257750"));
+
+    // After a reboot the reset must stick rather than re-adopt the legacy offset.
+    FrequencyManager::Calibration rebooted;
+    FrequencyManager::initialiseCalibration(rebooted, BASE_FREQ, "freq_20_0257750");
+    TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(rebooted));
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.0f, FrequencyManager::getOffset());
+}
+
+void test_freq_reset_reports_a_refused_legacy_erase(void)
+{
+    // The carried-over offset could not be re-saved, so only the legacy key holds it.
+    StorageAbstraction::saveFloat("freq_offset", 0.140717f, 0xABCD);
+    beginManager();
+    fakeStorage().failSaves = true;
+    FrequencyManager::Calibration calibration;
+    FrequencyManager::initialiseCalibration(calibration, BASE_FREQ, "freq_20_0257750");
+    TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(calibration));
+    fakeStorage().failClears = true;
+
+    TEST_ASSERT_FALSE(FrequencyManager::clearCalibration());
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.140717f, FrequencyManager::getOffset());
+    TEST_ASSERT_NOT_NULL(fakeStorage().find("freq_offset"));
+}
+
+// ESP8266 ESPHome hands out preference slots in first-use order. Reading the legacy key only
+// when a meter had no offset of its own shifted the slots once every meter was calibrated.
+void test_freq_meter_calibrations_survive_a_reboot_on_esp8266_preferences(void)
+{
+    fakeStorage().slotsInUseOrder = true;
+    {
+        FrequencyManager::Calibration first, second;
+        FrequencyManager::initialiseCalibration(first, BASE_FREQ, "freq_20_0257750");
+        FrequencyManager::initialiseCalibration(second, BASE_FREQ, "freq_20_0259301");
+        TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(first));
+        FrequencyManager::saveFrequencyOffset(0.010f);
+        TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(second));
+        FrequencyManager::saveFrequencyOffset(-0.020f);
+    }
+    fakeStorage().reboot();
+
+    FrequencyManager::Calibration first, second;
+    FrequencyManager::initialiseCalibration(first, BASE_FREQ, "freq_20_0257750");
+    FrequencyManager::initialiseCalibration(second, BASE_FREQ, "freq_20_0259301");
+    TEST_ASSERT_TRUE(first.hasStored);
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.010f, first.offset);
+    TEST_ASSERT_TRUE(second.hasStored);
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, -0.020f, second.offset);
+}
+
+// v3.5.x's only preference was the radio offset, so it sits in the first slot. The upgrade
+// must read it from there before any meter's own key takes that slot.
+void test_freq_legacy_offset_is_adopted_on_esp8266_preferences(void)
+{
+    fakeStorage().slotsInUseOrder = true;
+    StorageAbstraction::saveFloat("freq_offset", 0.140717f, 0xABCD);
+    fakeStorage().reboot();
+
+    FrequencyManager::Calibration upgraded;
+    FrequencyManager::initialiseCalibration(upgraded, BASE_FREQ, "freq_20_0257750");
+    TEST_ASSERT_TRUE(upgraded.hasStored);
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.140717f, upgraded.offset);
+}
+
 void test_freq_auto_scan_is_requested_only_while_uncalibrated(void)
 {
     beginManager();
@@ -199,6 +311,61 @@ void test_freq_auto_scan_is_requested_only_while_uncalibrated(void)
     FrequencyManager::setAutoScanEnabled(false);
     FrequencyManager::setOffset(0.0f);
     TEST_ASSERT_FALSE(FrequencyManager::shouldPerformAutoScan());
+}
+
+void test_freq_stored_offset_is_readable_without_reloading_the_manager(void)
+{
+    // loadFrequencyOffset() reports what is on the device, which is not always
+    // the live offset: adaptive tracking moves the in-memory value between saves.
+    beginManager();
+    FrequencyManager::saveFrequencyOffset(0.0225f);
+    FrequencyManager::setOffset(-0.0400f);
+
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.0225f, FrequencyManager::loadFrequencyOffset());
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, -0.0400f, FrequencyManager::getOffset());
+}
+
+void test_freq_releasing_the_active_calibration_ends_its_scan(void)
+{
+    // A calibration outlives the scan it started only if the meter that owns it
+    // stays alive. Tearing it down mid-sweep must stop the state machine too,
+    // or the next loopScan() would step against a destroyed profile.
+    beginManager();
+    {
+        FrequencyManager::Calibration calibration;
+        FrequencyManager::initialiseCalibration(calibration, BASE_FREQ, "freq_transient");
+        TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(calibration));
+
+        placeCarrier(30.0f, 6.0f);
+        FrequencyManager::beginDeepFrequencyScan();
+        FrequencyManager::loopScan();
+        TEST_ASSERT_TRUE(FrequencyManager::isScanInProgress());
+    }
+
+    TEST_ASSERT_FALSE(FrequencyManager::isScanInProgress());
+    TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Aborted);
+    TEST_ASSERT_EQUAL(0, fakeStorage().saveCalls);
+
+    // The default calibration is active again, so the manager is usable.
+    const size_t before = fakeRadio().calls.size();
+    FrequencyManager::loopScan();
+    TEST_ASSERT_EQUAL(before, fakeRadio().calls.size());
+}
+
+void test_freq_scan_that_cannot_persist_its_result_is_abandoned(void)
+{
+    // Storage that refuses the write leaves the radio tuned to a calibration no
+    // reboot would restore, so the scan has to report the failure rather than
+    // pretend it succeeded.
+    beginManager();
+    placeCarrier(30.0f, 6.0f);
+    fakeStorage().failSaves = true;
+
+    FrequencyManager::performDeepFrequencyScan(0.050f, 0.0025f);
+
+    TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Aborted);
+    TEST_ASSERT_NULL(fakeStorage().find("freq_offset"));
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.0f, FrequencyManager::getOffset());
 }
 
 // ---------------------------------------------------------------------------
@@ -259,6 +426,12 @@ void test_freq_scan_without_a_carrier_keeps_the_base_frequency(void)
     TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.0f, FrequencyManager::getOffset());
     TEST_ASSERT_FLOAT_WITHIN(0.000001f, BASE_FREQ, fakeRadio().lastInitFrequency());
     TEST_ASSERT_EQUAL(0, fakeStorage().saveCalls);
+
+    FrequencyManager::saveFrequencyOffset(0.060760f);
+    FrequencyManager::performDeepFrequencyScan(0.020f, 0.0025f);
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, BASE_FREQ + 0.060760f, fakeRadio().lastInitFrequency());
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.060760f, FrequencyManager::getOffset());
+    TEST_ASSERT_EQUAL(1, fakeStorage().saveCalls);
 }
 
 void test_freq_scan_aborts_when_the_radio_stops_responding(void)
@@ -405,10 +578,10 @@ void test_freq_scan_reports_its_result_through_the_status_callback(void)
 
     FrequencyManager::performDeepFrequencyScan(0.050f, 0.0025f, recordScanStatus);
 
-    TEST_ASSERT_EQUAL(2, (int)g_scanStates.size());
+    TEST_ASSERT_GREATER_OR_EQUAL(2, (int)g_scanStates.size());
     TEST_ASSERT_EQUAL_STRING("Frequency Scanning", g_scanStates.front().c_str());
     TEST_ASSERT_EQUAL_STRING("Idle", g_scanStates.back().c_str());
-    TEST_ASSERT_EQUAL(0, (int)g_scanMessages.back().rfind("Deep scan complete: offset"));
+    TEST_ASSERT_EQUAL_STRING("Deep scan complete - verified calibration", g_scanMessages.back().c_str());
 }
 
 void test_freq_scan_reports_a_failed_sweep_through_the_status_callback(void)
@@ -420,18 +593,18 @@ void test_freq_scan_reports_a_failed_sweep_through_the_status_callback(void)
 
     TEST_ASSERT_EQUAL(2, (int)g_scanStates.size());
     TEST_ASSERT_EQUAL_STRING("Idle", g_scanStates.back().c_str());
-    TEST_ASSERT_EQUAL_STRING("Deep scan failed - check setup", g_scanMessages.back().c_str());
+    TEST_ASSERT_EQUAL_STRING("Deep scan failed - no meter response", g_scanMessages.back().c_str());
 }
 
 void test_freq_scan_keeps_the_stored_offset_when_the_candidate_stops_answering(void)
 {
-    // The meter drops out between the coarse sweep and the zoom, so neither the
-    // zoom nor the post-lock verification decodes anything. A calibration that
+    // The meter drops out between the coarse sweep and the refinement, so neither the
+    // refinement nor the post-lock verification decodes anything. A calibration that
     // is already known good must survive that (issue #104).
     beginManager();
     FrequencyManager::saveFrequencyOffset(0.012f);
     placeCarrier(20.0f, 6.0f);
-    silenceMeterWhenZoomStarts();
+    silenceMeterWhenRefinementStarts();
 
     FrequencyManager::performDeepFrequencyScan(0.050f, 0.0025f);
 
@@ -439,18 +612,19 @@ void test_freq_scan_keeps_the_stored_offset_when_the_candidate_stops_answering(v
     TEST_ASSERT_FLOAT_WITHIN(0.000001f, BASE_FREQ + 0.012f, fakeRadio().lastInitFrequency());
 }
 
-void test_freq_scan_falls_back_to_the_window_midpoint_when_the_zoom_cannot_retune(void)
+void test_freq_scan_saves_nothing_when_the_refinement_cannot_retune(void)
 {
-    // The radio stops accepting new frequencies once the zoom starts. Rather
-    // than lose the sweep, the scan keeps the midpoint of the window it mapped.
     beginManager();
     placeCarrier(20.0f, 6.0f);
-    failRadioInitWhenZoomStarts();
+    failRadioInitWhenRefinementStarts();
 
-    FrequencyManager::performDeepFrequencyScan(0.050f, 0.0025f);
+    FrequencyManager::performDeepFrequencyScan(0.050f, 0.0025f, recordScanStatus);
 
-    TEST_ASSERT_TRUE(FrequencyManager::getOffset() > 0.0f);
-    assertLockedInsideWindow(20.0f, 6.0f, 2.5f);
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.0f, FrequencyManager::getOffset());
+    TEST_ASSERT_EQUAL(0, fakeStorage().saveCalls);
+    TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Aborted);
+    // Unlike a Stop, a radio that cannot retune is a fault the user has to see.
+    TEST_ASSERT_EQUAL_STRING("Error", g_scanStates.back().c_str());
 }
 
 // ---------------------------------------------------------------------------
@@ -537,52 +711,6 @@ void test_freq_reset_adaptive_tracking_discards_the_accumulator(void)
     FrequencyManager::adaptiveFrequencyTracking(60);
 
     TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.0f, FrequencyManager::getOffset());
-}
-
-void test_freq_adaptive_tracking_past_the_scan_edge_survives_a_reboot(void)
-{
-    // #158 (rommess, v3.5.2): FREQEST moved 146.149 kHz to 150.910 kHz, which was then
-    // rejected on reload and every read failed until another deep scan.
-    beginManager();
-    FrequencyManager::saveFrequencyOffset(0.146149f);
-    FrequencyManager::setAdaptiveThreshold(1);
-
-    FrequencyManager::adaptiveFrequencyTracking(6);
-    const float tracked = FrequencyManager::getOffset();
-    TEST_ASSERT_TRUE(tracked > 0.150f);
-
-    FrequencyManager::setOffset(0.0f);
-    beginManager();
-
-    TEST_ASSERT_FLOAT_WITHIN(0.000001f, tracked, FrequencyManager::getOffset());
-}
-
-void test_freq_adaptive_tracking_stops_at_the_offset_limit(void)
-{
-    beginManager();
-    FrequencyManager::saveFrequencyOffset(0.199f);
-    FrequencyManager::setAdaptiveThreshold(1);
-
-    FrequencyManager::adaptiveFrequencyTracking(60);
-    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.200f, FrequencyManager::getOffset());
-
-    FrequencyManager::setOffset(0.0f);
-    beginManager();
-
-    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.200f, FrequencyManager::getOffset());
-}
-
-void test_freq_offset_outside_the_limit_is_not_saved(void)
-{
-    beginManager();
-    FrequencyManager::saveFrequencyOffset(0.120f);
-
-    FrequencyManager::saveFrequencyOffset(0.250f);
-    FrequencyManager::saveFrequencyOffset(NAN);
-
-    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.120f, FrequencyManager::getOffset());
-    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.120f,
-                             StorageAbstraction::loadFloat("freq_offset", 99.0f, 0xABCD));
 }
 
 void test_freq_scan_result_is_a_plain_tmeter_data_by_value(void)

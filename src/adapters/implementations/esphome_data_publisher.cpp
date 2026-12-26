@@ -9,6 +9,7 @@
 // no ESPHome dependency, and this translation unit is compiled by the MQTT build
 // too, where guarding it would leave the helpers below returning a constant.
 #include "../../core/utils.h"
+#include <cmath>
 
 #ifdef USE_ESPHOME
 #include "esphome/components/sensor/sensor.h"
@@ -17,11 +18,6 @@
 #include "esphome/core/log.h"
 static const char *const TAG_PUB = "everblu_publisher";
 
-// Global (per-radio) frequency calibration sensors. Static so every meter
-// instance publishes the single shared offset to one set of HA entities.
-esphome::sensor::Sensor *ESPHomeDataPublisher::frequency_offset_sensor_ = nullptr;
-esphome::sensor::Sensor *ESPHomeDataPublisher::tuned_frequency_sensor_ = nullptr;
-esphome::sensor::Sensor *ESPHomeDataPublisher::frequency_estimate_sensor_ = nullptr;
 // Device-level sensors shared across all meter instances (one radio, one firmware).
 esphome::text_sensor::TextSensor *ESPHomeDataPublisher::radio_state_sensor_ = nullptr;
 esphome::text_sensor::TextSensor *ESPHomeDataPublisher::version_sensor_ = nullptr;
@@ -46,7 +42,7 @@ void ESPHomeDataPublisher::publishMeterReading(const tmeter_data &data, const ch
 
     if (battery_sensor_)
     {
-        battery_sensor_->publish_state(data.battery_left);
+        battery_sensor_->publish_state(data.battery_left >= 0 ? (float)data.battery_left : NAN);
     }
 
     if (counter_sensor_)
@@ -124,22 +120,41 @@ void ESPHomeDataPublisher::publishHistory(const uint32_t *history, bool historyA
         return; // Not configured
     }
 
+    // Valid, parseable empty document rather than "unavailable": Home Assistant
+    // renders a text sensor whose state is "unavailable"/absent as unknown, which
+    // breaks template sensors that parse this JSON (issue #67).
+    static const char EMPTY_HISTORY_JSON[] =
+        "{\"monthly_usage\":[],\"current_month_usage\":0,\"months_available\":0}";
+
     if (!historyAvailable || history == nullptr)
     {
-        history_sensor_->publish_state("unavailable");
+        history_sensor_->publish_state(EMPTY_HISTORY_JSON);
         return;
     }
 
-    // Build a JSON payload matching the legacy MQTT attributes
-    char history_json[512];
+    // Compact payload (usage deltas only): the full cumulative "history" array
+    // carries 7-digit volumes that push a 13-month document past Home Assistant's
+    // 255-char text-sensor state limit, which is what made this sensor go
+    // "unknown" (issue #67). The full cumulative series is still published over
+    // MQTT, where history is an attribute (no length limit).
+    char history_json[256];
     const uint32_t current_volume = have_last_volume_ ? last_volume_ : 0;
-    int written = MeterHistory::generateHistoryJson(history, current_volume, history_json, sizeof(history_json));
+    int written = MeterHistory::generateHistoryJsonCompact(history, current_volume, history_json, sizeof(history_json));
 
     if (written <= 0)
     {
-        ESP_LOGW(TAG_PUB, "History JSON generation failed (buffer=%u)", (unsigned)sizeof(history_json));
-        history_sensor_->publish_state("unavailable");
+        // The compact document is small enough that this should not happen; fall
+        // back to the empty document so the state stays valid and parseable.
+        ESP_LOGW(TAG_PUB, "History JSON generation returned empty; publishing empty document");
+        history_sensor_->publish_state(EMPTY_HISTORY_JSON);
         return;
+    }
+
+    if (written > 255)
+    {
+        // Guard against a future format change silently shipping a state that HA
+        // will reject (and render as "unknown").
+        ESP_LOGW(TAG_PUB, "History JSON is %d bytes, exceeding Home Assistant's 255-char state limit", written);
     }
 
     ESP_LOGD(TAG_PUB, "Publishing history JSON (%d bytes)", written);
@@ -151,6 +166,51 @@ void ESPHomeDataPublisher::publishHistory(const uint32_t *history, bool historyA
     {
         MeterHistory::printToSerial(history, current_volume, "[HISTORY]");
     }
+#endif
+}
+
+void ESPHomeDataPublisher::publishWakeWindow(const MeterWakeWindow &window, time_t nextWakeUtc, time_t nextSleepUtc)
+{
+#ifdef USE_ESPHOME
+    char buf[24];
+
+    if (wake_time_local_sensor_)
+    {
+        MeterClock::formatHHMM(window.wakeLocalMinute, buf, sizeof(buf));
+        wake_time_local_sensor_->publish_state(buf);
+    }
+
+    if (sleep_time_local_sensor_)
+    {
+        MeterClock::formatHHMM(window.sleepLocalMinute, buf, sizeof(buf));
+        sleep_time_local_sensor_->publish_state(buf);
+    }
+
+    // Without a set ESP clock the next instants cannot be placed in time, so the
+    // previous values are left as they are rather than replaced with a guess.
+    if (window.espTimeValid)
+    {
+        if (next_wake_time_sensor_ && nextWakeUtc != 0)
+        {
+            MeterClock::formatIsoUtc(nextWakeUtc, buf, sizeof(buf));
+            next_wake_time_sensor_->publish_state(buf);
+        }
+        if (next_sleep_time_sensor_ && nextSleepUtc != 0)
+        {
+            MeterClock::formatIsoUtc(nextSleepUtc, buf, sizeof(buf));
+            next_sleep_time_sensor_->publish_state(buf);
+        }
+    }
+
+    // An unknown offset is not published as 0, which would claim the clock is exact.
+    if (meter_clock_offset_sensor_ && window.offsetKnown())
+    {
+        meter_clock_offset_sensor_->publish_state(window.clockOffsetMinutes);
+    }
+#else
+    (void)window;
+    (void)nextWakeUtc;
+    (void)nextSleepUtc;
 #endif
 }
 

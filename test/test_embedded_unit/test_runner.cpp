@@ -40,6 +40,9 @@ void test_schedule_empty(void);
 void test_schedule_null(void);
 void test_all_schedules_all_days(void);
 void test_schedule_null_tm_is_not_a_reading_day(void);
+void test_matches_reading_day_defaults_a_null_schedule_to_weekdays(void);
+void test_matches_reading_day_warns_about_an_unknown_schedule(void);
+void test_date_key_is_year_aware(void);
 void test_reading_time_utc_to_local_positive_offset(void);
 void test_reading_time_utc_to_local_negative_offset(void);
 void test_reading_time_local_to_utc_roundtrip(void);
@@ -50,6 +53,18 @@ void test_reading_time_is_clamped(void);
 void test_auto_align_uses_window_midpoint(void);
 void test_auto_align_rejects_zero_length_window(void);
 
+// --- test_meter_clock.cpp ---
+void test_meter_clock_behind_shifts_window_later(void);
+void test_meter_clock_drift_is_rounded_to_the_nearest_minute(void);
+void test_meter_clock_correction_wraps_past_midnight(void);
+void test_meter_clock_wrong_date_keeps_the_time_of_day(void);
+void test_meter_clock_invalid_meter_clock_falls_back_to_raw_hours(void);
+void test_meter_clock_unset_esp_time_falls_back_to_raw_hours(void);
+void test_meter_clock_next_occurrence_today_or_tomorrow(void);
+void test_meter_clock_next_occurrence_honours_the_timezone(void);
+void test_meter_clock_formatting(void);
+void test_aligned_read_minute_uses_the_corrected_window(void);
+
 // --- test_utils.cpp ---
 void test_crc_known_data(void);
 void test_crc_empty_data(void);
@@ -57,6 +72,15 @@ void test_crc_different_data(void);
 void test_crc_deterministic(void);
 void test_crc_detects_single_bit_flip(void);
 void test_crc_is_order_sensitive(void);
+void test_meter_summary_ignores_a_null_reading(void);
+void test_meter_summary_falls_back_to_the_default_gas_divisor(void);
+void test_meter_summary_reports_litres_for_a_water_meter(void);
+void test_meter_summary_clamps_an_out_of_range_time_window(void);
+void test_echo_debug_is_silent_when_the_caller_disables_it(void);
+void test_echo_debug_is_silent_inside_a_quiet_guard(void);
+void test_echo_debug_colourises_a_recognised_tag(void);
+void test_echo_debug_leaves_an_unrecognised_line_uncoloured(void);
+void test_print_time_emits_a_formatted_timestamp(void);
 
 // --- test_meter_history.cpp ---
 void test_history_count_valid_months(void);
@@ -73,6 +97,12 @@ void test_history_json_rejects_undersized_buffer(void);
 void test_history_json_null_buffer(void);
 void test_history_month_labels(void);
 void test_history_print_to_serial_is_safe(void);
+void test_history_json_compact_typical(void);
+void test_history_json_compact_empty_is_valid(void);
+void test_history_json_compact_full_thirteen_under_255(void);
+void test_history_json_compact_single_month(void);
+void test_history_json_compact_null_buffer(void);
+void test_history_json_compact_rejects_undersized_buffer(void);
 
 // --- test_hex_dump.cpp ---
 void test_hex_dump_handles_a_full_radian_frame(void);
@@ -119,6 +149,9 @@ int main(int argc, char **argv)
     RUN_TEST(test_schedule_null);
     RUN_TEST(test_all_schedules_all_days);
     RUN_TEST(test_schedule_null_tm_is_not_a_reading_day);
+    RUN_TEST(test_matches_reading_day_defaults_a_null_schedule_to_weekdays);
+    RUN_TEST(test_matches_reading_day_warns_about_an_unknown_schedule);
+    RUN_TEST(test_date_key_is_year_aware);
     RUN_TEST(test_reading_time_utc_to_local_positive_offset);
     RUN_TEST(test_reading_time_utc_to_local_negative_offset);
     RUN_TEST(test_reading_time_local_to_utc_roundtrip);
@@ -129,12 +162,32 @@ int main(int argc, char **argv)
     RUN_TEST(test_auto_align_uses_window_midpoint);
     RUN_TEST(test_auto_align_rejects_zero_length_window);
 
+    RUN_TEST(test_meter_clock_behind_shifts_window_later);
+    RUN_TEST(test_meter_clock_drift_is_rounded_to_the_nearest_minute);
+    RUN_TEST(test_meter_clock_correction_wraps_past_midnight);
+    RUN_TEST(test_meter_clock_wrong_date_keeps_the_time_of_day);
+    RUN_TEST(test_meter_clock_invalid_meter_clock_falls_back_to_raw_hours);
+    RUN_TEST(test_meter_clock_unset_esp_time_falls_back_to_raw_hours);
+    RUN_TEST(test_meter_clock_next_occurrence_today_or_tomorrow);
+    RUN_TEST(test_meter_clock_next_occurrence_honours_the_timezone);
+    RUN_TEST(test_meter_clock_formatting);
+    RUN_TEST(test_aligned_read_minute_uses_the_corrected_window);
+
     RUN_TEST(test_crc_known_data);
     RUN_TEST(test_crc_empty_data);
     RUN_TEST(test_crc_different_data);
     RUN_TEST(test_crc_deterministic);
     RUN_TEST(test_crc_detects_single_bit_flip);
     RUN_TEST(test_crc_is_order_sensitive);
+    RUN_TEST(test_meter_summary_ignores_a_null_reading);
+    RUN_TEST(test_meter_summary_falls_back_to_the_default_gas_divisor);
+    RUN_TEST(test_meter_summary_reports_litres_for_a_water_meter);
+    RUN_TEST(test_meter_summary_clamps_an_out_of_range_time_window);
+    RUN_TEST(test_echo_debug_is_silent_when_the_caller_disables_it);
+    RUN_TEST(test_echo_debug_is_silent_inside_a_quiet_guard);
+    RUN_TEST(test_echo_debug_colourises_a_recognised_tag);
+    RUN_TEST(test_echo_debug_leaves_an_unrecognised_line_uncoloured);
+    RUN_TEST(test_print_time_emits_a_formatted_timestamp);
 
     RUN_TEST(test_history_count_valid_months);
     RUN_TEST(test_history_is_valid);
@@ -150,6 +203,12 @@ int main(int argc, char **argv)
     RUN_TEST(test_history_json_null_buffer);
     RUN_TEST(test_history_month_labels);
     RUN_TEST(test_history_print_to_serial_is_safe);
+    RUN_TEST(test_history_json_compact_typical);
+    RUN_TEST(test_history_json_compact_empty_is_valid);
+    RUN_TEST(test_history_json_compact_full_thirteen_under_255);
+    RUN_TEST(test_history_json_compact_single_month);
+    RUN_TEST(test_history_json_compact_null_buffer);
+    RUN_TEST(test_history_json_compact_rejects_undersized_buffer);
 
     RUN_TEST(test_hex_dump_handles_a_full_radian_frame);
     RUN_TEST(test_hex_dump_handles_an_oversized_buffer);

@@ -72,7 +72,7 @@ everblu_meter:
   # The 3-digit suffix is optional.
   # Example (with suffix):    label '21-1234567-800' -> meter_code: '21-1234567-800'
   # Example (without suffix): label '21-1234567-800' -> meter_code: '21-1234567'
-  meter_code: "21-1234567-800"  # Replace with your meter's code
+  meter_code: "XX-XXXXXXX-XXX"  # Replace with your meter's code
   cs_pin: GPIO15          # CC1101 CS / NSS — ESP8266 Huzzah GPIO15 (D8); safe on Huzzah (onboard pull-down keeps it LOW at boot)
   gdo0_pin: GPIO5         # CC1101 GDO0 -> ESP8266 Huzzah GPIO5 (D1)
   gdo2_pin: GPIO4         # REQUIRED (v3.0.0+): CC1101 GDO2 -> ESP8266 GPIO4 (D2), hardware FIFO threshold.
@@ -111,6 +111,8 @@ everblu_meter:
   # Control buttons
   request_reading_button:
     name: "Read Meter Now"
+  scan_button:
+    name: "Frequency Scan"
   deep_scan_button:
     name: "Deep Frequency Scan"
   reset_frequency_button:
@@ -174,6 +176,17 @@ everblu_meter:
     name: "Meter Clock"
   meter_model_sensor:
     name: "Meter Type"
+  # Wake window corrected for the meter's own clock error (diagnostic)
+  wake_time_local:
+    name: "Wake Time (Local)"
+  sleep_time_local:
+    name: "Sleep Time (Local)"
+  next_wake_time:
+    name: "Next Wake"
+  next_sleep_time:
+    name: "Next Sleep"
+  meter_clock_offset:
+    name: "Meter Clock Offset"
   reading_schedule_sensor:
     name: "Reading Schedule"
   reading_time_utc_sensor:

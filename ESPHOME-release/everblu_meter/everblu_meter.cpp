@@ -59,6 +59,8 @@ void EverbluMeterTriggerButton::press_action() {
     this->parent_->request_stop_reading();
   } else if (this->is_deep_scan_) {
     this->parent_->request_deep_scan();
+  } else if (this->is_scan_) {
+    this->parent_->request_scan();
   } else if (this->is_reset_frequency_) {
     this->parent_->request_reset_frequency();
   } else if (this->is_diagnostic_) {
@@ -93,6 +95,7 @@ void EverbluMeterComponent::setup() {
   this->config_provider_->setTimezoneOffsetMinutes(this->timezone_offset_);
   this->config_provider_->setAutoAlignReadingTime(this->auto_align_time_);
   this->config_provider_->setUseAutoAlignMidpoint(this->auto_align_midpoint_);
+  this->config_provider_->setScheduledReadingsDisabled(this->disable_scheduled_readings_);
   this->config_provider_->setMaxRetries(this->max_retries_);
   this->config_provider_->setRetryCooldownMs(this->retry_cooldown_ms_);
 
@@ -131,6 +134,11 @@ void EverbluMeterComponent::setup() {
   this->data_publisher_->set_meter_year_sensor(this->meter_year_sensor_);
   this->data_publisher_->set_meter_clock_sensor(this->meter_clock_sensor_);
   this->data_publisher_->set_meter_model_sensor(this->meter_model_sensor_);
+  this->data_publisher_->set_wake_time_local_sensor(this->wake_time_local_sensor_);
+  this->data_publisher_->set_sleep_time_local_sensor(this->sleep_time_local_sensor_);
+  this->data_publisher_->set_next_wake_time_sensor(this->next_wake_time_sensor_);
+  this->data_publisher_->set_next_sleep_time_sensor(this->next_sleep_time_sensor_);
+  this->data_publisher_->set_meter_clock_offset_sensor(this->meter_clock_offset_sensor_);
   this->data_publisher_->set_reading_schedule_sensor(this->reading_schedule_sensor_);
   this->data_publisher_->set_reading_time_utc_sensor(this->reading_time_utc_sensor_);
   this->data_publisher_->set_active_reading_sensor(this->active_reading_sensor_);
@@ -151,6 +159,7 @@ void EverbluMeterComponent::setup() {
   numeric += (this->successful_reads_sensor_ != nullptr);
   numeric += (this->failed_reads_sensor_ != nullptr);
   numeric += (this->frequency_offset_sensor_ != nullptr);
+  numeric += (this->meter_clock_offset_sensor_ != nullptr);
 
   int texts = 0;
   texts += (this->status_sensor_ != nullptr);
@@ -163,6 +172,10 @@ void EverbluMeterComponent::setup() {
   texts += (this->meter_year_sensor_ != nullptr);
   texts += (this->reading_schedule_sensor_ != nullptr);
   texts += (this->reading_time_utc_sensor_ != nullptr);
+  texts += (this->wake_time_local_sensor_ != nullptr);
+  texts += (this->sleep_time_local_sensor_ != nullptr);
+  texts += (this->next_wake_time_sensor_ != nullptr);
+  texts += (this->next_sleep_time_sensor_ != nullptr);
 
   int binaries = 0;
   binaries += (this->active_reading_sensor_ != nullptr);
@@ -215,6 +228,10 @@ void EverbluMeterComponent::publish_boot_states() {
   this->data_publisher_->publishStatusMessage("Ready");
   this->data_publisher_->publishError("None");
   this->data_publisher_->publishActiveReading(false);
+
+  // Seed the history sensor with the valid empty document so template sensors
+  // parsing it never see "unknown" before the first read (issue #67).
+  this->data_publisher_->publishHistory(nullptr, false);
 }
 
 void EverbluMeterComponent::republish_initial_states() {
@@ -229,9 +246,13 @@ void EverbluMeterComponent::republish_initial_states() {
   // Publish static configuration values that are known at boot
   // These never change and should always be available
   if (this->data_publisher_) {
-    // Publish meter configuration (serial, year, schedule, reading time)
+    // Publish meter configuration (serial, year, schedule, reading time). The
+    // reading time comes from the reader, which may have auto-aligned it.
+    int reading_hour = this->read_hour_;
+    int reading_minute = this->read_minute_;
+    this->meter_reader_->getReadingTimeUtc(reading_hour, reading_minute);
     char reading_time_buf[6];
-    snprintf(reading_time_buf, sizeof(reading_time_buf), "%02d:%02d", this->read_hour_, this->read_minute_);
+    snprintf(reading_time_buf, sizeof(reading_time_buf), "%02d:%02d", reading_hour, reading_minute);
     this->data_publisher_->publishMeterSettings(this->meter_year_, this->meter_serial_, this->reading_schedule_.c_str(),
                                                 reading_time_buf, this->frequency_);
 
@@ -269,7 +290,7 @@ void EverbluMeterComponent::republish_initial_states() {
 void EverbluMeterComponent::initialize_meter_reader_() {
   this->apply_radio_context();
   this->meter_reader_->begin();
-  FrequencyManager::setAdaptiveThreshold(this->adaptive_threshold_);
+  this->meter_reader_->setAdaptiveThreshold(this->adaptive_threshold_);
   this->meter_initialized_ = true;
   ESP_LOGI(TAG, "Meter reader initialized successfully");
 }
@@ -288,7 +309,7 @@ void EverbluMeterComponent::loop() {
       bool is_ha_connected = esphome::api::global_api_server->is_connected_with_state_subscription();
 
       // Initialize meter reader if not already done
-      if (!this->meter_initialized_ && is_ha_connected) {
+      if (!this->meter_initialized_ && is_ha_connected && !FrequencyManager::isScanInProgress()) {
         ESP_LOGI(TAG, "Home Assistant connected, initializing meter reader");
         this->initialize_meter_reader_();
       }
@@ -311,20 +332,23 @@ void EverbluMeterComponent::loop() {
     }
 #else
     // Without the native API there is no Home Assistant connection to wait for (#171).
-    if (!this->meter_initialized_) {
+    if (!this->meter_initialized_ && !FrequencyManager::isScanInProgress()) {
 #ifdef USE_NETWORK
       if (network::is_connected())
 #endif
       {
         ESP_LOGI(TAG, "No native API configured, initializing meter reader");
         this->initialize_meter_reader_();
+        // Scheduled reads wait for this gate, which only an API connection opened before.
+        this->meter_reader_->setHAConnected(true);
       }
     }
 #endif
 
     // Optionally kick off a first read once time is synced so users see data without waiting
     // Controlled by initial_read_on_boot_ (default: disabled to avoid boot-time blocking when meter is absent)
-    if (this->initial_read_on_boot_ && !this->initial_read_triggered_ && this->time_provider_ != nullptr &&
+    if (this->initial_read_on_boot_ && !this->initial_read_triggered_ && this->meter_initialized_ &&
+        !FrequencyManager::isScanInProgress() && this->time_provider_ != nullptr &&
         this->time_provider_->isTimeSynced()) {
       this->initial_read_triggered_ = true;
       this->meter_reader_->triggerReading(false);
@@ -358,8 +382,12 @@ void EverbluMeterComponent::loop() {
 }
 
 void EverbluMeterComponent::request_manual_read() {
-  if (this->meter_reader_ == nullptr) {
+  if (this->meter_reader_ == nullptr || !this->meter_initialized_) {
     ESP_LOGW(TAG, "Manual read ignored: meter reader not ready");
+    return;
+  }
+  if (FrequencyManager::isScanInProgress() || this->meter_reader_->isReadingInProgress()) {
+    ESP_LOGW(TAG, "Manual read ignored: radio operation in progress");
     return;
   }
 
@@ -369,8 +397,12 @@ void EverbluMeterComponent::request_manual_read() {
 }
 
 void EverbluMeterComponent::request_deep_scan() {
-  if (this->meter_reader_ == nullptr) {
+  if (this->meter_reader_ == nullptr || !this->meter_initialized_) {
     ESP_LOGW(TAG, "Deep scan ignored: meter reader not ready");
+    return;
+  }
+  if (FrequencyManager::isScanInProgress() || this->meter_reader_->isReadingInProgress()) {
+    ESP_LOGW(TAG, "Deep scan ignored: radio operation in progress");
     return;
   }
 
@@ -379,16 +411,28 @@ void EverbluMeterComponent::request_deep_scan() {
   this->meter_reader_->performFrequencyScan();
 }
 
+void EverbluMeterComponent::request_scan() {
+  if (this->meter_reader_ == nullptr || !this->meter_initialized_) {
+    ESP_LOGW(TAG, "Scan ignored: meter reader not ready");
+    return;
+  }
+  this->apply_radio_context();
+  this->meter_reader_->performFrequencyScan(false);
+}
+
 void EverbluMeterComponent::request_reset_frequency() {
-  if (this->meter_reader_ == nullptr) {
+  if (this->meter_reader_ == nullptr || !this->meter_initialized_) {
     ESP_LOGW(TAG, "Reset frequency ignored: meter reader not ready");
+    return;
+  }
+  if (FrequencyManager::isScanInProgress() || this->meter_reader_->isReadingInProgress()) {
+    ESP_LOGW(TAG, "Reset frequency ignored: radio operation in progress");
     return;
   }
 
   ESP_LOGI(TAG, "Reset frequency offset requested via button");
   this->apply_radio_context();
   this->meter_reader_->resetFrequencyOffset();
-  ESP_LOGI(TAG, "Frequency offset reset to 0.000 kHz");
 }
 
 void EverbluMeterComponent::request_stop_reading() {
@@ -402,6 +446,10 @@ void EverbluMeterComponent::request_stop_reading() {
 }
 
 void EverbluMeterComponent::request_diagnostic_report() {
+  if (FrequencyManager::isScanInProgress()) {
+    ESP_LOGW(TAG, "Diagnostic report ignored: frequency scan in progress");
+    return;
+  }
   // Deliberately does not require meter_reader_: the most common reason to press this is
   // that the radio never came up, and a report is most useful precisely then.
   this->apply_radio_context();
@@ -536,6 +584,11 @@ void EverbluMeterComponent::dump_config() {
   LOG_SENSOR("    ", "LQI Percentage", this->lqi_percentage_sensor_);
   LOG_TEXT_SENSOR("    ", "Time Start", this->time_start_sensor_);
   LOG_TEXT_SENSOR("    ", "Time End", this->time_end_sensor_);
+  LOG_TEXT_SENSOR("    ", "Wake Time (Local)", this->wake_time_local_sensor_);
+  LOG_TEXT_SENSOR("    ", "Sleep Time (Local)", this->sleep_time_local_sensor_);
+  LOG_TEXT_SENSOR("    ", "Next Wake", this->next_wake_time_sensor_);
+  LOG_TEXT_SENSOR("    ", "Next Sleep", this->next_sleep_time_sensor_);
+  LOG_SENSOR("    ", "Meter Clock Offset", this->meter_clock_offset_sensor_);
   LOG_SENSOR("    ", "Total Attempts", this->total_attempts_sensor_);
   LOG_SENSOR("    ", "Successful Reads", this->successful_reads_sensor_);
   LOG_SENSOR("    ", "Failed Reads", this->failed_reads_sensor_);

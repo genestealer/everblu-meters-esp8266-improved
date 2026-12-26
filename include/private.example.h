@@ -91,6 +91,11 @@
 // 1 = align to midpoint of [time_start, time_end]
 #define AUTO_ALIGN_USE_MIDPOINT 0
 
+// Disable automatic scheduled readings entirely.
+// 0 = scheduled readings enabled (default)
+// 1 = disabled (manual reads via the request-read command/button still work)
+#define DISABLE_SCHEDULED_READINGS 0
+
 // ============================================================================
 // METER IDENTIFICATION
 // ============================================================================
@@ -173,7 +178,7 @@
 // firmware enters its cooldown period, automatically run a frequency scan to
 // check for meter carrier-frequency (crystal) drift. This helps users who
 // never trigger a manual scan recover from offset drift. Runs at most once per
-// failure streak (reset after the next successful read).
+// failure streak (re-armed by the next successful read or scheduled reading).
 //
 // 0 (default): Never auto-scan on failure (manual scan only)
 // 1:           Auto-scan once when entering cooldown after max retries
@@ -235,19 +240,8 @@
 #define MAX_RETRIES 5
 
 // Adaptive frequency tracking threshold
-// Controls how many successful meter reads trigger an automatic frequency adjustment
-// based on the CC1101's FREQEST register (frequency error estimate)
-//
-// Values:
-//   1 (default):  Adjust frequency after every successful read
-//                 Best for infrequent readings (once-per-day) or drifting frequencies
-//   5:            Adjust after 5 successful reads
-//                 Good balance for detecting drift vs avoiding noise
-//   10 or higher: Adjust only after many reads
-//                 Best for stable, frequent readings (multiple per hour)
-//
-// The adjustment only occurs if the average frequency error exceeds 2 kHz
-// and applies 50% of the measured error to avoid over-correction.
+// Has no effect: adaptive FREQEST tracking is turned off (#179).
+// Kept so existing private.h files still build.
 #define ADAPTIVE_THRESHOLD 1
 
 // ============================================================================

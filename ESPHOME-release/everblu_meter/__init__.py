@@ -35,6 +35,7 @@ from esphome.const import (
     STATE_CLASS_MEASUREMENT,
     STATE_CLASS_TOTAL_INCREASING,
     UNIT_DECIBEL_MILLIWATT,
+    UNIT_MINUTE,
     UNIT_PERCENT,
     Framework,
 )
@@ -67,6 +68,7 @@ CONF_READ_MINUTE = "read_minute"
 CONF_TIMEZONE_OFFSET = "timezone_offset"
 CONF_AUTO_ALIGN_TIME = "auto_align_time"
 CONF_AUTO_ALIGN_MIDPOINT = "auto_align_midpoint"
+CONF_DISABLE_SCHEDULED_READINGS = "disable_scheduled_readings"
 CONF_MAX_RETRIES = "max_retries"
 CONF_RETRY_COOLDOWN = "retry_cooldown"
 CONF_INITIAL_READ_ON_BOOT = "initial_read_on_boot"
@@ -93,6 +95,11 @@ CONF_METER_SERIAL_SENSOR = "meter_serial_sensor"
 CONF_METER_YEAR_SENSOR = "meter_year_sensor"
 CONF_METER_CLOCK_SENSOR = "meter_clock_sensor"
 CONF_METER_MODEL_SENSOR = "meter_model_sensor"
+CONF_WAKE_TIME_LOCAL = "wake_time_local"
+CONF_SLEEP_TIME_LOCAL = "sleep_time_local"
+CONF_NEXT_WAKE_TIME = "next_wake_time"
+CONF_NEXT_SLEEP_TIME = "next_sleep_time"
+CONF_METER_CLOCK_OFFSET = "meter_clock_offset"
 CONF_READING_SCHEDULE_SENSOR = "reading_schedule_sensor"
 CONF_READING_TIME_UTC_SENSOR = "reading_time_utc_sensor"
 CONF_ACTIVE_READING = "active_reading"
@@ -106,6 +113,7 @@ CONF_TUNED_FREQUENCY = "tuned_frequency"
 CONF_FREQUENCY_ESTIMATE = "frequency_estimate"
 CONF_REQUEST_READING_BUTTON = "request_reading_button"
 CONF_DEEP_SCAN_BUTTON = "deep_scan_button"
+CONF_SCAN_BUTTON = "scan_button"
 CONF_RESET_FREQUENCY_BUTTON = "reset_frequency_button"
 CONF_STOP_READING_BUTTON = "stop_reading_button"
 CONF_DIAGNOSTIC_REPORT_BUTTON = "diagnostic_report_button"
@@ -252,6 +260,7 @@ CONFIG_SCHEMA = (
             ),
             cv.Optional(CONF_AUTO_ALIGN_TIME, default=True): cv.boolean,
             cv.Optional(CONF_AUTO_ALIGN_MIDPOINT, default=True): cv.boolean,
+            cv.Optional(CONF_DISABLE_SCHEDULED_READINGS, default=False): cv.boolean,
             cv.Optional(CONF_MAX_RETRIES, default=5): cv.int_range(min=1, max=50),
             cv.Optional(
                 CONF_RETRY_COOLDOWN, default="1h"
@@ -392,6 +401,32 @@ CONFIG_SCHEMA = (
                 icon="mdi:barcode",
                 entity_category="diagnostic",
             ),
+            # Wake window corrected for the meter's own clock error
+            cv.Optional(CONF_WAKE_TIME_LOCAL): text_sensor.text_sensor_schema(
+                icon="mdi:clock-start",
+                entity_category="diagnostic",
+            ),
+            cv.Optional(CONF_SLEEP_TIME_LOCAL): text_sensor.text_sensor_schema(
+                icon="mdi:clock-end",
+                entity_category="diagnostic",
+            ),
+            cv.Optional(CONF_NEXT_WAKE_TIME): text_sensor.text_sensor_schema(
+                device_class=DEVICE_CLASS_TIMESTAMP,
+                icon="mdi:alarm",
+                entity_category="diagnostic",
+            ),
+            cv.Optional(CONF_NEXT_SLEEP_TIME): text_sensor.text_sensor_schema(
+                device_class=DEVICE_CLASS_TIMESTAMP,
+                icon="mdi:sleep",
+                entity_category="diagnostic",
+            ),
+            cv.Optional(CONF_METER_CLOCK_OFFSET): sensor.sensor_schema(
+                unit_of_measurement=UNIT_MINUTE,
+                accuracy_decimals=0,
+                state_class=STATE_CLASS_MEASUREMENT,
+                icon="mdi:clock-alert-outline",
+                entity_category="diagnostic",
+            ),
             cv.Optional(CONF_READING_SCHEDULE_SENSOR): text_sensor.text_sensor_schema(
                 icon="mdi:calendar-clock",
                 entity_category="diagnostic",
@@ -415,6 +450,11 @@ CONFIG_SCHEMA = (
             cv.Optional(CONF_DEEP_SCAN_BUTTON): button.button_schema(
                 EverbluMeterTriggerButton,
                 icon="mdi:radar",
+                entity_category="config",
+            ),
+            cv.Optional(CONF_SCAN_BUTTON): button.button_schema(
+                EverbluMeterTriggerButton,
+                icon="mdi:magnify",
                 entity_category="config",
             ),
             cv.Optional(CONF_RESET_FREQUENCY_BUTTON): button.button_schema(
@@ -570,6 +610,7 @@ async def to_code(config):
     cg.add(var.set_timezone_offset(config[CONF_TIMEZONE_OFFSET]))
     cg.add(var.set_auto_align_time(config[CONF_AUTO_ALIGN_TIME]))
     cg.add(var.set_auto_align_midpoint(config[CONF_AUTO_ALIGN_MIDPOINT]))
+    cg.add(var.set_disable_scheduled_readings(config[CONF_DISABLE_SCHEDULED_READINGS]))
     cg.add(var.set_max_retries(config[CONF_MAX_RETRIES]))
     cg.add(var.set_retry_cooldown(config[CONF_RETRY_COOLDOWN]))  # Already in ms
     cg.add(var.set_initial_read_on_boot(config[CONF_INITIAL_READ_ON_BOOT]))
@@ -716,6 +757,26 @@ async def to_code(config):
         sens = await text_sensor.new_text_sensor(config[CONF_METER_MODEL_SENSOR])
         cg.add(var.set_meter_model_sensor(sens))
 
+    if CONF_WAKE_TIME_LOCAL in config:
+        sens = await text_sensor.new_text_sensor(config[CONF_WAKE_TIME_LOCAL])
+        cg.add(var.set_wake_time_local_sensor(sens))
+
+    if CONF_SLEEP_TIME_LOCAL in config:
+        sens = await text_sensor.new_text_sensor(config[CONF_SLEEP_TIME_LOCAL])
+        cg.add(var.set_sleep_time_local_sensor(sens))
+
+    if CONF_NEXT_WAKE_TIME in config:
+        sens = await text_sensor.new_text_sensor(config[CONF_NEXT_WAKE_TIME])
+        cg.add(var.set_next_wake_time_sensor(sens))
+
+    if CONF_NEXT_SLEEP_TIME in config:
+        sens = await text_sensor.new_text_sensor(config[CONF_NEXT_SLEEP_TIME])
+        cg.add(var.set_next_sleep_time_sensor(sens))
+
+    if CONF_METER_CLOCK_OFFSET in config:
+        sens = await sensor.new_sensor(config[CONF_METER_CLOCK_OFFSET])
+        cg.add(var.set_meter_clock_offset_sensor(sens))
+
     if CONF_READING_SCHEDULE_SENSOR in config:
         sens = await text_sensor.new_text_sensor(config[CONF_READING_SCHEDULE_SENSOR])
         cg.add(var.set_reading_schedule_sensor(sens))
@@ -744,6 +805,11 @@ async def to_code(config):
         cg.add(btn.set_parent(var))
         cg.add(btn.set_deep_scan(True))
         cg.add(btn.set_reset_frequency(False))
+
+    if CONF_SCAN_BUTTON in config:
+        btn = await button.new_button(config[CONF_SCAN_BUTTON])
+        cg.add(btn.set_parent(var))
+        cg.add(btn.set_scan(True))
 
     if CONF_RESET_FREQUENCY_BUTTON in config:
         btn = await button.new_button(config[CONF_RESET_FREQUENCY_BUTTON])

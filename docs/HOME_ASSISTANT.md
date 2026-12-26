@@ -45,7 +45,7 @@ Thanks to [rommess](https://github.com/rommess) for this tip in [discussion #129
 The meter stores up to 13 monthly volume snapshots, and the firmware reads them with every reading:
 
 - **MQTT firmware**: published as attributes on the volume sensor (`liters_attributes` topic), including the full `history` array, `monthly_usage`, `current_month_usage` and `months_available`.
-- **ESPHome**: the optional `history_json` text sensor, with the same JSON document. Home Assistant limits a state to 255 characters, and a full 13-month document can exceed that, in which case the sensor shows `unknown`.
+- **ESPHome**: the optional `history_json` text sensor. Its state is limited to 255 characters, so it carries `monthly_usage`, `current_month_usage` and `months_available` but not the cumulative `history` array.
 
 `monthly_usage` has one entry fewer than `history`, because the oldest month has nothing to subtract from. Template examples and the full format are in [HISTORICAL_DATA.md](HISTORICAL_DATA.md).
 

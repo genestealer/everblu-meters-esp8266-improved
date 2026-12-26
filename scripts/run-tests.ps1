@@ -1,5 +1,6 @@
 # run-tests.ps1
-# Runs the same checks CI runs, in the same order, without any hardware.
+# Runs the host tests, the ESPHome config tests and (with -Build) the firmware
+# builds, without any hardware. CI runs more, including esphome compile and ruff.
 #
 #   ./scripts/run-tests.ps1              # host test suites only (fast)
 #   ./scripts/run-tests.ps1 -Build       # also compile both firmware targets
@@ -172,6 +173,7 @@ try {
             "--filter", "src/core/utils.cpp",
             "--filter", "src/adapters/implementations/esphome_data_publisher.cpp",
             "--filter", "src/services/frequency_manager.cpp",
+            "--filter", "src/services/meter_clock.cpp",
             "--filter", "src/services/meter_history.cpp",
             "--filter", "src/services/meter_reader.cpp",
             "--filter", "src/services/schedule_manager.cpp"

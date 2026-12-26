@@ -1,0 +1,91 @@
+---
+name: review-pr
+description: Review a pull request locally with an independent review agent instead of requesting a Copilot review on GitHub. Use when the user asks to review a PR, review PR #N, check a PR before merging or get a second opinion on a branch.
+---
+
+# Review a PR locally
+
+**Origin:** written for this repository on 2026-12-26. Copilot reviews on GitHub use a separate budget, so this replaces them. The review method is [code-review-and-quality](../code-review-and-quality/SKILL.md); this skill adds independence (a fresh agent that never saw the code being written) and this repo's checks.
+
+The main agent never reviews the PR itself. It starts a review agent, then checks what comes back.
+
+## 1. Collect the PR facts
+
+```
+gh pr view N -R genestealer/everblu-meters-esp8266-improved --json number,title,body,baseRefName,headRefName,headRefOid
+```
+
+Note the base branch, the head SHA and the main checkout path. For a follow-up review, also note the head SHA the last review covered. Also note the local tool paths (PlatformIO, GCC and the Python environment that has pytest and esphome) from the "Local environment" section of `private-notes/project-notes.md`, if it exists. Nothing else from the conversation or the notes goes to the review agent.
+
+## 2. Start the review agent
+
+Call the subagent tool with the prompt below, filled in. Pass nothing about who wrote the change or why it is believed correct. If the author was this model, consider choosing a different model for the review agent.
+
+Always use this template, including for commits pushed after an earlier review (diff only the new commits). Never write a shorter prompt of your own.
+
+**Large PRs:** one agent spread over a big diff skims. On the 9,400-line v3.6.0 release diff, one agent found one of Copilot's five code bugs; five area agents in parallel found four of the five, all five of its doc errors and several real bugs Copilot missed. If the diff is over about 800 changed lines or 30 files, start one review agent per area, in parallel, each with its own worktree name (`review-pr<N>-a1` and so on). Add a line to the prompt: "Your area: <files>. Read other files only for context. Report findings in your area only." Suggested areas:
+
+1. `ESPHOME/components/everblu_meter/` and `src/adapters/` ESPHome code, including every `#ifdef USE_API` and non-API path.
+2. `src/services/meter_reader.*`, `schedule_manager.*` and `meter_clock.*`: every state flag through stop, cancel, failure, retry and reboot.
+3. `src/services/frequency_manager.*`, `storage_abstraction.*` and `src/core/`: storage keys and order, ESP8266 and ESP32.
+4. `src/main.cpp` and `src/adapters/` MQTT code.
+5. Docs: README files, `docs/`, `ESPHOME/docs/`, `include/private.example.h`, `CHANGELOG.md` and `release_notes/`. Check every behaviour claim against the code.
+
+Merge the reports, dropping duplicates, before step 3.
+
+````text
+Review pull request #<N> in genestealer/everblu-meters-esp8266-improved.
+Base: <base branch>. Head: <head SHA>. Title: <title>.
+<Follow-up review only: "Review only the commits after <last reviewed SHA>.">
+PR description:
+<body>
+
+You are a reviewer. Do not edit the PR's files, commit, push, comment on GitHub or merge.
+Do not open private-notes/, chat transcripts or other PRs' reviews, even though AGENTS.md says to read the notes: they record earlier review results and would bias this review.
+
+Setup
+1. From the main checkout at <path>, run: git fetch origin; git worktree add --detach "$env:TEMP\review-pr<N>" <head SHA>
+2. In that worktree confirm `git status --short` is empty and `git rev-parse HEAD` is <head SHA>.
+3. Diff against the merge base: git diff --stat origin/<base>...<head SHA>, then read the diff by area. Follow-up review: git diff <last reviewed SHA> <head SHA> instead, then read the changed files in full. Large diffs: src/ and ESPHOME/components/ first, then tests, then docs, CHANGELOG.md and release_notes/.
+4. To build firmware, copy include/private.example.h to include/private.h in the worktree (it is git-ignored).
+5. Run commands in a terminal of your own. Other review agents may be running at the same time; never answer a prompt you did not cause.
+
+Method
+Follow .github/skills/code-review-and-quality/SKILL.md and AGENTS.md. Review every changed file, docs included. Ignore web-only items (N+1 queries, pagination, npm).
+
+Repo checks (do all of them)
+1. Claims: every statement about behaviour in docs, README files, CHANGELOG.md, release_notes/ and the PR description must match the code at the head. Check each against the source and report mismatches.
+2. Both builds: code in src/ runs in the MQTT firmware (src/main.cpp) and in the ESPHome component. Check each #ifdef path that the change touches (USE_API and without it, USE_ESPHOME, ESP8266 and ESP32).
+3. ESP8266: no std:: threading; watch RAM. ESPHome preferences on ESP8266 get flash slots in first-use order, so a change to which keys are read, or in what order, can move saved values.
+4. State: for every flag, counter or state the change adds or alters, find every place that sets, clears and reads it, including stop, cancel, failure, retry, timeout and reboot.
+5. ESPHOME-release/ is generated from ESPHOME/components/everblu_meter/ and src/. Flag any change made only there.
+6. Added text: UK English, no em dashes, no Oxford commas.
+
+Evidence
+- Run the host tests for the areas changed, for example `pio test -e native -f test_native_meter_reader`. Tool paths: <PlatformIO, GCC and Python (pytest, esphome) paths, or "on PATH">.
+- For up to five conditions the change adds, invert one, run the relevant suite, then restore with `git checkout -- <file>`. A mutation that stays green is a finding.
+- Save each run's output to "$env:TEMP\review-pr<N>-<name>.txt" and quote its summary line. Never report a run whose log you did not read.
+
+Report
+1. Verdict: approve, or request changes.
+2. Findings, most important first. Each has a severity (Critical, Required, Optional, Nit, FYI), a file and line at the head, what is wrong, the evidence (a code quote or test output) and a suggested fix. Say whether it was introduced by this PR or already existed.
+3. Claims checked and found correct, in one line each.
+4. Commands run, with their log paths.
+5. Confirm you read and followed .github/skills/code-review-and-quality/SKILL.md, and list which of its steps you applied.
+Zero findings is a valid result. Do not invent one.
+
+Finally remove the worktree: git worktree remove --force "$env:TEMP\review-pr<N>"
+````
+
+## 3. Check the report before showing it
+
+The review agent can be wrong, and an agent has reported tests as passed that never ran. For each finding:
+
+1. Open the cited file and line at the head SHA and confirm the problem is real. Drop what you cannot confirm and say how many were dropped.
+2. For each test or mutation result, open its log file. Drop results without a log.
+3. Confirm the worktrees were removed (`git worktree list`). Google Drive can lock the leftover `.git/worktrees/<name>` folders; they are harmless once unlisted and `git worktree prune` clears them later.
+4. If the report does not confirm it followed `code-review-and-quality` (report item 5), or lists no steps, run the review again.
+
+## 4. Report to the user
+
+Lead with the verdict and the next action. Then the confirmed findings by severity, with file links. Post nothing to GitHub unless asked.

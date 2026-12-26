@@ -72,6 +72,50 @@ public:
     static bool isReadingDay(struct tm *ptm);
 
     /**
+     * @brief Stateless day-of-week match for an arbitrary schedule string
+     *
+     * The single source of truth for the reading-day rules. ScheduleManager uses
+     * it against its own configured schedule; MeterReader uses it against each
+     * instance's live config, so multi-meter setups keep independent schedules
+     * without duplicating the matching logic.
+     *
+     * @param schedule Schedule string; nullptr is treated as "Monday-Friday"
+     * @param ptm Current date/time (nullptr returns false). tm_wday is used.
+     * @return true if the schedule includes ptm's weekday
+     */
+    static bool matchesReadingDay(const char *schedule, const struct tm *ptm);
+
+    /** @brief True for a preset ("Monday-Friday", ...) or a single day name. */
+    static bool isKnownSchedule(const char *schedule);
+
+    /**
+     * @brief Year-aware identity for a calendar date, for once-per-day latches
+     *
+     * tm_yday alone restarts at 0 every January, so a latch keyed on it would
+     * suppress the next year's occurrence of the same day-of-year.
+     *
+     * @param ptm Current date/time (nullptr returns -1, the "no date" sentinel)
+     * @return An integer that differs for every calendar date
+     */
+    static int dateKey(const struct tm *ptm);
+
+    /**
+     * @brief Stateless UTC-to-local reading time conversion with clamping
+     *
+     * Clamps the inputs to valid ranges (hour 0-23, minute 0-59) before
+     * converting, so an out-of-range configuration cannot produce a reading
+     * time that never matches the clock.
+     *
+     * @param hourUtc Reading hour in UTC
+     * @param minuteUtc Reading minute in UTC
+     * @param offsetMinutes Timezone offset from UTC in minutes
+     * @param hourLocalOut Output: local hour (0-23)
+     * @param minuteLocalOut Output: local minute (0-59)
+     */
+    static void localReadingTime(int hourUtc, int minuteUtc, int offsetMinutes,
+                                 int &hourLocalOut, int &minuteLocalOut);
+
+    /**
      * @brief Update reading time from local (UTC+offset) time
      *
      * Automatically calculates and stores equivalent UTC time.
@@ -128,6 +172,26 @@ public:
      * @return true if alignment was performed, false if window was invalid
      */
     static bool autoAlignToMeterWindow(int meterTimeStartHour, int meterTimeEndHour, bool useMidpoint = false);
+
+    /**
+     * @brief Pick a read time inside a wake window given to the minute
+     *
+     * Stateless, so callers that keep their own per-meter schedule (MeterReader)
+     * can use it without touching the shared static schedule.
+     *
+     * The result is the window start, or the start plus half the window rounded
+     * down to whole hours when @p useMidpoint is set, plus @p readMinute. Pass the
+     * configured read minute, not a previously aligned one, so repeated alignment
+     * does not keep adding the offset.
+     *
+     * @param windowStartMinute Window start, minute of the day (local time)
+     * @param windowEndMinute Window end, minute of the day (local time)
+     * @param readMinute Configured local read minute within the hour (0-59)
+     * @param useMidpoint Align to the window midpoint instead of its start
+     * @return Aligned local minute of the day (0-1439), or -1 for an empty window
+     */
+    static int alignedReadMinuteOfDay(int windowStartMinute, int windowEndMinute, int readMinute,
+                                      bool useMidpoint);
 
     /**
      * @brief Get timezone offset in minutes
