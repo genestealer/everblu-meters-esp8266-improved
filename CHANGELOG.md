@@ -20,7 +20,7 @@ Releases are created manually by tagging commits with version tags matching `v*.
 release_type: minor
 base_branch: main
 release_branch: develop
-includes_prs: [161, 162, 163, 177, 181, 183, 186, 187, 203, 204, 205, 206, 207, 209, 210, 211]
+includes_prs: [161, 162, 163, 177, 181, 183, 186, 187, 203, 204, 205, 206, 207, 209, 210, 211, 212]
 notable_superseded_work:
   - "the staged scan verified its candidate at the refinement sample nearest the first response, about 9.5 kHz below the last frequency that answered; some meters do not reply that far below, so every scan failed and restored the old tuning (#179). Ties now go to the latest sample"
   - "per-meter calibration first ignored the single v3.5.x offset, so every ESPHome meter started uncalibrated after the upgrade; each meter now adopts it on first boot (#179)"
@@ -37,6 +37,7 @@ notable_superseded_work:
   - "the new docs pages gave GPIO 25 as the ESP32 chip select for the MQTT build (it uses the core's SS, GPIO 5), said 0xFF battery and counter bytes were rejected and described adaptive FREQEST tracking as active; the ESPHome README said the v3.5.x offset was not imported"
   - "a local review of #163 found three bugs: the MQTT scheduler re-sent a retained cooldown status every 500 ms once the read window moved from tm_sec == 0 to the whole minute; Stop ended a scan as Aborted, leaving the radio state at Error; the MQTT Diagnostic Report was not refused during a retry sequence as this changelog says. The ESPHome README and the calibration design doc also still described adaptive tracking, bracketing and a first-response tie-break. All were fixed before release"
   - "initial_read_on_boot also waits while another meter's scan holds the radio, since the reader refuses that read and the flag would otherwise be used up (Copilot review on #163). Docs corrected before release: counter wraps from 255 to 0, stored offsets up to ±0.2 MHz, recovery scan re-armed by each scheduled reading, `Confirming new calibration` reported on ESPHome only"
+  - "the migration template for Last Month Total first subtracted current_month_usage from the volume whenever the history parsed, so the empty document published at boot made it report the whole meter volume; it is now unavailable until months_available is above 0 (Copilot review on #163). Current Month Usage (total_increasing) had the same problem, so each reboot read as a meter reset, and Last Month Usage showed 0 until two months of history existed; both are now unavailable until the history has the data they need"
 scope_summary:
   - "The cumulative history array is removed from the ESPHome history JSON, which had pushed the entity state past Home Assistant's 255-character limit and rendered it unknown"
   - "Frequency calibration is per meter: each entry has its own base frequency, saved offset, sensors and scan controls"
