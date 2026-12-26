@@ -70,7 +70,7 @@ To see what is planned, in progress and recently done, look at the [project boar
 ![Itron EverBlu Cyble Enhanced](docs/images/meter.jpg)
 
 > [!IMPORTANT]
-> **The meter counts every read.** When your utility reads the meter wirelessly, its equipment may expect that counter to match its own records, and reading the meter daily pushes it higher. Most utilities never notice. If yours queries it, they can read the mechanical register by eye instead, or you can make extra reads until the counter wraps (it goes from 255 back to 1) to the value they expect. Note your counter value on the first day so you have it.
+> **The meter counts every read.** When your utility reads the meter wirelessly, its equipment may expect that counter to match its own records, and reading the meter daily pushes it higher. Most utilities never notice. If yours queries it, they can read the mechanical register by eye instead, or you can make extra reads until the counter wraps (it goes from 255 to 0) to the value they expect. Note your counter value on the first day so you have it.
 
 **Legal.** Only use this on a meter you are responsible for, at your own risk. In the UK, section 48 of the Wireless Telegraphy Act 2006 can make it an offence to intercept radio transmissions not intended for you, and the meter's transmissions are addressed to the utility. See [LEGAL_NOTICE.md](docs/LEGAL_NOTICE.md) before you start.
 
@@ -246,7 +246,7 @@ Details for each: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 | [GAS_METER_CONFIGURATION.md](docs/GAS_METER_CONFIGURATION.md)                | Gas units and the volume divisor                               |
 | [HISTORICAL_DATA.md](docs/HISTORICAL_DATA.md)                                | Format of the 13-month history                                 |
 | [FRAME_VALIDATION.md](docs/FRAME_VALIDATION.md)                              | How each radio frame is checked before publishing              |
-| [FREQUENCY_CALIBRATION_SYSTEM.md](docs/FREQUENCY_CALIBRATION_SYSTEM.md)      | Frequency scans and adaptive tracking                          |
+| [FREQUENCY_CALIBRATION_SYSTEM.md](docs/FREQUENCY_CALIBRATION_SYSTEM.md)      | Frequency scans and calibration                                |
 | [WIFI_SERIAL_MONITOR.md](docs/WIFI_SERIAL_MONITOR.md)                        | Reading the log over the network                               |
 | [LEGAL_NOTICE.md](docs/LEGAL_NOTICE.md)                                      | Radio licensing and interception law (UK/EU)                   |
 | [CHANGELOG.md](CHANGELOG.md)                                                 | Changes in each release                                        |
