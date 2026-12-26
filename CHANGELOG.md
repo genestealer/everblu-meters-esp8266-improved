@@ -20,7 +20,7 @@ Releases are created manually by tagging commits with version tags matching `v*.
 release_type: minor
 base_branch: main
 release_branch: develop
-includes_prs: [161, 162, 163, 177, 181, 183, 186, 187, 203, 204, 205, 206, 207, 209, 210, 211]
+includes_prs: [161, 162, 163, 177, 181, 183, 186, 187, 203, 204, 205, 206, 207, 209, 210, 211, 212]
 notable_superseded_work:
   - "the staged scan verified its candidate at the refinement sample nearest the first response, about 9.5 kHz below the last frequency that answered; some meters do not reply that far below, so every scan failed and restored the old tuning (#179). Ties now go to the latest sample"
   - "per-meter calibration first ignored the single v3.5.x offset, so every ESPHome meter started uncalibrated after the upgrade; each meter now adopts it on first boot (#179)"
