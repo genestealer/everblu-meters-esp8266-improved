@@ -45,7 +45,7 @@ Do not open private-notes/, chat transcripts or other PRs' reviews, even though 
 Setup
 1. From the main checkout at <path>, run: git fetch origin; git worktree add --detach "$env:TEMP\review-pr<N>" <head SHA>
 2. In that worktree confirm `git status --short` is empty and `git rev-parse HEAD` is <head SHA>.
-3. Diff against the merge base: git diff --stat origin/<base>...<head SHA>, then read the diff by area. Large diffs: src/ and ESPHOME/components/ first, then tests, then docs, CHANGELOG.md and release_notes/.
+3. Diff against the merge base: git diff --stat origin/<base>...<head SHA>, then read the diff by area. Follow-up review: git diff <last reviewed SHA> <head SHA> instead, then read the changed files in full. Large diffs: src/ and ESPHOME/components/ first, then tests, then docs, CHANGELOG.md and release_notes/.
 4. To build firmware, copy include/private.example.h to include/private.h in the worktree (it is git-ignored).
 5. Run commands in a terminal of your own. Other review agents may be running at the same time; never answer a prompt you did not cause.
 
@@ -83,6 +83,7 @@ The review agent can be wrong, and an agent has reported tests as passed that ne
 1. Open the cited file and line at the head SHA and confirm the problem is real. Drop what you cannot confirm and say how many were dropped.
 2. For each test or mutation result, open its log file. Drop results without a log.
 3. Confirm the worktrees were removed (`git worktree list`). Google Drive can lock the leftover `.git/worktrees/<name>` folders; they are harmless once unlisted and `git worktree prune` clears them later.
+4. If the report does not confirm it followed `code-review-and-quality` (report item 5), or lists no steps, run the review again.
 
 ## 4. Report to the user
 

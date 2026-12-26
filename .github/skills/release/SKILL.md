@@ -181,7 +181,7 @@ Do not run any of the Phase 6 commands until the user approves. If the user want
    git push origin develop
    ```
 
-   Then open a PR from `develop` to `main` with `gh pr create --base main --head develop` and merge it once the merge checklist in `AGENTS.md` is done (review, tests and `gh pr checks <N> --watch`), or fast-forward `main` if the user prefers that. Ask which they want; do not force-push.
+   Then open a PR from `develop` to `main` with `gh pr create --base main --head develop` and merge it once the merge checklist in `AGENTS.md` is done (review, tests, `gh pr checks <N> --watch` and reporting the findings), or fast-forward `main` if the user prefers that. Ask which they want; do not force-push.
 
 2. Tag the commit on `main` and push the tag:
 
