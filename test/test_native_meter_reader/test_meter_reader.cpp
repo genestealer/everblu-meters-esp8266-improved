@@ -1455,3 +1455,21 @@ void test_a_radio_fault_fails_the_read_before_the_meter_is_contacted(void)
     TEST_ASSERT_TRUE(g_publisher.sawStatus("Retry scheduled"));
     TEST_ASSERT_EQUAL_STRING("unavailable", g_publisher.lastRadioState().c_str());
 }
+
+void test_a_radio_fault_that_starts_a_recovery_scan_shows_the_scan(void)
+{
+    // The last retry hands over to a recovery scan, whose own state must not be
+    // replaced by "unavailable" while it runs.
+    g_config.maxRetries = 1;
+    g_config.autoScanOnFailure = true;
+    MeterReader reader = makeReader();
+    fakeRadio().initSucceeds = false;
+
+    reader.triggerReading(false);
+
+    TEST_ASSERT_TRUE(reader.isScanInProgress());
+    TEST_ASSERT_EQUAL_STRING("Frequency Scanning", g_publisher.lastRadioState().c_str());
+
+    fakeRadio().initSucceeds = true;
+    drainFrequencyScan(reader);
+}

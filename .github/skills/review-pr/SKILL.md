@@ -1,6 +1,6 @@
 ---
 name: review-pr
-description: Review a pull request locally with an independent review agent instead of requesting a Copilot review on GitHub. Use when the user asks to review a PR, review PR #N, check a PR before merging, or get a second opinion on a branch.
+description: Review a pull request locally with an independent review agent instead of requesting a Copilot review on GitHub. Use when the user asks to review a PR, review PR #N, check a PR before merging or get a second opinion on a branch.
 ---
 
 # Review a PR locally
