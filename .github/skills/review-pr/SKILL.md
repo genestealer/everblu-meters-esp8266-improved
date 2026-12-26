@@ -21,6 +21,8 @@ Note the base branch, the head SHA and the main checkout path. Also note the loc
 
 Call the subagent tool with the prompt below, filled in. Pass nothing about who wrote the change or why it is believed correct. If the author was this model, consider choosing a different model for the review agent.
 
+Always use this template, including for commits pushed after an earlier review (diff only the new commits). Never write a shorter prompt of your own.
+
 **Large PRs:** one agent spread over a big diff skims. On the 9,400-line v3.6.0 release diff, one agent found one of Copilot's five code bugs; five area agents in parallel found four of the five, all five of its doc errors and several real bugs Copilot missed. If the diff is over about 800 changed lines or 30 files, start one review agent per area, in parallel, each with its own worktree name (`review-pr<N>-a1` and so on). Add a line to the prompt: "Your area: <files>. Read other files only for context. Report findings in your area only." Suggested areas:
 
 1. `ESPHOME/components/everblu_meter/` and `src/adapters/` ESPHome code, including every `#ifdef USE_API` and non-API path.
@@ -68,6 +70,7 @@ Report
 2. Findings, most important first. Each has a severity (Critical, Required, Optional, Nit, FYI), a file and line at the head, what is wrong, the evidence (a code quote or test output) and a suggested fix. Say whether it was introduced by this PR or already existed.
 3. Claims checked and found correct, in one line each.
 4. Commands run, with their log paths.
+5. Confirm you read and followed .github/skills/code-review-and-quality/SKILL.md, and list which of its steps you applied.
 Zero findings is a valid result. Do not invent one.
 
 Finally remove the worktree: git worktree remove --force "$env:TEMP\review-pr<N>"
