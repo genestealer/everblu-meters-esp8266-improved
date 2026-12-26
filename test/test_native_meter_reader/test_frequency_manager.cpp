@@ -169,6 +169,21 @@ void test_freq_offset_with_a_wrong_magic_is_discarded(void)
     TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.0f, FrequencyManager::getOffset());
 }
 
+// Ported from v3.5.3 (#158): values outside the stored range are refused.
+void test_freq_offset_outside_the_limit_is_not_saved(void)
+{
+    beginManager();
+    FrequencyManager::saveFrequencyOffset(0.120f);
+
+    FrequencyManager::saveFrequencyOffset(0.250f);
+    FrequencyManager::saveFrequencyOffset(-0.250f);
+    FrequencyManager::saveFrequencyOffset(NAN);
+
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.120f, FrequencyManager::getOffset());
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.120f,
+                             StorageAbstraction::loadFloat("freq_offset", 99.0f, 0xABCD));
+}
+
 // v3.5.x kept one offset for the whole radio under "freq_offset". Without carrying it
 // over, every upgrade would start uncalibrated on the configured frequency (#179).
 void test_freq_meter_calibration_carries_over_the_legacy_radio_offset(void)

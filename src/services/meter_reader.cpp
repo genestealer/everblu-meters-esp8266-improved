@@ -452,7 +452,8 @@ void MeterReader::performReading()
         m_radioConnected = false;
         handleFailedRead(ReadFailure::NotAttempted);
         // handleFailedRead() leaves the state as Reading or Idle, which reads as connected.
-        m_publisher->publishRadioState("unavailable");
+        // A recovery scan it started publishes its own state, which must stay visible.
+        if (!m_scanInProgress) m_publisher->publishRadioState("unavailable");
         return;
     }
     m_radioConnected = true;

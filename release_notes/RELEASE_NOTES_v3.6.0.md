@@ -81,7 +81,7 @@ The once-per-day latch is also keyed on the full date rather than the day of yea
 
 ## Also in this release
 
-- **Readings are kept when the meter's read counter wraps through 255 and 0, or when battery life is reported as 0xFF** ([#170](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/170)). Both were discarded as invalid frames. An unreported battery shows as unknown.
+- **Readings are kept when the meter's read counter wraps through 255 and 0, or when battery life is reported as 0xFF** ([#170](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/170)). Both were discarded as invalid frames. An unreported battery shows as unknown on ESPHome; on MQTT the `battery` topic is skipped and the JSON payload carries -1.
 - **The README is now a short onboarding guide**, from the meter label to the Energy dashboard, with the reference material moved into `docs/`.
 - **NTP sync no longer stalls the MQTT connect callback.** It spun in a `delay()` loop for up to 10 seconds on every reconnect, holding up `mqtt.loop()` and `ArduinoOTA.handle()`.
 - **The standalone build stopped re-scanning on every boot.** It inferred "no calibration stored" from an offset of exactly 0.0 kHz, so a device whose crystal is on spec never recognised its own saved calibration and spent about two minutes scanning before every MQTT connection.
@@ -95,7 +95,7 @@ The once-per-day latch is also keyed on the full date rather than the day of yea
 
 ## Upgrade notes
 
-- **No frequency scan is needed after upgrading.** Each meter adopts the offset v3.5.x saved for the radio on first boot.
+- **No frequency scan is needed after upgrading.** Each meter adopts the offset v3.5.x saved for the radio on first boot. With several meters each one starts from that same value; run a scan on any meter that reads poorly.
 - **ESPHome read times may move.** `auto_align_time` (default `true`) now works. Set it to `false` to keep your configured read time.
 - **`adaptive_threshold` / `ADAPTIVE_THRESHOLD` no longer do anything.** You can leave them in your configuration.
 - **Multi-meter setups: move the calibration entities onto every meter.** `frequency_offset`, `tuned_frequency`, `frequency_estimate`, `deep_scan_button` and `reset_frequency_button` were radio-global, and `example-multi-meter.yaml` told you to declare them on the first meter only. A YAML carried forward unchanged leaves meters 2 and up calibrating with no entities to show for it. The updated example shows the new layout.
@@ -114,5 +114,13 @@ The once-per-day latch is also keyed on the full date rather than the day of yea
 - fix(#179): scan verification, v3.5.x offset carry-over, counter wrap and review findings by @genestealer in [#183](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/183)
 - Port v3.5.3 offset range to develop by @genestealer in [#186](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/186)
 - Add wake window sensors corrected for the meter clock by @genestealer in [#187](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/187)
+- docs(readme): link the public project board by @genestealer in [#203](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/203)
+- Fix Copilot review findings on #163 by @genestealer in [#204](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/204)
+- Add code-review-and-quality skill for local PR reviews by @genestealer in [#205](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/205)
+- Add review-pr skill for independent local PR reviews by @genestealer in [#206](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/206)
+- Add an origin note to the code-review-and-quality skill by @genestealer in [#207](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/207)
+- Fix the last review findings on #163 before v3.6.0 by @genestealer in [#209](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/209)
+- Require a local review, tests and green CI before merging a PR by @genestealer in [#210](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/210)
+- Fix the release review findings on #163 by @genestealer in [#211](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/211)
 
 **Full Changelog**: https://github.com/genestealer/everblu-meters-esp8266-improved/compare/v3.5.3...v3.6.0
