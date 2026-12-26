@@ -15,7 +15,7 @@ The main agent never reviews the PR itself. It starts a review agent, then check
 gh pr view N -R genestealer/everblu-meters-esp8266-improved --json number,title,body,baseRefName,headRefName,headRefOid
 ```
 
-Note the base branch, the head SHA and the main checkout path. Also note the local tool paths (PlatformIO, GCC and the Python environment that has pytest and esphome) from the "Local environment" section of `private-notes/project-notes.md`, if it exists. Nothing else from the conversation or the notes goes to the review agent.
+Note the base branch, the head SHA and the main checkout path. For a follow-up review, also note the head SHA the last review covered. Also note the local tool paths (PlatformIO, GCC and the Python environment that has pytest and esphome) from the "Local environment" section of `private-notes/project-notes.md`, if it exists. Nothing else from the conversation or the notes goes to the review agent.
 
 ## 2. Start the review agent
 
@@ -36,6 +36,7 @@ Merge the reports, dropping duplicates, before step 3.
 ````text
 Review pull request #<N> in genestealer/everblu-meters-esp8266-improved.
 Base: <base branch>. Head: <head SHA>. Title: <title>.
+<Follow-up review only: "Review only the commits after <last reviewed SHA>.">
 PR description:
 <body>
 
