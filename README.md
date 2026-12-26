@@ -115,16 +115,16 @@ Also note whether it is a water or a gas meter.
 
 The CC1101 runs on **3.3V only**; 5V will damage it. Wire it to the board's hardware SPI pins plus two interrupt pins:
 
-| CC1101 | Wemos D1 Mini   | Feather HUZZAH | ESP32 DevKit |
-| ------ | --------------- | -------------- | ------------ |
-| VCC    | 3V3             | 3V             | 3V3          |
-| GND    | G               | GND            | GND          |
-| SCK    | D5 (GPIO 14)    | #14            | GPIO 18      |
-| MISO   | D6 (GPIO 12)    | #12            | GPIO 19      |
-| MOSI   | D7 (GPIO 13)    | #13            | GPIO 23      |
-| CSN    | D8 (GPIO 15)    | #15            | GPIO 25      |
-| GDO0   | D1 (GPIO 5)     | #5             | GPIO 4       |
-| GDO2   | D2 (GPIO 4)     | #4             | GPIO 27      |
+| CC1101 | Wemos D1 Mini   | Feather HUZZAH | ESP32 DevKit                     |
+| ------ | --------------- | -------------- | -------------------------------- |
+| VCC    | 3V3             | 3V             | 3V3                              |
+| GND    | G               | GND            | GND                              |
+| SCK    | D5 (GPIO 14)    | #14            | GPIO 18                          |
+| MISO   | D6 (GPIO 12)    | #12            | GPIO 19                          |
+| MOSI   | D7 (GPIO 13)    | #13            | GPIO 23                          |
+| CSN    | D8 (GPIO 15)    | #15            | GPIO 5 (MQTT), GPIO 25 (ESPHome) |
+| GDO0   | D1 (GPIO 5)     | #5             | GPIO 4                           |
+| GDO2   | D2 (GPIO 4)     | #4             | GPIO 27                          |
 
 GDO2 has been required since v3.0.0. If you cannot wire it, you have to opt out explicitly in the configuration. [docs/HARDWARE.md](docs/HARDWARE.md) has the full pin reference, module pinouts, boot-pin cautions for the HUZZAH and ESP32, and placement advice.
 
