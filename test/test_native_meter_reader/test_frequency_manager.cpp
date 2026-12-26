@@ -176,6 +176,7 @@ void test_freq_offset_outside_the_limit_is_not_saved(void)
     FrequencyManager::saveFrequencyOffset(0.120f);
 
     FrequencyManager::saveFrequencyOffset(0.250f);
+    FrequencyManager::saveFrequencyOffset(-0.250f);
     FrequencyManager::saveFrequencyOffset(NAN);
 
     TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.120f, FrequencyManager::getOffset());

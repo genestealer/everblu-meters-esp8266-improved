@@ -121,5 +121,6 @@ The once-per-day latch is also keyed on the full date rather than the day of yea
 - Add an origin note to the code-review-and-quality skill by @genestealer in [#207](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/207)
 - Fix the last review findings on #163 before v3.6.0 by @genestealer in [#209](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/209)
 - Require a local review, tests and green CI before merging a PR by @genestealer in [#210](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/210)
+- Fix the release review findings on #163 by @genestealer in [#211](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/211)
 
 **Full Changelog**: https://github.com/genestealer/everblu-meters-esp8266-improved/compare/v3.5.3...v3.6.0
