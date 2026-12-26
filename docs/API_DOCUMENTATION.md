@@ -351,6 +351,8 @@ Performs comprehensive frequency scan over wider range (±0.030 MHz) with coarse
 
 Adaptive frequency tracking using FREQEST.
 
+> **Not called since v3.6.0 (#179).** Read at frame sync, FREQEST shows -1 or 0 at any tuning, so it cannot follow drift. Neither build calls this function after a read, and `ADAPTIVE_THRESHOLD` / `adaptive_threshold` have no effect. The description below is kept for reference.
+
 **Parameters:**
 
 - `freqest`: Frequency offset estimate from CC1101 FREQEST register (-128 to +127)
