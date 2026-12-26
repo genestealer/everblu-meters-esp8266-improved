@@ -60,10 +60,13 @@ template:
         state: >
           {% set history = states('sensor.everblu_meter_history') | from_json %}
           {% set volume = states('sensor.everblu_meter_volume') | float(0) %}
-          {{ (volume - (history.current_month_usage | float(0))) | round(0) if history else 0 }}
+          {{ (volume - (history.current_month_usage | float(0))) | round(0) if history and (history.months_available | int(0)) > 0 else 0 }}
+        # The empty document published at boot has months_available 0; without
+        # this the sensor would show the whole meter volume as last month's total.
         availability: >
           {{ states('sensor.everblu_meter_history') not in ['unavailable', 'unknown', 'none']
-             and states('sensor.everblu_meter_volume') not in ['unavailable', 'unknown', 'none'] }}
+             and states('sensor.everblu_meter_volume') not in ['unavailable', 'unknown', 'none']
+             and ((states('sensor.everblu_meter_history') | from_json).months_available | int(0)) > 0 }}
 
       # Calculate last month's usage
       - name: "Water Meter Last Month Usage"
