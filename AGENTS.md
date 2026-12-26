@@ -74,5 +74,5 @@ Reads Itron/Actaris EverBlu Cyble water and gas meters through a CC1101 433 MHz 
 
 - `.github/copilot-instructions.md`: Copilot code review guidance (points back here).
 - `.github/instructions/`: path-specific Copilot instructions.
-- `.github/skills/`: the `release` and `apply-review` agent skills.
+- `.github/skills/`: the `release` and `apply-review` agent skills, plus `code-review-and-quality` (copied unchanged from [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) at `702dac3`, MIT licence in its folder). Use it to review a PR locally instead of requesting a Copilot review on GitHub.
 - `.github/prompts/`: code review prompt files.
