@@ -148,10 +148,17 @@ The ESPHome component additionally follows ESPHome's C++ conventions (leaf class
 are **not** wired into this repo because they require a full ESPHome build environment; see
 [ESPHome `.clang-tidy`](https://github.com/esphome/esphome/blob/dev/.clang-tidy) for reference.
 
-## CI and branch protection recommendation
+## CI and branch protection
 
-Set the GitHub branch protection rule on `main` to require the check named:
+Every pull request into `main` or `develop` must pass the check named `CI passed`
+([`.github/workflows/ci-gate.yml`](.github/workflows/ci-gate.yml)). Most workflows only run
+when their files change, so instead of requiring each one, the gate waits for whichever
+workflows started on the pull request's commit and fails if any of them failed. If you
+re-run a failed workflow and it passes, re-run the gate as well.
 
-- `ESPHOME Release Sync Check / verify-generated-release`
+Repository admins can bypass the rule. The same ruleset blocks deleting or force-pushing
+`main` and `develop`.
 
-This prevents merge when generated release files are stale or manually edited.
+New ESPHome releases and betas are tested against `main` and `develop` by
+[`.github/workflows/esphome-watch.yml`](.github/workflows/esphome-watch.yml). A failure
+opens an issue labelled `esphome-compat`.

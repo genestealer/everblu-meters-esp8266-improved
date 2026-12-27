@@ -183,24 +183,30 @@ Do not run any of the Phase 6 commands until the user approves. If the user want
 
    Then open a PR from `develop` to `main` with `gh pr create --base main --head develop` and merge it once the merge checklist in `AGENTS.md` is done (review, tests, `gh pr checks <N> --watch` and reporting the findings), or fast-forward `main` if the user prefers that. Ask which they want; do not force-push.
 
-2. Tag the commit on `main` and push the tag:
+2. Tag the release merge commit on `main` and push the tag:
 
    ```powershell
    git checkout main
    git pull origin main
+   git log --oneline -3
    git tag vX.Y.Z
    git push origin vX.Y.Z
    ```
 
-3. Pushing the tag triggers `.github/workflows/release.yml`, which creates the GitHub release. No firmware binaries are built or attached: users build from source with their own `private.h`.
+   If the newest commit is the TOC Generator's "docs: update table of contents" (it follows merges that change README headings), tag the merge before it instead (`git tag vX.Y.Z <merge sha>`). Commits pushed by a workflow run no CI, so the release workflow refuses to publish them.
 
-4. **Replace the release body.** The workflow generates a generic body from the commit log, not the curated notes. Once the workflow has created the release, replace the body:
+3. Pushing the tag triggers `.github/workflows/release.yml`. It waits for the CI runs on the tagged commit and stops without publishing if any failed, or if the commit ran no CI. Then it creates the GitHub release, with `release_notes/RELEASE_NOTES_vX.Y.Z.md` as the body (a body generated from the commit log if that file is missing). No firmware binaries are built or attached: users build from source with their own `private.h`.
+
+4. If the release body was generated because the notes file was missing, replace it once the notes exist:
 
    ```powershell
    gh release edit vX.Y.Z --repo genestealer/everblu-meters-esp8266-improved --notes-file release_notes/RELEASE_NOTES_vX.Y.Z.md
    ```
 
-5. Confirm the workflow run succeeded before calling the release done (`gh run list --workflow release.yml --limit 1`).
+5. Confirm the workflow run succeeded before calling the release done (`gh run list --workflow release.yml --limit 1`). If it stopped:
+   - On a flaky CI run: re-run the failed workflow on the tagged commit (`gh run rerun <run id> --failed`), then the release workflow (`gh workflow run release.yml -f tag=vX.Y.Z`).
+   - On a real defect: the tagged commit cannot pass, because the check only looks at that commit. Ask the maintainer: fix it and release under the next version, or delete the unpublished tag and tag the fixed commit.
+   - On a commit with no CI: delete the tag and tag the release merge (step 2).
 
 ## Common mistakes
 

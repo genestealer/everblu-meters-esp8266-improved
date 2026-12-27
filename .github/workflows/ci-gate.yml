@@ -1,0 +1,40 @@
+name: CI gate
+
+# One check that branch rules can require. Most workflows here only run when
+# their paths change, and a required check that never starts blocks the merge,
+# so none of them can be required directly. This one runs on every pull request,
+# waits for whichever workflows did start on the same commit and fails if any
+# of them failed.
+#
+# If a failed workflow is re-run and passes, re-run this one as well: it
+# reports what it saw when it finished.
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  gate:
+    # Other workflows skip their jobs on drafts, so there is nothing to wait for.
+    if: github.event.pull_request.draft == false
+    name: CI passed
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Wait for the other workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 .github/scripts/wait_for_ci.py "$HEAD_SHA" pull_request

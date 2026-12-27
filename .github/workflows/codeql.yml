@@ -6,6 +6,9 @@ on:
     - cron: "30 18 * * 4" # Thursday 18:30 UTC
   push:
     branches: [main, develop]
+  # Scan pull requests too, so an alert shows on the PR rather than after merge.
+  pull_request:
+    branches: [main, develop]
 
 # Deny by default; the analyze job opts in to exactly what it needs.
 permissions: {}

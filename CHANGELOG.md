@@ -17,9 +17,15 @@ Releases are created manually by tagging commits with version tags matching `v*.
 ### Added
 
 - **`scripts/run-tests.ps1 -Esphome` and `-Lint`**: `-Esphome` regenerates `ESPHOME-release/` (the test configs load the component from there) and runs `esphome compile` on four of the CI test configs (every option on ESP8266, two meters, no `api:` and ESP32). It builds in a temp folder per checkout, so a checkout in Google Drive or OneDrive does not fail with "Access is denied" and parallel worktrees do not share build output. `-Lint` runs `ruff check` and `ruff format --check` as the code-quality workflow does. `-All` now includes both, and `ruff` is in `scripts/requirements-dev.txt`.
+- **`CI passed` gate** (`.github/workflows/ci-gate.yml`): one check on every pull request that waits for the other workflows on the same commit and fails if any failed, so branch rules can require it even though most workflows only run when their files change.
+- **ESPHome release watch** (`.github/workflows/esphome-watch.yml`): daily, any new ESPHome release or beta on PyPI is tested against `main` and `develop`, and everything is tested again on Mondays. Each run covers pytest, `esphome compile` of seven local test configs and the git-source install, the five configs the component must reject and `esphome config` of the examples. A failure opens or updates an issue labelled `esphome-compat`, so a breaking ESPHome release is found before users update.
+- **Tests for the workflow scripts** (`tests/ci/`, run by `.github/workflows/ci-scripts.yml`): `wait_for_ci.py` (latest run per workflow, the calling workflow ignored, skipped runs pass, no runs, timeout, API retries) and the ESPHome version choice.
 
 ### Changed
 
+- **Release workflow**: waits for CI on the tagged commit and does not publish if a run failed or the commit ran no CI. Uses `release_notes/RELEASE_NOTES_vX.Y.Z.md` as the release body when it exists, and creates the release with `gh` instead of `softprops/action-gh-release@v1`, whose Node runtime GitHub no longer supports.
+- **CodeQL** also runs on pull requests into `main` and `develop`.
+- **ESPHome pull request checks** also compile `test.esp32-ard`, so an ESP32-only break is caught before merge.
 - **Markdown cleanup**: the remaining markdownlint issues are fixed (code fences without a language, hard tabs, unaligned tables in the ESPHome integration guide, heading levels in the v3.0.0 release notes, bare URLs, list markers and extra blank lines). Formatting only; no wording changed. The copied `code-review-and-quality` skill and the nikiforovall review prompt are excluded so they stay as upstream wrote them. With the repo clean, `markdownlint-check` runs again on every commit that stages a `.md` file (report only; `markdownlint-fix` stays manual).
 
 ### Fixed
@@ -30,6 +36,8 @@ Releases are created manually by tagging commits with version tags matching `v*.
 ### Removed
 
 - **`scripts/hooks/pre-commit` and `scripts/install-hooks.ps1`**: the old Git hook regenerated `ESPHOME-release/` with the PowerShell script, alongside the pre-commit framework's `esphome-release-sync` hook, which uses the shell script that the CI sync check runs. Only the pre-commit framework hook remains. Anyone who installed the old hook should run `pre-commit install --overwrite`. `.gitignore` now also ignores the empty `__pycache__` file the shell script creates, which the hook would otherwise leave untracked in `ESPHOME-release/` for the next `git add` to pick up. The `markdownlint-cli2` hook linted and fixed every `.md` in the repo, so on commit it rewrote unrelated files and failed. It is now split into `markdownlint-check`, which only reports, and `markdownlint-fix`, which applies fixes and only runs when asked (`pre-commit run markdownlint-fix --hook-stage manual --all-files`). Both run as one process (several at once crashed while fixing the same files) and skip git-ignored paths such as `.pio/` and `private-notes/`.
+- **`meter-fixture-tests.yml`**: it ran three of the five host suites that `coverage.yml` runs, on the same triggers.
+- **Weekly scheduled run in `esphome-external-component.yml`**: replaced by the ESPHome release watch.
 
 ## [v3.6.0] - 2026-12-26
 
