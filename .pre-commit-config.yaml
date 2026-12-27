@@ -7,6 +7,9 @@
 #   - docs/datasheets/   : vendored datasheets / captures
 ci:
   autofix_prs: true
+  # pre-commit.ci reads this from the default branch (main), so it takes effect
+  # once this file is released. develop is the working branch.
+  autoupdate_branch: develop
   autoupdate_schedule: monthly
   skip:
     - markdownlint-cli2  # lint-only; does not block PRs
@@ -114,7 +117,7 @@ repos:
   # several copies in parallel that fixed the same files, and some crashed.
   # require_serial: true is only a safeguard against the same thing.
   - repo: https://github.com/DavidAnson/markdownlint-cli2
-    rev: v0.23.2
+    rev: v0.24.2
     hooks:
       - id: markdownlint-cli2
         alias: markdownlint-check
