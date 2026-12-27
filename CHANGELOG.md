@@ -12,6 +12,28 @@ Releases are created manually by tagging commits with version tags matching `v*.
 - Keep PR coverage explicit per release so branch-only work is auditable against merge history.
 - Add new versions below, not above this section.
 
+## [Unreleased]
+
+### Added
+
+- **`CI passed` gate** (`.github/workflows/ci-gate.yml`): one check on every pull request that waits for the other workflows on the same commit and fails if any failed, so branch rules can require it even though most workflows only run when their files change.
+- **ESPHome release watch** (`.github/workflows/esphome-watch.yml`): daily, any new ESPHome release or beta on PyPI is tested against `main` and `develop` (pytest, `esphome compile` of five test configs and `esphome config` of the examples), and everything is tested again on Mondays. A failure opens or updates an issue labelled `esphome-compat`, so a breaking ESPHome release is found before users update.
+
+### Changed
+
+- **Release workflow**: waits for CI on the tagged commit and does not publish if a run failed. Uses `release_notes/RELEASE_NOTES_vX.Y.Z.md` as the release body when it exists, and creates the release with `gh` instead of `softprops/action-gh-release@v1`, whose Node runtime GitHub no longer supports.
+- **CodeQL** also runs on pull requests into `main` and `develop`.
+- **ESPHome pull request checks** also compile `test.esp32-ard`, so an ESP32-only break is caught before merge.
+
+### Fixed
+
+- **markdownlint pre-commit hook**: it linted and autofixed every Markdown file in the repository on each commit, because the `globs` in `.markdownlint-cli2.yaml` override the files pre-commit passes. Existing errors in unrelated files blocked every local commit. It now runs with `--no-globs`, so it checks the staged files (or every file with `--all-files`).
+
+### Removed
+
+- **`meter-fixture-tests.yml`**: it ran three of the five host suites that `coverage.yml` runs, on the same triggers.
+- **Weekly scheduled run in `esphome-external-component.yml`**: replaced by the ESPHome release watch.
+
 ## [v3.6.0] - 2026-12-26
 
 ### AI Metadata

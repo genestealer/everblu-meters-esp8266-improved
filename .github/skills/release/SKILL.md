@@ -192,15 +192,15 @@ Do not run any of the Phase 6 commands until the user approves. If the user want
    git push origin vX.Y.Z
    ```
 
-3. Pushing the tag triggers `.github/workflows/release.yml`, which creates the GitHub release. No firmware binaries are built or attached: users build from source with their own `private.h`.
+3. Pushing the tag triggers `.github/workflows/release.yml`. It waits for the CI runs on the tagged commit and stops without publishing if any failed. Then it creates the GitHub release, with `release_notes/RELEASE_NOTES_vX.Y.Z.md` as the body (a body generated from the commit log if that file is missing). No firmware binaries are built or attached: users build from source with their own `private.h`.
 
-4. **Replace the release body.** The workflow generates a generic body from the commit log, not the curated notes. Once the workflow has created the release, replace the body:
+4. If the release body was generated because the notes file was missing, replace it once the notes exist:
 
    ```powershell
    gh release edit vX.Y.Z --repo genestealer/everblu-meters-esp8266-improved --notes-file release_notes/RELEASE_NOTES_vX.Y.Z.md
    ```
 
-5. Confirm the workflow run succeeded before calling the release done (`gh run list --workflow release.yml --limit 1`).
+5. Confirm the workflow run succeeded before calling the release done (`gh run list --workflow release.yml --limit 1`). If it stopped on a failed CI run, fix the cause, then re-run the release workflow with `gh workflow run release.yml -f tag=vX.Y.Z`.
 
 ## Common mistakes
 
