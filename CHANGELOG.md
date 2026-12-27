@@ -25,10 +25,6 @@ Releases are created manually by tagging commits with version tags matching `v*.
 - **CodeQL** also runs on pull requests into `main` and `develop`.
 - **ESPHome pull request checks** also compile `test.esp32-ard`, so an ESP32-only break is caught before merge.
 
-### Fixed
-
-- **markdownlint pre-commit hook**: it linted and autofixed every Markdown file in the repository on each commit, because the `globs` in `.markdownlint-cli2.yaml` override the files pre-commit passes. Existing errors in unrelated files blocked every local commit. It now runs with `--no-globs`, so it checks the staged files (or every file with `--all-files`).
-
 ### Removed
 
 - **`meter-fixture-tests.yml`**: it ran three of the five host suites that `coverage.yml` runs, on the same triggers.

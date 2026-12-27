@@ -78,10 +78,6 @@ repos:
     rev: v0.23.2
     hooks:
       - id: markdownlint-cli2
-        # Lint only the files pre-commit passes (the staged ones, or every file
-        # with --all-files). Without this the `globs` in .markdownlint-cli2.yaml
-        # make every commit lint, and autofix, the whole repository.
-        args: [--no-globs]
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
