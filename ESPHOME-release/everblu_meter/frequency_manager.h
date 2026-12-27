@@ -362,6 +362,9 @@ private:
 
     // Private constructor - static-only class
     FrequencyManager() = delete;
+
+    // Host tests only (test/native_fakes.cpp): resets the static state between cases.
+    friend struct FrequencyManagerTestAccess;
 };
 
 #endif // FREQUENCY_MANAGER_H

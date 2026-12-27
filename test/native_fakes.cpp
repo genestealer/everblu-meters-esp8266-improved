@@ -16,6 +16,7 @@
 #include <cstring>
 #include <ctime>
 
+#include "core/utils.h"
 #include "services/frequency_manager.h"
 #include "services/storage_abstraction.h"
 
@@ -477,16 +478,30 @@ void RecordingPublisher::publishDiscovery() { discoveryPublishes++; }
 // Shared reset
 // ---------------------------------------------------------------------------
 
+// Declared a friend in frequency_manager.h so the reset can reach its static state.
+struct FrequencyManagerTestAccess
+{
+    // Drop the running scan and the active calibration without touching either. A
+    // failed Unity assertion longjmps out of the test case, so the destructors of its
+    // stack objects never run: the active calibration (and the reader that owns it) may
+    // then sit in a dead stack frame. Ending the scan the normal way writes through those
+    // pointers into the frames the next case is using, which crashed the rest of the run.
+    static void forget()
+    {
+        if (FrequencyManager::isScanInProgress())
+        {
+            g_echo_debug_quiet = FrequencyManager::s_scan.quietPrevious;
+            FrequencyManager::s_lastScanOutcome = FrequencyManager::ScanOutcome::Aborted;
+        }
+        FrequencyManager::s_scan = FrequencyManager::ScanState{};
+        FrequencyManager::s_scanCancelRequested = false;
+        FrequencyManager::s_calibration = &FrequencyManager::s_defaultCalibration;
+    }
+};
+
 void resetAllFakes()
 {
-    // A case may leave a non-blocking deep scan part-way through. Step it to
-    // completion while its callbacks are still valid, so neither the scan state
-    // nor a dangling callback leaks into the next test.
-    if (FrequencyManager::isScanInProgress())
-    {
-        FrequencyManager::requestScanCancel();
-        FrequencyManager::loopScan();
-    }
+    FrequencyManagerTestAccess::forget();
 
     // Start at a plausible uptime rather than zero: several timers in the
     // firmware use "0" as their "never happened" sentinel, so a test running at
