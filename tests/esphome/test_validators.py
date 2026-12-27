@@ -187,6 +187,7 @@ def test_volume_defaults_water():
     cfg = comp.volume_sensor_defaults({}, comp.METER_TYPE_WATER)
     assert cfg["unit_of_measurement"] == "L"
     assert cfg["device_class"] == "water"
+    assert cfg["icon"] == "mdi:water"
     assert cfg["accuracy_decimals"] == 0
 
 
@@ -194,6 +195,7 @@ def test_volume_defaults_gas_keep_three_decimals():
     cfg = comp.volume_sensor_defaults({}, comp.METER_TYPE_GAS)
     assert cfg["unit_of_measurement"] == "m³"
     assert cfg["device_class"] == "gas"
+    assert cfg["icon"] == "mdi:gas-cylinder"
     assert cfg["accuracy_decimals"] == 3
 
 
