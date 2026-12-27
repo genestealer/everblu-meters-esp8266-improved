@@ -29,7 +29,7 @@ Pages from radianprotocol.com, saved from the Wayback Machine's June 2001 snapsh
 | --- | --- | --- |
 | The association | [radianprotocol-the-association.md](radian-association/radianprotocol-the-association.md) | [MHTML](<radian-association/source/The Association.mhtml>) |
 | The Radian protocol | [radianprotocol-the-radian-protocol.md](radian-association/radianprotocol-the-radian-protocol.md) | [MHTML](<radian-association/source/The Radian Protocol.mhtml>) |
-| Standard radio protocol | [radianprotocol-standard-radio-protocol.md](radian-association/radianprotocol-standard-radio-protocol.md) | [MHTML](<radian-association/source/standard radio protocol.mhtml>) |
+| Standard radio protocol (a second save of the same page) | [radianprotocol-standard-radio-protocol.md](radian-association/radianprotocol-standard-radio-protocol.md) | [MHTML](<radian-association/source/standard radio protocol.mhtml>) |
 | Internal rules | [radianprotocol-intern-rules.md](radian-association/radianprotocol-intern-rules.md) | [MHTML](<radian-association/source/Radian Intern Rules.mhtml>) |
 
 ## La Maison Simon

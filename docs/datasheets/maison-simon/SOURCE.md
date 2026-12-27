@@ -12,6 +12,6 @@ The La Maison Simon wiki was the first public write-up of reading Itron Cyble RF
 ## radian_trx
 
 - **Download:** <https://www.lamaisonsimon.fr/wiki/lib/exe/fetch.php?media=maison2:compteur_d_eau:radian_trx.zip>, listed on the page as 16.3 KB. The zip was password-protected; the page gives the password.
-- **In this repository:** added on 21 April 2025 (commit `8b3a12d`) as `docs/datasheets/radian_trx_code_from_website.zip`. That zip was repacked without a password or compression (50.9 KB) and held one folder, `radian_trx_from_website/`. On 27 December 2026 it was replaced by the extracted files in `radian_trx/`, which match the zip byte for byte.
+- **In this repository:** added on 21 April 2025 (commit `8b3a12d`) as `Infomation/radian_trx_code_from_website.zip`, and moved to `docs/datasheets/` on 27 October 2025 (`5c517d6`). That zip was repacked without a password or compression (50.9 KB) and held one folder, `radian_trx_from_website/`. On 27 December 2026 it was replaced by the extracted files in `radian_trx/`, which match the zip byte for byte.
 - **Dates:** the program files are dated 29 July 2017 and the two wiringPi headers 7 April 2017.
 - **Licence:** each radian_trx file says it "shall not be distributed nor used for commercial product". The wiringPi headers are LGPL v3 or later. See [THIRD_PARTY_NOTICES.md](../../../THIRD_PARTY_NOTICES.md), which also lists the parts of this project's firmware that derive from radian_trx.

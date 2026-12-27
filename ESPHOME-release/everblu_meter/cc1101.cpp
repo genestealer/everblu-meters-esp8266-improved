@@ -1625,7 +1625,7 @@ uint8_t decode_4bitpbit_serial(uint8_t *rxBuffer, int l_total_byte, uint8_t *dec
    - Sync: 0x5550 (stage 1) → 0xFFF0 (stage 2)
 
    References:
-   - Datasheet: docs/datasheets/water_counter_wiki_maison_simon.md
+   - Datasheet: docs/datasheets/maison-simon/water-counter-wiki-summary.md
    - Test Results: docs/archive/DREDZIK_IMPROVEMENTS_TEST_RESULTS.md (Improvement #4)
 
    Parameters:

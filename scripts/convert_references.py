@@ -227,7 +227,9 @@ def mhtml_to_html(path: Path, layout_tables: bool = False) -> str:
     message = email.message_from_bytes(path.read_bytes(), policy=policy.default)
     for part in message.walk():
         if part.get_content_type() == "text/html":
-            soup = BeautifulSoup(part.get_content(), "html.parser")
+            # The HTML part often declares no MIME charset, so get_content() would
+            # decode it as ASCII; pass the raw bytes and let BeautifulSoup detect it.
+            soup = BeautifulSoup(part.get_payload(decode=True), "html.parser")
             for selector in STRIP_SELECTORS:
                 for element in soup.select(selector):
                     element.decompose()

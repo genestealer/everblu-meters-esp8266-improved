@@ -55,7 +55,7 @@ wake up mechanism**
 **my
 address ?**
 
-**yes => let�s communicate !**
+**yes => let’s communicate !**
 
 **no => back to stand by**
 

@@ -56,7 +56,7 @@ deemed to be confidential at the time of its disclosure (the
 this time, even if the Company is no more member of the
 Association, with no other actions or confirmations of
 confidentiality being required, but provided such documents bear
-in a clear manner the mention �Confidential� or any equivalent
+in a clear manner the mention “Confidential” or any equivalent
 mention.
 
 Each Member of the Association hereby agrees, for the
@@ -131,7 +131,7 @@ This non disclosure
 Agreement should be available from the Association on request.
 
 Any Confidential
-Information that may be disclosed to the Association�s members
+Information that may be disclosed to the Association’s members
 by ITRON or by the Association shall remain the property of the
 disclosing party, and must be immediately returned to it on any
 request.

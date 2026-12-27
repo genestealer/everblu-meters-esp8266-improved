@@ -23,7 +23,7 @@ common radio protocol for lower applications of data
 transmission.**
 
 RADIAN c/o CERTEX
-22 rue de la P�pini�re
+22 rue de la Pépinière
 75008 Paris
 France
 fax: 33.(0)1.45.22.33.55

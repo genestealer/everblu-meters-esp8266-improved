@@ -8,6 +8,7 @@
 # is added or changed. The versions are pinned because the generated Markdown
 # depends on them: update them together and regenerate every document.
 markitdown==0.1.10
+markdownify==1.2.4
 beautifulsoup4==4.15.0
 docling==2.159.2
 docling-core==2.110.0

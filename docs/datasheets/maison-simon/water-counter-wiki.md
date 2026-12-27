@@ -17,7 +17,7 @@ house2:water\_meter:water\_meter
 
 # Cyble RF 433Mhz installed by my community
 
-The Actaris radio frequency module for water meters: a reliable, compact and intelligent tool for remote reading, from the distribution network to collective housing. Completely waterproof RADIAN��� compatible compact radio communication module, Cyble RF can be installed very easily, on site or in the factory, on both a cold and hot water meter. Its installation on site requires no wiring or wall fixing, nor removal or unplugging of the meter. Specially designed to withstand harsh environments, Cyble RF is suitable for all conditions encountered, from flooded manholes to technical ducts. Its numerous intelligent functions allow, in addition to the index reading, to obtain:
+The Actaris radio frequency module for water meters: a reliable, compact and intelligent tool for remote reading, from the distribution network to collective housing. Completely waterproof RADIAN™ compatible compact radio communication module, Cyble RF can be installed very easily, on site or in the factory, on both a cold and hot water meter. Its installation on site requires no wiring or wall fixing, nor removal or unplugging of the meter. Specially designed to withstand harsh environments, Cyble RF is suitable for all conditions encountered, from flooded manholes to technical ducts. Its numerous intelligent functions allow, in addition to the index reading, to obtain:
 
 * the monthly history of the index over 13 months,
 * water return detection, reverse cumulative volume and 13-month monthly history
@@ -99,13 +99,13 @@ both master - slave control and CSMA asynchronous communications
 
 ### other tracks
 
-* standard 13757-4 (DATA\DOCUMENTATIONS\_div) ��� meh ultimately the protocol is not really compatible
-* [open-meter\_wp2\_d2.1\_part3\_v1.0.pdf](https://www.lamaisonsimon.fr/wiki/lib/exe/fetch.php?media=maison2:compteur_d_eau:open-meter_wp2_d2.1_part3_v1.0.pdf "maison2:water_meter:open-meter_wp2_d2.1_part3_v1.0.pdf (1.1 MB)") ���> EverBlu (5.4.11) 10Kbps ��� false trail
+* standard 13757-4 (DATA\DOCUMENTATIONS\_div) → meh ultimately the protocol is not really compatible
+* [open-meter\_wp2\_d2.1\_part3\_v1.0.pdf](https://www.lamaisonsimon.fr/wiki/lib/exe/fetch.php?media=maison2:compteur_d_eau:open-meter_wp2_d2.1_part3_v1.0.pdf "maison2:water_meter:open-meter_wp2_d2.1_part3_v1.0.pdf (1.1 MB)") –> EverBlu (5.4.11) 10Kbps → false trail
 * [cyble RF technical file](https://www.google.fr/search?q=dossier+technique+cyble+RF&ie=utf-8&oe=utf-8&aq=t&rls=org.mozilla:fr:official&client=firefox-a&channel=sb&gfe_rd=cr&ei=0wdxVO2GG4TEUNz5gOAK "https://www.google.fr/search?q=dossier+technique+cyble+RF&ie=utf-8&oe=utf-8&aq=t&rls=org.mozilla:fr:official&client=firefox-a&channel=sb&gfe_rd=cr&ei=0wdxVO2GG4TEUNz5gOAK")
 
   + the carrier is 433.82Mhz
-  + they talk about cryptography (apart from the CRC, there���s nothing���)
-  + the counter can only be woken up during its ���working hours��� (effectively but the hours and days are configurable at the factory)
+  + they talk about cryptography (apart from the CRC, there’s nothing…)
+  + the counter can only be woken up during its “working hours” (effectively but the hours and days are configurable at the factory)
 
 # hacking
 
@@ -151,7 +151,7 @@ Any communication frame consists of:
 
 #### Preamble
 
-Preamble is a series of 0101���.0101 at 2400 bits/sec. There are two preamble durations:
+Preamble is a series of 0101….0101 at 2400 bits/sec. There are two preamble durations:
 
 * Long preamble for meter wake-up: 4928 bits (2464 x 01)
 * Short preamble for other frames: 80 bit (40 x01)
@@ -227,17 +227,17 @@ Data are sent by UART:
 ## example
 
 * Serial number 16 - 0123456 -CCC
-* YY = 16d ��� 10h
-* AAAAAAA = 0123456d ���01E240h
+* YY = 16d → 10h
+* AAAAAAA = 0123456d →01E240h
 * Master request to be predeced by 2s of 2464\*01 then follow by Sync pattern ***and encapsulated in 1 start bit / No parity / 2.5 stop bits (works also with 2bit and 3bit)***
 
-  + 13 10 00 45 10 01 E2 40 00 45 67 89 AB CD 00 0A 40 DA DC (cks) for the calculation of the CKS take the Kermit line and swap the nibbles ��� [http://crccalc.com/?crc=131000451001E24000456789ABCD000A40&method=c rc16&datatype =hex](http://crccalc.com/?crc=131000451001E24000456789ABCD000A40&method=crc16&datatype=hex "http://crccalc.com/?crc=131000451001E24000456789ABCD000A40&method=crc16&datatype=hex")
+  + 13 10 00 45 10 01 E2 40 00 45 67 89 AB CD 00 0A 40 DA DC (cks) for the calculation of the CKS take the Kermit line and swap the nibbles ⇒ [http://crccalc.com/?crc=131000451001E24000456789ABCD000A40&method=c rc16&datatype =hex](http://crccalc.com/?crc=131000451001E24000456789ABCD000A40&method=crc16&datatype=hex "http://crccalc.com/?crc=131000451001E24000456789ABCD000A40&method=crc16&datatype=hex")
 
 |  | Length | Control | Spacer | Receiver Address | Spacer | Sender Address | Spacer | Data + Checksum |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Master request | 13 | 10 | 00 | 45 10 01 E2 40 | 00 | 45 67 89 AB CD | 00 | 0A 40 DA DC |
 | Meter Acq | 12 | 06 | 00 | 45 67 89 AB CD | 00 | 45 10 01 E2 40 | 00 | 0A 90 9E |
-| Meter response | 7C | 11 | 00 | 45 67 89 AB CD | 00 | 45 10 01 E2 40 | 00 | 01 08 00 D2 73 07 00 40 ���.. cks  (488402 liters) |
+| Meter response | 7C | 11 | 00 | 45 67 89 AB CD | 00 | 45 10 01 E2 40 | 00 | 01 08 00 D2 73 07 00 40 ….. cks  (488402 liters) |
 | Master Acq | 12 | 06 | 00 | 45 10 01 E2 40 | 00 | 45 67 89 AB CD | 00 | 0A 23 93 |
 
 # backup solutions
@@ -356,17 +356,17 @@ the zip has a word d3 pa5se this is the name of the zip file
 
 the delivered code will not compile (gcc radian\_trx.c -o radian\_trx -lwiringPi -lpthread -Wall) because there are 2 parameters to adjust + 2 tipo
 
-* frequency to adjust according to your CC1101 CC1101.c: line 229: halRfWriteReg(FREQ0, ���.)
+* frequency to adjust according to your CC1101 CC1101.c: line 229: halRfWriteReg(FREQ0, ….)
 
   + I advise starting with the base frequency then measuring with the TNT dongle to center it on the 433.820 or the response of the meter
   + if there was no response from the counter then you will have to try to shift in steps of 2kHz on each side of 433.820
 
-    - you must modify FREQ0 by adding/subtracting a few units to shift the main frequency by 2kHz, you should know that an ���SDR TNT key for 20������ does not give the real frequency in absolute terms, in relative terms it is already better
+    - you must modify FREQ0 by adding/subtracting a few units to shift the main frequency by 2kHz, you should know that an “SDR TNT key for 20€” does not give the real frequency in absolute terms, in relative terms it is already better
 * the serial number of the meter. here is the line of code that goes with the example paragraph
 
   + CC1101.c: line 664: TS\_len\_u8=Make\_Radian\_Master\_req(txbuffer, 16 , 123456 );
 * in CC1101.c add at the top #define TX\_LOOP\_OUT 300
-* a ���c��� character to delete in line 5 of radian\_trc.c
+* a “c” character to delete in line 5 of radian\_trc.c
 
 ### script
 
@@ -396,10 +396,10 @@ sudo crontab -e
   3. Select 'List All Devices' from the 'Options' menu in Zadig
   4. From the main dropdown, select the NESDR
   5. Confirm the selected device has a USB ID of '0BDA 2838'
-  6. Press the big button to install drivers���button
+  6. Press the big button to install drivers–button
 * [http://m3ghe.blogspot.fr/p/adding-support-for-rtl-sdr-usb-dongles.html](http://m3ghe.blogspot.fr/p/adding-support-for-rtl-sdr-usb-dongles.html "http://m3ghe.blogspot.fr/p/adding-support-for-rtl-sdr-usb-dongles.html")
 
-=���SDR console OK
+=⇒SDR console OK
 
 * [http://www.rtl-sdr.com/rtl-sdr-quick-start-guide/](http://www.rtl-sdr.com/rtl-sdr-quick-start-guide/ "http://www.rtl-sdr.com/rtl-sdr-quick-start-guide/")
 * [http://rtl-sdr.sceners.org/?p=193](http://rtl-sdr.sceners.org/?p=193 "http://rtl-sdr.sceners.org/?p=193") kalibrate
@@ -462,7 +462,7 @@ if you think you can find how to trigger a sleeping meter by trying to send "wak
 take care, units already initialized are usually listening for wake up frames from 6am to 6pm from monday to friday (its not a joke, and its the most efficient and clever power saving idea i never heard of).
 looks
 
-![Stephane](https://www.lamaisonsimon.fr/wiki/lib/exe/fetch.php?tok=3355a6&media=https%3A%2F%2Fsecure.gravatar.com%2Favatar%2F5f74ed272636651daa08db8a3126aaad%3Fs%3D40%26d%3Dmonsterid%26r%3DR%26.jpg "Stephane")St��phane , 01/2016
+![Stephane](https://www.lamaisonsimon.fr/wiki/lib/exe/fetch.php?tok=3355a6&media=https%3A%2F%2Fsecure.gravatar.com%2Favatar%2F5f74ed272636651daa08db8a3126aaad%3Fs%3D40%26d%3Dmonsterid%26r%3DR%26.jpg "Stephane")Stéphane , 01/2016
 
 Hi,
 Did anyone find how to wake up the Everblu Cyble RF?
@@ -472,7 +472,7 @@ Best regards
 ![yesouin](https://www.lamaisonsimon.fr/wiki/lib/exe/fetch.php?tok=ec359f&media=https%3A%2F%2Fsecure.gravatar.com%2Favatar%2F21c15846bd916203338f5947386183a8%3Fs%3D40%26d%3Dmonsterid%26r%3DR%26.jpg "yesouin")ouinouin , 02/2016
 
 Hi,
-I managed today to sniff Radian Frames with my sdr during teletransmission to hand held in my building, I captured many frames from different Water meters with the help of my sdr (30��� TNT usb stick), I ll soon upload the raw and demodulated data for getting help to decode.
+I managed today to sniff Radian Frames with my sdr during teletransmission to hand held in my building, I captured many frames from different Water meters with the help of my sdr (30€ TNT usb stick), I ll soon upload the raw and demodulated data for getting help to decode.
 
 be ready to download audacity, gnuradio an the latest version of gqrx :)
 
@@ -706,7 +706,7 @@ the first step consists of sending a query frame to your meter (see Master reque
 
 ![Jayce](https://www.lamaisonsimon.fr/wiki/lib/exe/fetch.php?tok=c42ce0&media=https%3A%2F%2Fsecure.gravatar.com%2Favatar%2F5afe048af0717d0183aa40d66312a9a1%3Fs%3D40%26d%3Dmonsterid%26r%3DR%26.jpg "Jayce")Jayce , 07/2017
 
-You need this CC1101 module: https://www.amazon.fr/Neuftech-Wireless-Module-%C3%A9m��trie-r%C3%A9cepteur-Transceiver/dp/B01CI01F94/ref=sr\_1\_1?ie=UTF8&qid=1500308377&sr=8 -1&keywords=CC1101 or https://www.amazon.fr/dp/B01LLQ3B98/ref=sr\_1\_2?ie=UTF8&qid=1500308377&sr=8-2&keywords=CC1101?
+You need this CC1101 module: https://www.amazon.fr/Neuftech-Wireless-Module-%C3%A9métrie-r%C3%A9cepteur-Transceiver/dp/B01CI01F94/ref=sr\_1\_1?ie=UTF8&qid=1500308377&sr=8 -1&keywords=CC1101 or https://www.amazon.fr/dp/B01LLQ3B98/ref=sr\_1\_2?ie=UTF8&qid=1500308377&sr=8-2&keywords=CC1101?
 
 Thanks in advance for the information
 
@@ -805,7 +805,7 @@ GDO0 PIN11
 GND PIN25
 GND -
 
-2) [Determination of FREQ0] Specify the basic values ������for High Byte, Middle Byte and Low Byte as well as the associated search method for these values. Could you detail this?
+2) [Determination of FREQ0] Specify the basic values ​​for High Byte, Middle Byte and Low Byte as well as the associated search method for these values. Could you detail this?
 
 3) [Compilation] Resolve the numerous errors that appear during compilation (missing #include <> in cc1101.c apparently). Do you have the list so that it compiles on the first try?
 
@@ -826,7 +826,7 @@ there is indeed a "c" character to delete in line 5 of radian\_trc.c
 
 ![Fred](https://www.lamaisonsimon.fr/wiki/lib/exe/fetch.php?tok=1e5cf8&media=https%3A%2F%2Fsecure.gravatar.com%2Favatar%2Fddca2bd1e67af92b6a6b7ac3ca9690c4%3Fs%3D40%26d%3Dmonsterid%26r%3DR%26.jpg "Fred")fred , 05/2018
 
-I updated the �� on compilation there are 2 tips to correct in the code ;-)
+I updated the § on compilation there are 2 tips to correct in the code ;-)
 
 ![JohnDoe](https://www.lamaisonsimon.fr/wiki/lib/exe/fetch.php?tok=c49381&media=https%3A%2F%2Fsecure.gravatar.com%2Favatar%2Faab07bf27341dedd26440121ac8fe62f%3Fs%3D40%26d%3Dmonsterid%26r%3DR%26.jpg "JohnDoe")JohnDoe , 05/2018
 
@@ -904,9 +904,9 @@ the label indicates:
 
 50.81.17.37.0D.0D
 
-it was installed 3 weeks ago and it is operational because I see my daily readings on the V��olia website.
+it was installed 3 weeks ago and it is operational because I see my daily readings on the Véolia website.
 
-Do you have any idea of ������the address of this meter?
+Do you have any idea of ​​the address of this meter?
 
 thank you for your help, see you soon,
 
@@ -1071,7 +1071,7 @@ else display\_meter\_cron(meter\_data, meter\_data\_size);
 3. in Domoticz, create a new hardware of type "Dummy"
 then create a new virtual sensor of type "Counter"
 Retrieve its index number in the devices (Idx column)
-Your meter appears in the Measurements menu: modify it to set a ���Water��� type and a divisor at 1000
+Your meter appears in the Measurements menu: modify it to set a “Water” type and a divisor at 1000
 
 4. create a /home/pi/radian/script.sh file on the PI, replace the value 167 in the script with that of your previously found index number:
 #!/bin/sh
@@ -1084,12 +1084,12 @@ rm -f $FILE
 if test -f "$FILE"; then
  value=`cat $FILE`
  echo "$value"
- curl "http://localhost:8080/json.htm?type=command��m=udevice&idx=167&svalue=$value"
+ curl "http://localhost:8080/json.htm?type=command¶m=udevice&idx=167&svalue=$value"
  echo "$dt;$value" >> $HISTORY
  rm -f $FILE
 fi
 
-5. for info, the script logs the values ������in the file /home/pi/radian/litres\_history.txt with the date and time
+5. for info, the script logs the values ​​in the file /home/pi/radian/litres\_history.txt with the date and time
 
 6. Edit your crontab (crontab -e) and add:
 0 9.17 \* \* 1-5 /home/pi/radian/script.sh
@@ -1115,7 +1115,7 @@ HISTORY="/home/pi/radian/litres\_history.txt"
 if test -f "$HISTORY"; then
  value=`tail -1 $HISTORY | cut -d\; -f2`
  echo "$value"
- curl "http://localhost:8080/json.htm?type=command��m=udevice&idx=167&svalue=$value"
+ curl "http://localhost:8080/json.htm?type=command¶m=udevice&idx=167&svalue=$value"
 fi
 
 2. Edit your crontab (crontab -e) and add:
@@ -1142,7 +1142,7 @@ https://netxing.files.wordpress. com/2017/09/photo\_2017-09-20\_22-11-18.jpg
 
 Hello hello,
 
-Has anyone managed to recover the data from the Homeridersystems HRF-C-G2 ������water meter in the end?
+Has anyone managed to recover the data from the Homeridersystems HRF-C-G2 ​​water meter in the end?
 
 ![vaguida](https://www.lamaisonsimon.fr/wiki/lib/exe/fetch.php?tok=9e8521&media=https%3A%2F%2Fsecure.gravatar.com%2Favatar%2Faffb850f4b9a8934b82c25fd7b243c6c%3Fs%3D40%26d%3Dmonsterid%26r%3DR%26.jpg "vaguida")vaguida , 04/2020
 
@@ -1240,7 +1240,7 @@ How far from your meter is your reading system and have you carried out maximum 
 
 ![frangarrob](https://www.lamaisonsimon.fr/wiki/lib/exe/fetch.php?tok=38b5f5&media=https%3A%2F%2Fsecure.gravatar.com%2Favatar%2Ff5ceac703ca057bf7d59e10defcf11b7%3Fs%3D40%26d%3Dmonsterid%26r%3DR%26.jpg "frangarrob")frangarrob , 10/2020
 
-Hi Fran��ois. I also have an EverBlu Cyble Enhanced V2.1. I don't know how to register on the forum. Can you pass me the source code you used to do the readings?
+Hi François. I also have an EverBlu Cyble Enhanced V2.1. I don't know how to register on the forum. Can you pass me the source code you used to do the readings?
 
 ![frangarrob](https://www.lamaisonsimon.fr/wiki/lib/exe/fetch.php?tok=38b5f5&media=https%3A%2F%2Fsecure.gravatar.com%2Favatar%2Ff5ceac703ca057bf7d59e10defcf11b7%3Fs%3D40%26d%3Dmonsterid%26r%3DR%26.jpg "frangarrob")frangarrob , 10/2020
 
@@ -1327,11 +1327,11 @@ cell 6: =MOD(cel4; 0.1015625) - Modulo of FREQ1
 
 cell 7: =ENT(cel6/0.00039675) - FREQ0 in decimal the value of the divisor is fixed and don't ask me how we find it
 
-the last 3 cells use =DECHEX(celx) for convert the FREQx values ������to Hex in order to correctly complete the program.
+the last 3 cells use =DECHEX(celx) for convert the FREQx values ​​to Hex in order to correctly complete the program.
 
 Have fun, just change the frequency and everything increments automatically. Results have been verified with TI's Smart RF Studion. It's OK
 
-, compare with the empirical values ������and you'll see.
+, compare with the empirical values ​​and you'll see.
 
 @+
 
@@ -1354,7 +1354,7 @@ hello,
 
 Very interesting forum and I would like to make my assembly for the same water sensor towards Domoticz.
 I don't see how to register on this forum and retrieve the sources :(
-could anyone have those mentioned by Fran��ois?
+could anyone have those mentioned by François?
 
 If there is anyone who reads this bottle in the sea, don't hesitate do not contact me/give me useful links please:
 harko\_tank at yahoo.fr
@@ -1505,12 +1505,12 @@ https://github.com/tpacri/cyble\_reader
 here is my code. I added 3 more key shortcuts: 2 for increasing/decreasing the frequency by 0.2Khz as instructed to make it easier to test with different freq.
 And another shortcut that starts a continuous reading every 10 seconds or so. I am using this in order to start the continuous reading (outputting the result to a file) and moving my raspberry pi closer to the watermeter just in case the transmit power was not enough).
 
-In my code in cc1101.c line 825 replace the YY, SSSS with your own values ������from the watermeter reader
+In my code in cc1101.c line 825 replace the YY, SSSS with your own values ​​from the watermeter reader
  int msgSize = Make\_Radian\_Master\_req(txbuffer, YY, SSSSSS);
 
 To be noted tha as so far i was NOT able to read anything from my watermeter. Watermeter doesn't seem to react to my messages
 
-To build it, copy my code to your raspberry pi zero, change the YY, SSSSS to your values ������and then ran "bash build.sh" to build your code. If no error, you can run it and test
+To build it, copy my code to your raspberry pi zero, change the YY, SSSSS to your values ​​and then ran "bash build.sh" to build your code. If no error, you can run it and test
 
 ![Christian](https://www.lamaisonsimon.fr/wiki/lib/exe/fetch.php?tok=336c85&media=https%3A%2F%2Fsecure.gravatar.com%2Favatar%2Fe66cc4e5c7592b5db15eff3c0d5ce139%3Fs%3D40%26d%3Dmonsterid%26r%3DR%26.jpg "Christian")Cristian , 03/2022
 
@@ -1766,4 +1766,4 @@ Email Address:
 
 Enter your comment:
 
-Please copy the code opposite to prove that you are human. B��� C Q O G Please leave this field empty:
+Please copy the code opposite to prove that you are human. B﻿ C Q O G Please leave this field empty:
