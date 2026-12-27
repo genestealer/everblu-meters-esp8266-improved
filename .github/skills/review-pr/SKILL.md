@@ -15,7 +15,7 @@ The main agent never reviews the PR itself. It starts a review agent, then check
 gh pr view N -R genestealer/everblu-meters-esp8266-improved --json number,title,body,baseRefName,headRefName,headRefOid
 ```
 
-Note the base branch, the head SHA and the main checkout path. For a follow-up review, also note the head SHA the last review covered. Also note the local tool paths (PlatformIO, GCC and the Python environment that has pytest and esphome) from the "Local environment" section of `private-notes/project-notes.md`, if it exists. Nothing else from the conversation or the notes goes to the review agent.
+Note the base branch, the head SHA and the main checkout path. Run `git status --short` in the main checkout and keep the output: step 3 compares it after the review. For a follow-up review, also note the head SHA the last review covered. Also note the local tool paths (PlatformIO, GCC and the Python environment that has pytest and esphome) from the "Local environment" section of `private-notes/project-notes.md`, if it exists. Nothing else from the conversation or the notes goes to the review agent.
 
 ## 2. Start the review agent
 
@@ -49,6 +49,7 @@ Setup
 3. Diff against the merge base: git diff --stat origin/<base>...<head SHA>, then read the diff by area. Follow-up review: git diff <last reviewed SHA> <head SHA> instead, then read the changed files in full. Large diffs: src/ and ESPHOME/components/ first, then tests, then docs, CHANGELOG.md and release_notes/.
 4. To build firmware, copy include/private.example.h to include/private.h in the worktree (it is git-ignored).
 5. Run commands in a terminal of your own. Other review agents may be running at the same time; never answer a prompt you did not cause.
+6. Change files only inside your worktree, never in the main checkout. In PowerShell, [IO.File] and other .NET methods resolve a relative path against the process directory, which may be the main checkout, not against Set-Location. Pass absolute paths inside the worktree. If you change a file outside it by mistake, restore it and say so in the report.
 
 Method
 Follow .github/skills/code-review-and-quality/SKILL.md and AGENTS.md. Review every changed file, docs included. Ignore web-only items (N+1 queries, pagination, npm).
@@ -64,6 +65,7 @@ Repo checks (do all of them)
 Evidence
 - Run the host tests for the areas changed, for example `pio test -e native -f test_native_meter_reader`. Tool paths: <PlatformIO, GCC and Python (pytest, esphome) paths, or "on PATH">.
 - For up to five conditions the change adds, invert one, run the relevant suite, then restore with `git checkout -- <file>`. A mutation that stays green is a finding.
+- Some tools rewrite files (markdownlint-fix, ruff --fix, clang-format -i, the release prepare script). After running one, restore with `git checkout -- .` in the worktree and confirm `git status --short` is empty.
 - Save each run's output to "$env:TEMP\review-pr<N>-<name>.txt" and quote its summary line. Never report a run whose log you did not read.
 
 Report
@@ -74,7 +76,7 @@ Report
 5. Confirm you read and followed .github/skills/code-review-and-quality/SKILL.md, and list which of its steps you applied.
 Zero findings is a valid result. Do not invent one.
 
-Finally remove the worktree: git worktree remove --force "$env:TEMP\review-pr<N>"
+Finally remove the worktree: git worktree remove --force "$env:TEMP\review-pr<N>". If that fails with "Filename too long" or "Permission denied", delete the folder with cmd /c "rd /s /q \\?\<full path>", clear the read-only attribute on .git\worktrees\review-pr<N> in the main checkout, delete that folder and run git worktree prune.
 ````
 
 ## 3. Check the report before showing it
@@ -83,8 +85,9 @@ The review agent can be wrong, and an agent has reported tests as passed that ne
 
 1. Open the cited file and line at the head SHA and confirm the problem is real. Drop what you cannot confirm and say how many were dropped.
 2. For each test or mutation result, open its log file. Drop results without a log.
-3. Confirm the worktrees were removed (`git worktree list`). Google Drive can lock the leftover `.git/worktrees/<name>` folders; they are harmless once unlisted and `git worktree prune` clears them later.
-4. If the report does not confirm it followed `code-review-and-quality` (report item 5), or lists no steps, run the review again.
+3. Confirm the worktrees were removed (`git worktree list`). Leftover `.git/worktrees/<name>` folders are usually read-only rather than locked: clear the attribute, delete them and run `git worktree prune`.
+4. Run `git status --short` in the main checkout and compare it with the output from step 1. A review agent once wrote a mutation into the main checkout through a relative path. If anything changed, find out what and tell the user before doing anything else.
+5. If the report does not confirm it followed `code-review-and-quality` (report item 5), or lists no steps, run the review again.
 
 ## 4. Report to the user
 
