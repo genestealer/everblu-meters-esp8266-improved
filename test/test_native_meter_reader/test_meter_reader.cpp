@@ -1534,6 +1534,9 @@ void test_stop_during_another_meters_scan_still_cancels_this_meters_retries(void
     TEST_ASSERT_FALSE(reader.isReadingInProgress());
     TEST_ASSERT_TRUE(FrequencyManager::isScanInProgress());
     TEST_ASSERT_TRUE(g_publisher.lastError().find("Scan belongs to meter") == 0);
+    // This meter's own read is reported as stopped.
+    TEST_ASSERT_FALSE(g_publisher.activeReadingFlags.back());
+    TEST_ASSERT_EQUAL_STRING("Reading stopped", g_publisher.lastStatus().c_str());
     // The scan still owns the radio state.
     TEST_ASSERT_EQUAL_STRING("Frequency Scanning", g_publisher.lastRadioState().c_str());
 
@@ -1675,6 +1678,12 @@ void test_a_failed_confirmation_after_a_manual_scan_starts_no_recovery_scan(void
     TEST_ASSERT_TRUE(g_publisher.sawStatus("Confirming new calibration"));
     TEST_ASSERT_FALSE(reader.isScanInProgress());
     TEST_ASSERT_FALSE(g_publisher.sawStatus("Auto frequency scan after failed reads"));
+
+    // No failure streak came before a scan the user asked for, so this miss is the one
+    // failed read.
+    unsigned long attempts = 0, successes = 0, failures = 0;
+    reader.getStatistics(attempts, successes, failures);
+    TEST_ASSERT_EQUAL_UINT32(1, failures);
 }
 
 void test_a_failed_confirmation_after_a_recovery_scan_counts_one_failed_read(void)
@@ -1704,4 +1713,9 @@ void test_a_failed_confirmation_after_a_recovery_scan_counts_one_failed_read(voi
     unsigned long attempts = 0, successes = 0, failures = 0;
     reader.getStatistics(attempts, successes, failures);
     TEST_ASSERT_EQUAL_UINT32(1, failures);
+
+    // A later failure streak is a new one and is counted.
+    reader.triggerReading(false);
+    reader.getStatistics(attempts, successes, failures);
+    TEST_ASSERT_EQUAL_UINT32(2, failures);
 }
