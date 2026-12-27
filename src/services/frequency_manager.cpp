@@ -379,7 +379,7 @@ void FrequencyManager::stepAcquire()
 // over a band far wider than a scan can usefully resolve, and a missed reply usually
 // means the meter was not transmitting rather than that the tuning is wrong: it answers
 // on its own schedule. A field scan therefore mapped a 171 kHz "window" whose edges were
-// where the meter happened to fall silent, spent 25 minutes sweeping it, and excluded
+// where the meter happened to fall silent, spent 25 minutes sweeping it and excluded
 // the frequency that was known to work.
 void FrequencyManager::stepRefine()
 {

@@ -5,7 +5,7 @@
  * Provides comprehensive frequency management features for accurate meter communication:
  * - Persistent storage of frequency offsets, one calibration per meter
  * - Staged frequency scanning (coarse acquisition, local refinement, verification)
- * - Adaptive frequency tracking using FREQEST
+ * - Adaptive frequency tracking using FREQEST (unused since #179)
  *
  * This module is designed to be reusable across different projects (Arduino, ESPHome, etc.)
  * and is independent of MQTT or WiFi dependencies.
@@ -182,7 +182,8 @@ public:
      *
      * Accumulates frequency error over successful reads and applies half of the average
      * once the threshold is reached, which avoids oscillating around the carrier.
-     * Call this after each successful meter read.
+     * Nothing calls it since #179: FREQEST read at frame sync shows -1 or 0 at any
+     * tuning, so it cannot follow drift.
      *
      * @param freqest Frequency offset estimate from CC1101 (-128 to +127)
      */
