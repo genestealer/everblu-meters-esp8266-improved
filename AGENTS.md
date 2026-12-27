@@ -27,6 +27,7 @@ Reads Itron/Actaris EverBlu Cyble water and gas meters through a CC1101 433 MHz 
 | `include/private.h` | Device credentials (Wi-Fi, MQTT, meter serial). Git-ignored; `private.example.h` is the template |
 | `test/` | PlatformIO host (native) unit tests. See `test/README.md` |
 | `tests/esphome/` | pytest tests for the ESPHome component |
+| `.github/scripts/` | Python scripts the workflows run (CI gate, ESPHome release watch); tested by `tests/ci/` |
 | `docs/` | Design notes, datasheets and analysis. Not shipped |
 
 ## Architecture

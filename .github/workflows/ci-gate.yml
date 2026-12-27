@@ -37,4 +37,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: bash .github/scripts/wait-for-ci.sh "$HEAD_SHA" pull_request
+        run: python3 .github/scripts/wait_for_ci.py "$HEAD_SHA" pull_request

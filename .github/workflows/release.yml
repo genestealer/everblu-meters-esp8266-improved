@@ -12,7 +12,7 @@ on:
         type: string
 
 permissions:
-  actions: read # wait-for-ci.sh reads the workflow runs on the tagged commit
+  actions: read # wait_for_ci.py reads the workflow runs on the tagged commit
   contents: write
 
 jobs:
@@ -48,9 +48,10 @@ jobs:
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
-      # Do not publish a release whose commit failed CI. The tag normally points
-      # at the merge into main, whose push runs every workflow that applies.
-      # This runs the script from the checked-out ref, before the tag is checked
+      # Do not publish a release whose commit failed CI, or whose commit never
+      # ran CI at all (for example a later "update table of contents" commit
+      # pushed by a workflow, which starts no workflows). Tag the release merge.
+      # The script runs from the checked-out ref, before the tag is checked
       # out, so a manual run for an older tag still has it.
       - name: Resolve the tagged commit
         id: commit
@@ -62,7 +63,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ steps.commit.outputs.sha }}
-        run: bash .github/scripts/wait-for-ci.sh "$SHA" push
+          # The tag can be pushed while the merge's own runs are being created.
+          WAIT_FOR_RUNS_SECONDS: "300"
+        run: python3 .github/scripts/wait_for_ci.py "$SHA" push --require-runs
 
       # A manual run starts from the default branch, so move to the tag before
       # anything reads the tree or the history.

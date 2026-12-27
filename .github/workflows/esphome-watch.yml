@@ -115,6 +115,10 @@ jobs:
 
       - name: Validate and compile
         if: steps.decide.outputs.test == 'true'
+        env:
+          # The git test installs the component the way users do, from this
+          # repository on GitHub, at the branch under test.
+          GIT_REF: ${{ matrix.ref || github.head_ref }}
         run: |
           failed=()
 
@@ -124,9 +128,10 @@ jobs:
           fi
           echo "::endgroup::"
 
-          # Every option on ESP8266, two meters on one radio, no api:, ESP32
-          # and ESP32-C3 (RISC-V).
-          for name in esp8266-full esp8266-multi esp8266-no-api esp32-ard esp32-c3-ard; do
+          # Minimal and full ESP8266, two meters on one radio, no api:, the
+          # legacy GDO2 opt-out, ESP32 and ESP32-C3 (RISC-V).
+          for name in esp8266-ard esp8266-full esp8266-multi esp8266-no-api \
+            esp8266-legacy-gdo2 esp32-ard esp32-c3-ard; do
             config=".ci/esphome/everblu_meter/test.${name}.yaml"
             echo "::group::esphome compile ${config}"
             if ! esphome compile "$config"; then
@@ -134,6 +139,32 @@ jobs:
             fi
             echo "::endgroup::"
           done
+
+          echo "::group::esphome compile test.esp8266-git.yaml (git_ref ${GIT_REF})"
+          if ! esphome -s git_ref "$GIT_REF" compile .ci/esphome/everblu_meter/test.esp8266-git.yaml; then
+            failed+=("esphome compile test.esp8266-git.yaml")
+          fi
+          echo "::endgroup::"
+
+          # Configs the component must reject, with the error it must give.
+          while IFS='|' read -r name expect; do
+            config=".ci/esphome/everblu_meter/test.${name}.yaml"
+            echo "::group::esphome config ${config} (must fail)"
+            if output="$(esphome config "$config" 2>&1)"; then
+              echo "$output"
+              failed+=("test.${name}.yaml was accepted")
+            elif ! grep -qF "$expect" <<< "$output"; then
+              echo "$output"
+              failed+=("test.${name}.yaml failed without \"${expect}\"")
+            fi
+            echo "::endgroup::"
+          done <<'EOF'
+          invalid-esp32-idf|requires ESP32 Arduino framework
+          invalid-gdo2-both|mutually exclusive
+          invalid-pins-conflict|must be different GPIOs
+          invalid-schedule|Invalid reading_schedule
+          invalid-meter-code|year section must be exactly 2 digits
+          EOF
 
           # The examples are what users copy.
           python .ci/esphome/prepare_examples.py
