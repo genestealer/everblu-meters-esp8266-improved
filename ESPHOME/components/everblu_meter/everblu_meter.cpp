@@ -153,8 +153,6 @@ void EverbluMeterComponent::setup() {
   numeric += (this->rssi_percentage_sensor_ != nullptr);
   numeric += (this->lqi_sensor_ != nullptr);
   numeric += (this->lqi_percentage_sensor_ != nullptr);
-  numeric += (this->time_start_sensor_ != nullptr);
-  numeric += (this->time_end_sensor_ != nullptr);
   numeric += (this->total_attempts_sensor_ != nullptr);
   numeric += (this->successful_reads_sensor_ != nullptr);
   numeric += (this->failed_reads_sensor_ != nullptr);
@@ -165,6 +163,8 @@ void EverbluMeterComponent::setup() {
   texts += (this->status_sensor_ != nullptr);
   texts += (this->error_sensor_ != nullptr);
   texts += (this->radio_state_sensor_ != nullptr);
+  texts += (this->time_start_sensor_ != nullptr);
+  texts += (this->time_end_sensor_ != nullptr);
   texts += (this->timestamp_sensor_ != nullptr);
   texts += (this->history_sensor_ != nullptr);
   texts += (this->version_sensor_ != nullptr);
@@ -415,6 +415,12 @@ void EverbluMeterComponent::request_scan() {
     ESP_LOGW(TAG, "Scan ignored: meter reader not ready");
     return;
   }
+  if (FrequencyManager::isScanInProgress() || this->meter_reader_->isReadingInProgress()) {
+    ESP_LOGW(TAG, "Scan ignored: radio operation in progress");
+    return;
+  }
+
+  ESP_LOGI(TAG, "Scan requested via button");
   this->apply_radio_context();
   this->meter_reader_->performFrequencyScan(false);
 }
