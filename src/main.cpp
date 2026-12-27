@@ -982,14 +982,20 @@ void onScheduled()
     // still fire once the cooldown clears, even past the scheduled minute.
     if (g_inCooldown && (millis() - lastFailedAttempt) < RETRY_COOLDOWN)
     {
-      unsigned long remainingCooldown = (RETRY_COOLDOWN - (millis() - lastFailedAttempt)) / 1000;
-      TS_PRINTF("[WARN] Still in cooldown period. %lu seconds remaining.\n", remainingCooldown);
+      // This branch re-runs every 500 ms until the cooldown ends, so report it once a day.
+      static int s_cooldownReportedDateKey = -1;
+      if (s_cooldownReportedDateKey != today)
+      {
+        s_cooldownReportedDateKey = today;
+        unsigned long remainingCooldown = (RETRY_COOLDOWN - (millis() - lastFailedAttempt)) / 1000;
+        TS_PRINTF("[WARN] Still in cooldown period. %lu seconds remaining.\n", remainingCooldown);
 
-      char cooldownMsg[64];
-      snprintf(cooldownMsg, sizeof(cooldownMsg), "Cooldown active, %lus remaining", remainingCooldown);
-      char topicBuffer[MQTT_TOPIC_BUFFER_SIZE];
-      snprintf(topicBuffer, sizeof(topicBuffer), "%s/status_message", mqttBaseTopic);
-      mqtt.publish(topicBuffer, cooldownMsg, true);
+        char cooldownMsg[64];
+        snprintf(cooldownMsg, sizeof(cooldownMsg), "Cooldown active, %lus remaining", remainingCooldown);
+        char topicBuffer[MQTT_TOPIC_BUFFER_SIZE];
+        snprintf(topicBuffer, sizeof(topicBuffer), "%s/status_message", mqttBaseTopic);
+        mqtt.publish(topicBuffer, cooldownMsg, true);
+      }
       g_pendingScheduledReadDateKey = today;
       mqtt.executeDelayed(500, onScheduled);
       return;
@@ -1830,7 +1836,7 @@ void resetFrequencyOffset()
 //              know about, and the output matches the ESPHome "Diagnostic Report" button.
 void printDiagnosticReport()
 {
-  if (FrequencyManager::isScanInProgress()) return;
+  if (FrequencyManager::isScanInProgress() || _retry > 0) return;
   cc1101_report_context_t ctx;
   ctx.meter_code = METER_CODE;
   ctx.meter_year = g_meterYear;

@@ -100,13 +100,17 @@ starts from the raw oversampled buffer and runs decode + CRC + parse.
 
 Workflow:
 
-- .github/workflows/meter-fixture-tests.yml
+- .github/workflows/coverage.yml
 
 This runs on push, pull_request, and manual dispatch, using:
 
 ```bash
 pio test -e native -v
+pio test -e native_esphome -v
+pio test -e native_cc1101 -v
 ```
+
+(plus the `native_cc1101_debug` and `native_cc1101_legacy` variants, for coverage).
 
 ## Notes
 

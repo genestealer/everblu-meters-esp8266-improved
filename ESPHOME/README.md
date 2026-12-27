@@ -294,8 +294,9 @@ esp32:
 | `auto_align_midpoint`| bool     | true          | No       | When auto-aligning, target the midpoint of the wake window instead of its start                                                                                                                                                              |
 | `max_retries`        | int      | 5             | No       | Max read attempts                                                                                                                                                                                                                            |
 | `retry_cooldown`     | duration | 1h            | No       | Cooldown time                                                                                                                                                                                                                                |
+| `disable_scheduled_readings` | bool | false   | No       | Skip the automatic scheduled reads. Manual and on-demand reads still work |
 | `initial_read_on_boot` | bool   | false         | No       | Trigger a read immediately after the time component syncs (useful for fast first-boot data; disabled by default to avoid blocking during meter-absent setups)                                                                                |
-| `adaptive_threshold` | int      | 1             | No       | Successful-read count before applying a FREQEST frequency correction (1 = adjust after every read; higher values dampen frequent small corrections)                                                                                          |
+| `adaptive_threshold` | int      | 1             | No       | No effect. Adaptive FREQEST tracking is turned off (#179); kept so existing configurations still validate                                                                                          |
 | `gas_volume_divisor` | int      | 100           | No       | Gas divisor (100/1000)                                                                                                                                                                                                                       |
 | `debug_cc1101`       | bool     | false         | No       | Enable hex dump for debugging                                                                                                                                                                                                                |
 | `rx_attenuation`     | int      | 0             | No       | Front-end LNA gain limit for close-mounted installations. Values: `0` (default, no limit), `6`, `12`, `18` (dB, approximate). Increase when `*** NEAR-FIELD SATURATION DETECTED ***` is logged and moving the device further is not practical. |
@@ -374,7 +375,7 @@ Five complete example configurations are provided:
 ## Hardware Requirements
 
 - **ESP8266** (e.g., D1 Mini) or **ESP32** board
-- **CC1101** RF transceiver module (868/915 MHz version)
+- **CC1101** RF transceiver module (433 MHz version)
 - **EverBlu Cyble Enhanced** meter with RF module installed
 
 ### Software Requirements
@@ -571,11 +572,10 @@ EverbluMeterComponent (ESPHome)
 ### Numeric Sensors
 
 - **volume** - Current meter reading (L or m³)
-- **battery** - Estimated battery life (years)
+- **battery** - Estimated battery life (months)
 - **counter** - Alternative volume counter
 - **rssi** / **rssi_percentage** - Radio signal strength. `rssi_percentage` maps -120 to -40 dBm onto 0-100%; the scale is an arbitrary display convenience so Home Assistant can show a signal bar, not a calibrated measurement. Judge link quality from the dBm and LQI values instead.
 - **lqi** / **lqi_percentage** - Link quality indicator (raw `lqi` is 0-127 where *lower is better*; `lqi_percentage` inverts this so higher % = better link)
-- **time_start** / **time_end** - Wake window hours as the meter reports them, on the meter's own clock
 - **meter_clock_offset** - Minutes the meter's clock is ahead (+) or behind (-) real local time (diagnostic). Not published until a read has both a meter clock and a set ESPHome time
 - **frequency_offset** - Current frequency offset (kHz)
 - **tuned_frequency** - Actual tuned frequency (MHz)
@@ -588,6 +588,7 @@ EverbluMeterComponent (ESPHome)
 - **status** - Current meter status (Idle/Reading/Success/Error)
 - **error** - Last error message
 - **radio_state** - Radio state (Init/Scanning/Receiving/Idle)
+- **time_start** / **time_end** - Wake window hours as the meter reports them, on the meter's own clock
 - **timestamp** - Last successful reading time
 - **history_json** - Meter history JSON payload
 - **firmware_version** - Firmware version string
@@ -610,14 +611,14 @@ EverbluMeterComponent (ESPHome)
 - **request_reading_button** - Trigger a manual reading
 - **stop_reading_button** - Cancel the current read/retry sequence. Also requests best-effort cancellation of an in-progress deep frequency scan (it bails at the next step; see [#133](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/133))
 - **scan_button** - Search within ±20 kHz of this meter's saved tuning, then run a full Deep Scan if no response is found.
-- **deep_scan_button** - Search ±150 kHz around this meter's configured frequency, then bracket and refine the response window.
+- **deep_scan_button** - Search ±150 kHz around this meter's configured frequency, then refine around the first response.
 - **reset_frequency_button** - Reset the frequency offset
 - **diagnostic_report_button** - Print a single copy-pasteable block covering the configured pins, the live SPI link self-test, the key CC1101 registers and the current GDO0/GDO2 levels. Press this first when raising an issue; it captures in one place everything needed to tell a wiring fault from an RF problem, and it works even when the radio never came up. The standalone MQTT build prints the same block from its own **Diagnostic Report** button
 
 ### Frequency scans in multi-meter setups
 
-Each `everblu_meter:` entry has its own base `frequency`, saved offset and
-adaptive-tracking history. Entries can use different base frequencies. Before
+Each `everblu_meter:` entry has its own base `frequency` and saved offset.
+Entries can use different base frequencies. Before
 each read, the reader applies that meter's tuning to the shared CC1101.
 
 Declare `scan_button`, `deep_scan_button`, `reset_frequency_button`,
@@ -640,7 +641,7 @@ Deep Scan follows the same policy in ESPHome and standalone MQTT:
 3. From a successful hit, sample nine settings spanning ±9.5 kHz around it at
   approximately 2.380 kHz intervals, twice each.
 4. Rank by successful decodes, then average absolute FREQEST. Break ties towards the
-  first response. Require at least two of three confirmation reads before saving;
+  latest sample. Require at least two of three confirmation reads before saving;
   compare against three reads at an existing calibration before replacing it.
 
 The scan deliberately does not map the edges of the band the meter answers over. Field
@@ -657,13 +658,15 @@ Each read takes several seconds, so a scan that has to search the full range sti
 takes minutes, but the cost after the first response is fixed. Stop is handled
 between complete radio transactions. The phase and meter identity appear in the log.
 
-`auto_scan_on_failure` uses the Scan policy once per failure streak. `auto_scan`
+`auto_scan_on_failure` uses the Scan policy at most once per failure streak, re-armed by
+the next successful read or scheduled reading. `auto_scan`
 starts a Deep Scan once after time synchronises when that meter has no saved
 calibration. A stored zero offset is a valid calibration, not a request to scan again.
 
 **Upgrade:** older versions saved a single `freq_offset` without a meter identity.
-The per-meter implementation does not import that ambiguous value. Run Deep Scan
-once per meter after upgrading, or enable `auto_scan`. Offsets use keys based on
+A meter with no saved calibration of its own starts from that value, so a
+single-meter setup keeps its tuning. With several meters each one starts from the
+same value; run Deep Scan once per meter if any of them read poorly. Offsets use keys based on
 meter year and serial and survive reboot. Reset/recalibrate after changing a
 meter's base `frequency`. Standalone MQTT retains its existing storage key.
 

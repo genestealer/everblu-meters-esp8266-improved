@@ -72,11 +72,16 @@ void test_recovery_scan_stays_inside_the_range_at_its_edges();
 void test_recovery_scan_resumes_outward_after_a_false_start();
 void test_recovery_scan_ignores_replies_without_a_volume();
 void test_freq_reset_reports_a_refused_legacy_erase(void);
+void test_freq_meter_calibrations_survive_a_reboot_on_esp8266_preferences(void);
+void test_freq_offset_outside_the_limit_is_not_saved(void);
+void test_a_radio_fault_that_starts_a_recovery_scan_shows_the_scan(void);
+void test_freq_legacy_offset_is_adopted_on_esp8266_preferences(void);
 void test_auto_scan_on_failure_is_rearmed_by_the_next_scheduled_read(void);
 void test_auto_scan_on_failure_escalates_to_a_full_sweep(void);
 void test_auto_scan_on_failure_does_not_escalate_after_a_cancel(void);
 void test_auto_scan_on_failure_stays_off_when_disabled(void);
 void test_a_scan_that_stores_a_new_offset_takes_one_confirmation_read(void);
+void test_stop_cancels_a_queued_confirmation_read(void);
 void test_a_scan_that_keeps_the_existing_offset_takes_no_extra_read(void);
 void test_a_recovery_scan_that_keeps_the_offset_still_takes_a_confirmation_read(void);
 void test_a_manual_scan_that_keeps_the_existing_offset_takes_no_extra_read(void);
@@ -196,6 +201,7 @@ int main(int, char **)
     RUN_TEST(test_auto_scan_on_failure_does_not_escalate_after_a_cancel);
     RUN_TEST(test_auto_scan_on_failure_stays_off_when_disabled);
     RUN_TEST(test_a_scan_that_stores_a_new_offset_takes_one_confirmation_read);
+    RUN_TEST(test_stop_cancels_a_queued_confirmation_read);
     RUN_TEST(test_a_scan_that_keeps_the_existing_offset_takes_no_extra_read);
     RUN_TEST(test_a_recovery_scan_that_keeps_the_offset_still_takes_a_confirmation_read);
     RUN_TEST(test_a_manual_scan_that_keeps_the_existing_offset_takes_no_extra_read);
@@ -277,6 +283,10 @@ int main(int, char **)
     RUN_TEST(test_recovery_scan_resumes_outward_after_a_false_start);
     RUN_TEST(test_recovery_scan_ignores_replies_without_a_volume);
     RUN_TEST(test_freq_reset_reports_a_refused_legacy_erase);
+    RUN_TEST(test_freq_meter_calibrations_survive_a_reboot_on_esp8266_preferences);
+    RUN_TEST(test_freq_legacy_offset_is_adopted_on_esp8266_preferences);
+    RUN_TEST(test_freq_offset_outside_the_limit_is_not_saved);
+    RUN_TEST(test_a_radio_fault_that_starts_a_recovery_scan_shows_the_scan);
 
     return UNITY_END();
 }

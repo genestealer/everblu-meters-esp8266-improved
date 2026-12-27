@@ -22,7 +22,7 @@ The CC1101 connects to the board's hardware SPI bus, plus two interrupt lines (G
 | SCK        | SPI clock      | GPIO 14      | D5            | #14            | GPIO 18      |                                                             |
 | MISO       | SPI data in    | GPIO 12      | D6            | #12            | GPIO 19      | Labelled GDO1 on some modules.                              |
 | MOSI       | SPI data out   | GPIO 13      | D7            | #13            | GPIO 23      |                                                             |
-| CSN        | Chip select    | GPIO 15      | D8            | #15            | GPIO 25      | On ESP32, GPIO 25 avoids the GPIO 5 strapping pin.          |
+| CSN        | Chip select    | GPIO 15      | D8            | #15            | GPIO 5 (MQTT), GPIO 25 (ESPHome) | The MQTT firmware always uses the core's `SS` pin. In ESPHome, GPIO 25 avoids the GPIO 5 strapping pin.    |
 | GDO0       | Data ready     | GPIO 5       | D1            | #5             | GPIO 4       | Set with `GDO0` (MQTT) or `gdo0_pin` (ESPHome).             |
 | GDO2       | FIFO threshold | GPIO 4       | D2            | #4             | GPIO 27      | Required by default since v3.0.0. See [GDO2](#gdo2) below. |
 <!-- markdownlint-enable MD060 -->
@@ -85,13 +85,13 @@ GND    → GND
 SCK    → GPIO 18
 MISO   → GPIO 19
 MOSI   → GPIO 23
-CSN    → GPIO 25
+CSN    → GPIO 5 (MQTT) or GPIO 25 (ESPHome)
 GDO0   → GPIO 4
 GDO2   → GPIO 27
 ```
 
 - SCK, MISO and MOSI are the Arduino core's default hardware SPI pins and are used automatically by the MQTT firmware. In ESPHome, set them in the `spi:` block (the ESP8266 examples use GPIO 14/13/12, so change them).
-- The common default chip select, GPIO 5, is a strapping pin. It works but logs a boot warning, so GPIO 25 is preferred.
+- The MQTT firmware drives chip select on the Arduino core's `SS` pin, GPIO 5. `private.h` cannot change it. In ESPHome, GPIO 5 is a strapping pin that works but logs a boot warning, so GPIO 25 is preferred for `cs_pin`.
 
 ## CC1101 module pinout
 

@@ -36,11 +36,7 @@ on:
       - platformio.ini
       - ESPHOME-release/**
   workflow_dispatch:
-  # Weekly run against the newest ESPHome so a breaking ESPHome release is caught
-  # even when nothing in this repo has changed (e.g. 2026.11 making sub-device
-  # `relation:` required).
-  schedule:
-    - cron: "0 6 * * 1"
+  # New ESPHome releases are tested by esphome-watch.yml, on main and develop.
 
 concurrency:
   group: esphome-external-${{ github.workflow }}-${{ github.ref }}
@@ -78,6 +74,9 @@ jobs:
           # before merge - the git job itself is post-merge only.
           - id: esp8266-git-local
             config: .ci/esphome/everblu_meter/test.esp8266-git-local.yaml
+          # ESP32 (gas meter), so an ESP32-only break is caught before merge
+          - id: esp32-ard
+            config: .ci/esphome/everblu_meter/test.esp32-ard.yaml
 
     name: ${{ matrix.id }}
     steps:
@@ -344,44 +343,6 @@ jobs:
             echo "::endgroup::"
           done
           exit $status
-
-  # Weekly: build develop against the newest ESPHome too. The scheduled run of
-  # the jobs above only covers the default branch (main).
-  scheduled-develop:
-    if: ${{ github.event_name == 'schedule' }}
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - id: esp8266-full
-            config: .ci/esphome/everblu_meter/test.esp8266-full.yaml
-          - id: esp8266-multi
-            config: .ci/esphome/everblu_meter/test.esp8266-multi.yaml
-          - id: esp32-ard
-            config: .ci/esphome/everblu_meter/test.esp32-ard.yaml
-
-    name: develop ${{ matrix.id }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: develop
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-
-      - name: Install ESPHome
-        run: |
-          python -m pip install --upgrade pip
-          pip install "esphome>=2025.0"
-
-      - name: Validate configuration
-        run: esphome config ${{ matrix.config }}
-
-      - name: Compile
-        run: esphome compile ${{ matrix.config }}
 
   # Python unit tests for the component's config validators. These run the
   # validators directly (no ESPHome compile) so failures are precise and fast.

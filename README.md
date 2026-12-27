@@ -3,7 +3,6 @@
 [![ESP8266 build](https://github.com/genestealer/everblu-meters-esp8266-improved/actions/workflows/build-esp8266.yml/badge.svg?branch=main)](https://github.com/genestealer/everblu-meters-esp8266-improved/actions/workflows/build-esp8266.yml)
 [![ESP32 build](https://github.com/genestealer/everblu-meters-esp8266-improved/actions/workflows/build-esp32.yml/badge.svg?branch=main)](https://github.com/genestealer/everblu-meters-esp8266-improved/actions/workflows/build-esp32.yml)
 [![ESPHome component](https://github.com/genestealer/everblu-meters-esp8266-improved/actions/workflows/esphome-external-component.yml/badge.svg?branch=main)](https://github.com/genestealer/everblu-meters-esp8266-improved/actions/workflows/esphome-external-component.yml)
-[![Meter fixture tests](https://github.com/genestealer/everblu-meters-esp8266-improved/actions/workflows/meter-fixture-tests.yml/badge.svg?branch=main)](https://github.com/genestealer/everblu-meters-esp8266-improved/actions/workflows/meter-fixture-tests.yml)
 [![codecov](https://codecov.io/gh/genestealer/everblu-meters-esp8266-improved/branch/main/graph/badge.svg)](https://codecov.io/gh/genestealer/everblu-meters-esp8266-improved)
 [![Release](https://img.shields.io/github/v/release/genestealer/everblu-meters-esp8266-improved?sort=semver)](https://github.com/genestealer/everblu-meters-esp8266-improved/releases)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-yellow.svg)](LICENSE.md)
@@ -70,7 +69,7 @@ To see what is planned, in progress and recently done, look at the [project boar
 ![Itron EverBlu Cyble Enhanced](docs/images/meter.jpg)
 
 > [!IMPORTANT]
-> **The meter counts every read.** When your utility reads the meter wirelessly, its equipment may expect that counter to match its own records, and reading the meter daily pushes it higher. Most utilities never notice. If yours queries it, they can read the mechanical register by eye instead, or you can make extra reads until the counter wraps (it goes from 255 back to 1) to the value they expect. Note your counter value on the first day so you have it.
+> **The meter counts every read.** When your utility reads the meter wirelessly, its equipment may expect that counter to match its own records, and reading the meter daily pushes it higher. Most utilities never notice. If yours queries it, they can read the mechanical register by eye instead, or you can make extra reads until the counter wraps (it goes from 255 to 0) to the value they expect. Note your counter value on the first day so you have it.
 
 **Legal.** Only use this on a meter you are responsible for, at your own risk. In the UK, section 48 of the Wireless Telegraphy Act 2006 can make it an offence to intercept radio transmissions not intended for you, and the meter's transmissions are addressed to the utility. See [LEGAL_NOTICE.md](docs/LEGAL_NOTICE.md) before you start.
 
@@ -115,16 +114,16 @@ Also note whether it is a water or a gas meter.
 
 The CC1101 runs on **3.3V only**; 5V will damage it. Wire it to the board's hardware SPI pins plus two interrupt pins:
 
-| CC1101 | Wemos D1 Mini   | Feather HUZZAH | ESP32 DevKit |
-| ------ | --------------- | -------------- | ------------ |
-| VCC    | 3V3             | 3V             | 3V3          |
-| GND    | G               | GND            | GND          |
-| SCK    | D5 (GPIO 14)    | #14            | GPIO 18      |
-| MISO   | D6 (GPIO 12)    | #12            | GPIO 19      |
-| MOSI   | D7 (GPIO 13)    | #13            | GPIO 23      |
-| CSN    | D8 (GPIO 15)    | #15            | GPIO 25      |
-| GDO0   | D1 (GPIO 5)     | #5             | GPIO 4       |
-| GDO2   | D2 (GPIO 4)     | #4             | GPIO 27      |
+| CC1101 | Wemos D1 Mini   | Feather HUZZAH | ESP32 DevKit                     |
+| ------ | --------------- | -------------- | -------------------------------- |
+| VCC    | 3V3             | 3V             | 3V3                              |
+| GND    | G               | GND            | GND                              |
+| SCK    | D5 (GPIO 14)    | #14            | GPIO 18                          |
+| MISO   | D6 (GPIO 12)    | #12            | GPIO 19                          |
+| MOSI   | D7 (GPIO 13)    | #13            | GPIO 23                          |
+| CSN    | D8 (GPIO 15)    | #15            | GPIO 5 (MQTT), GPIO 25 (ESPHome) |
+| GDO0   | D1 (GPIO 5)     | #5             | GPIO 4                           |
+| GDO2   | D2 (GPIO 4)     | #4             | GPIO 27                          |
 
 GDO2 has been required since v3.0.0. If you cannot wire it, you have to opt out explicitly in the configuration. [docs/HARDWARE.md](docs/HARDWARE.md) has the full pin reference, module pinouts, boot-pin cautions for the HUZZAH and ESP32, and placement advice.
 
@@ -246,7 +245,7 @@ Details for each: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 | [GAS_METER_CONFIGURATION.md](docs/GAS_METER_CONFIGURATION.md)                | Gas units and the volume divisor                               |
 | [HISTORICAL_DATA.md](docs/HISTORICAL_DATA.md)                                | Format of the 13-month history                                 |
 | [FRAME_VALIDATION.md](docs/FRAME_VALIDATION.md)                              | How each radio frame is checked before publishing              |
-| [FREQUENCY_CALIBRATION_SYSTEM.md](docs/FREQUENCY_CALIBRATION_SYSTEM.md)      | Frequency scans and adaptive tracking                          |
+| [FREQUENCY_CALIBRATION_SYSTEM.md](docs/FREQUENCY_CALIBRATION_SYSTEM.md)      | Frequency scans and calibration                                |
 | [WIFI_SERIAL_MONITOR.md](docs/WIFI_SERIAL_MONITOR.md)                        | Reading the log over the network                               |
 | [LEGAL_NOTICE.md](docs/LEGAL_NOTICE.md)                                      | Radio licensing and interception law (UK/EU)                   |
 | [CHANGELOG.md](CHANGELOG.md)                                                 | Changes in each release                                        |

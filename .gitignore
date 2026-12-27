@@ -60,7 +60,9 @@ config.h
 include/config.h
 include/private.h
 include/secrets.h
-__pycache__/
+# No trailing slash: prepare-component-release.sh creates an empty
+# ESPHOME-release/everblu_meter/__pycache__ file, not a folder.
+__pycache__
 *.pyc
 **/.esphome/
 scripts/dev_notes.txt

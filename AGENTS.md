@@ -27,6 +27,7 @@ Reads Itron/Actaris EverBlu Cyble water and gas meters through a CC1101 433 MHz 
 | `include/private.h` | Device credentials (Wi-Fi, MQTT, meter serial). Git-ignored; `private.example.h` is the template |
 | `test/` | PlatformIO host (native) unit tests. See `test/README.md` |
 | `tests/esphome/` | pytest tests for the ESPHome component |
+| `.github/scripts/` | Python scripts the workflows run (CI gate, ESPHome release watch); tested by `tests/ci/` |
 | `docs/` | Design notes, datasheets and analysis. Not shipped |
 
 ## Architecture
@@ -40,7 +41,7 @@ Reads Itron/Actaris EverBlu Cyble water and gas meters through a CC1101 433 MHz 
 
 | Task | Command |
 | --- | --- |
-| Run everything CI runs (no hardware needed) | `pip install -r scripts/requirements-dev.txt` once, then `./scripts/run-tests.ps1 -Build` |
+| Run the host tests, ESPHome config tests and firmware builds (no hardware needed) | `pip install -r scripts/requirements-dev.txt` once, then `./scripts/run-tests.ps1 -Build`. Add `-Esphome` for `esphome compile` and `-Lint` for ruff, or use `-All` |
 | Build firmware | `pio run -e huzzah` (default, ESP8266) and `pio run -e esp32dev` |
 | Host unit tests (need a host GCC) | `pio test -e native`, `pio test -e native_esphome`, `pio test -e native_cc1101` |
 | ESPHome component tests | `pytest tests/esphome` |
@@ -51,10 +52,16 @@ Reads Itron/Actaris EverBlu Cyble water and gas meters through a CC1101 433 MHz 
 ## Branches and releases
 
 - `main` is the default branch and holds released code. `develop` is the working branch for the next minor version. Patch releases can be cut from `main`.
-- Tags are `vMAJOR.MINOR.PATCH`. Pushing a tag runs `.github/workflows/release.yml`. Never tag, push a tag or publish a release without the maintainer's approval.
+- Tags are `vMAJOR.MINOR.PATCH`. Pushing a tag runs `.github/workflows/release.yml`, which waits for CI on the tagged commit and uses `release_notes/RELEASE_NOTES_vX.Y.Z.md` as the release body. Never tag, push a tag or publish a release without the maintainer's approval.
 - `Closes #N` in a PR into `develop` does not close the issue, because the default branch is `main`. Close issues by hand or from the release PR into `main`.
 - Push only to `origin`. Never push to the `b4dpxl` or `upstream` remotes.
+- Before merging any PR, even one the maintainer has asked you to merge:
+  1. Run the `review-pr` skill on its head commit and confirm each finding against the code. Commits pushed after the review need reviewing too.
+  2. Run the tests for the areas it changes. `./scripts/run-tests.ps1 -Build` runs the host suites, the ESPHome config tests and both firmware builds. Add `-Esphome` when `src/` or the component changes and `-Lint` when Python changes. Check that no step shows SKIP or SKIPPED, in the output or the summary.
+  3. Wait for every CI check to finish (`gh pr checks <N> --watch`, in a terminal of its own). Do not merge with a failing check. `CI passed` (`.github/workflows/ci-gate.yml`) is the required check: it waits for the other workflows and fails if any failed. After re-running a failed workflow, re-run the CI gate too. The maintainer can bypass it; never use `gh pr merge --admin` yourself. `codecov/patch` is the only exception, and only when every uncovered line is in test code.
+  4. Tell the maintainer what the review found and what was fixed before merging.
 - Use the GitHub CLI (`gh`) for issues, PRs, labels, milestones and releases.
+- `.github/workflows/esphome-watch.yml` builds `main` and `develop` against each new ESPHome release and beta (and every Monday). A failure opens an issue labelled `esphome-compat`.
 - `CHANGELOG.md` follows Keep a Changelog, with an `AI Metadata` YAML block per release. Curated notes go in `release_notes/RELEASE_NOTES_vX.Y.Z.md`. The full process is in `.github/skills/release/SKILL.md`.
 
 ## Rules and conventions
@@ -70,9 +77,21 @@ Reads Itron/Actaris EverBlu Cyble water and gas meters through a CC1101 433 MHz 
   - Avoid the [signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing): puffery, "not only... but also", "moreover", vague attributions, needless summaries.
   - Plain, direct language that matches the surrounding text.
 
+## Working in a Google Drive checkout
+
+The maintainer's main checkout is in Google Drive, which also syncs `.git`. Drive causes problems that look like git or build faults. Watch for these, and tell the maintainer when one recurs:
+
+- Conflict copies named `<name> (1)`, in the working tree or in `.git/refs` (there they make `git fetch` fail with "bad object"). Compare each with the original and ask before deleting it.
+- Files that still hold another branch's content after a checkout. Run `git status` after every branch switch.
+- "Permission denied" on `.git/worktrees/<name>` folders: they are read-only, not locked. Clear the attribute, then remove them.
+- File locks that make the prepare script or the pre-commit hook fail. Run it again.
+- `esphome compile` failing with "Access is denied". Build outside Drive by setting `ESPHOME_BUILD_PATH` to a temp folder (`run-tests.ps1 -Esphome` does this).
+
+Do parallel work in a worktree under `%TEMP%`, outside Drive.
+
 ## Tool-specific files
 
 - `.github/copilot-instructions.md`: Copilot code review guidance (points back here).
 - `.github/instructions/`: path-specific Copilot instructions.
-- `.github/skills/`: the `release` and `apply-review` agent skills.
+- `.github/skills/`: the `release`, `apply-review` and `review-pr` agent skills, plus `code-review-and-quality` (copied from [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) at `702dac3` with only an origin note added, MIT licence in its folder). Use `review-pr` to review a PR locally: it runs `code-review-and-quality` in an independent review agent, adds this repo's checks and verifies the findings. Use it instead of requesting a Copilot review on GitHub.
 - `.github/prompts/`: code review prompt files.
