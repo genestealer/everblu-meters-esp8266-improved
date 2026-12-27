@@ -117,7 +117,7 @@ pip install -r scripts/requirements-dev.txt
 # Everything CI runs, in the same order
 ./scripts/run-tests.ps1            # host suites only (a few seconds)
 ./scripts/run-tests.ps1 -Build     # also compile both firmware targets
-./scripts/run-tests.ps1 -Esphome   # also esphome compile the component (minutes)
+./scripts/run-tests.ps1 -Esphome   # also regenerate ESPHOME-release/ and esphome compile it (minutes)
 ./scripts/run-tests.ps1 -Lint      # also run ruff
 ./scripts/run-tests.ps1 -All       # all of the above, plus coverage
 ./scripts/run-tests.ps1 -Serial    # show the firmware log output

@@ -23,8 +23,8 @@ param(
     # board-only compile break, so run this before pushing.
     [switch]$Build,
 
-    # Compile the ESPHome component with `esphome compile`. The config tests
-    # only validate YAML, so a C++ break in the component needs this.
+    # Regenerate ESPHOME-release/ and compile it with `esphome compile`. The
+    # config tests only validate YAML, so a C++ break in the component needs this.
     [switch]$Esphome,
 
     # Run ruff over the Python, as the code-quality workflow does.
@@ -186,12 +186,22 @@ try {
             }
         }
         else {
+            # The test configs load the component from ESPHOME-release/, so
+            # regenerate it first or the compile checks a stale copy. This is
+            # what the pre-commit hook does too; commit any changes it makes.
+            Invoke-Step "Regenerate ESPHOME-release" { & ./ESPHOME/prepare-component-release.ps1 }
+
             # ESPHome builds under the config's folder by default, which fails
             # with "Access is denied" when the checkout is in a synced folder
-            # such as Google Drive. Build in the temp folder unless told otherwise.
+            # such as Google Drive. Build in the temp folder unless told
+            # otherwise, in a folder per checkout so parallel worktrees do not
+            # share build output.
             $hadBuildPath = Test-Path Env:\ESPHOME_BUILD_PATH
             if (-not $hadBuildPath) {
-                $env:ESPHOME_BUILD_PATH = Join-Path ([IO.Path]::GetTempPath()) "esphome-build"
+                $sha1 = [Security.Cryptography.SHA1]::Create()
+                $rootBytes = [Text.Encoding]::UTF8.GetBytes((Get-Location).Path.ToLowerInvariant())
+                $checkoutId = ([BitConverter]::ToString($sha1.ComputeHash($rootBytes)) -replace "-", "").Substring(0, 8)
+                $env:ESPHOME_BUILD_PATH = Join-Path ([IO.Path]::GetTempPath()) "esphome-build-$checkoutId"
             }
             try {
                 foreach ($config in $esphomeConfigs) {

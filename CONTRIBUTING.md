@@ -72,9 +72,9 @@ pip install -r scripts/requirements-dev.txt   # first time only
 That runs the host test suites (`pio test -e native`, `-e native_esphome` and `-e native_cc1101`), the ESPHome
 config tests, and compiles both firmware targets. None of it needs a board, a radio or a
 meter. Steps whose tooling is missing are reported as skipped rather than failing. Add
-`-Esphome` if you changed `src/` or the component (it runs `esphome compile`) and `-Lint` if
-you changed Python (it runs ruff). See [test/README.md](test/README.md) for the individual
-commands and for how to add a test.
+`-Esphome` if you changed `src/` or the component (it regenerates `ESPHOME-release/` and runs
+`esphome compile` on it) and `-Lint` if you changed Python (it runs ruff). See
+[test/README.md](test/README.md) for the individual commands and for how to add a test.
 
 If your PR changes files under `src/` or `ESPHOME/components/everblu_meter/`, you should also run the release preparation script and commit updated files in `ESPHOME-release/`.
 

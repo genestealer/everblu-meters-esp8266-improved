@@ -16,7 +16,7 @@ Releases are created manually by tagging commits with version tags matching `v*.
 
 ### Added
 
-- **`scripts/run-tests.ps1 -Esphome` and `-Lint`**: `-Esphome` runs `esphome compile` on four of the CI test configs (every option on ESP8266, two meters, no `api:` and ESP32) and builds in the temp folder so a checkout in Google Drive or OneDrive does not fail with "Access is denied". `-Lint` runs `ruff check` and `ruff format --check` as the code-quality workflow does. `-All` now includes both, and `ruff` is in `scripts/requirements-dev.txt`.
+- **`scripts/run-tests.ps1 -Esphome` and `-Lint`**: `-Esphome` regenerates `ESPHOME-release/` (the test configs load the component from there) and runs `esphome compile` on four of the CI test configs (every option on ESP8266, two meters, no `api:` and ESP32). It builds in a temp folder per checkout, so a checkout in Google Drive or OneDrive does not fail with "Access is denied" and parallel worktrees do not share build output. `-Lint` runs `ruff check` and `ruff format --check` as the code-quality workflow does. `-All` now includes both, and `ruff` is in `scripts/requirements-dev.txt`.
 
 ### Fixed
 
