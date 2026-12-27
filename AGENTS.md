@@ -41,7 +41,7 @@ Reads Itron/Actaris EverBlu Cyble water and gas meters through a CC1101 433 MHz 
 
 | Task | Command |
 | --- | --- |
-| Run the host tests, ESPHome config tests and firmware builds (no hardware needed) | `pip install -r scripts/requirements-dev.txt` once, then `./scripts/run-tests.ps1 -Build` |
+| Run the host tests, ESPHome config tests and firmware builds (no hardware needed) | `pip install -r scripts/requirements-dev.txt` once, then `./scripts/run-tests.ps1 -Build`. Add `-Esphome` for `esphome compile` and `-Lint` for ruff, or use `-All` |
 | Build firmware | `pio run -e huzzah` (default, ESP8266) and `pio run -e esp32dev` |
 | Host unit tests (need a host GCC) | `pio test -e native`, `pio test -e native_esphome`, `pio test -e native_cc1101` |
 | ESPHome component tests | `pytest tests/esphome` |
@@ -57,7 +57,7 @@ Reads Itron/Actaris EverBlu Cyble water and gas meters through a CC1101 433 MHz 
 - Push only to `origin`. Never push to the `b4dpxl` or `upstream` remotes.
 - Before merging any PR, even one the maintainer has asked you to merge:
   1. Run the `review-pr` skill on its head commit and confirm each finding against the code. Commits pushed after the review need reviewing too.
-  2. Run the tests for the areas it changes. `./scripts/run-tests.ps1 -Build` runs the host suites, the ESPHome config tests and both firmware builds. Check that no step shows SKIP or SKIPPED, in the output or the summary. Also run `esphome compile` when the component changes and `ruff check` when Python changes.
+  2. Run the tests for the areas it changes. `./scripts/run-tests.ps1 -Build` runs the host suites, the ESPHome config tests and both firmware builds. Add `-Esphome` when `src/` or the component changes and `-Lint` when Python changes. Check that no step shows SKIP or SKIPPED, in the output or the summary.
   3. Wait for every CI check to finish (`gh pr checks <N> --watch`, in a terminal of its own). Do not merge with a failing check. `CI passed` (`.github/workflows/ci-gate.yml`) is the required check: it waits for the other workflows and fails if any failed. After re-running a failed workflow, re-run the CI gate too. The maintainer can bypass it; never use `gh pr merge --admin` yourself. `codecov/patch` is the only exception, and only when every uncovered line is in test code.
   4. Tell the maintainer what the review found and what was fixed before merging.
 - Use the GitHub CLI (`gh`) for issues, PRs, labels, milestones and releases.
@@ -76,6 +76,18 @@ Reads Itron/Actaris EverBlu Cyble water and gas meters through a CC1101 433 MHz 
   - No em dashes. Use a colon, comma, parentheses or separate sentences.
   - Avoid the [signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing): puffery, "not only... but also", "moreover", vague attributions, needless summaries.
   - Plain, direct language that matches the surrounding text.
+
+## Working in a Google Drive checkout
+
+The maintainer's main checkout is in Google Drive, which also syncs `.git`. Drive causes problems that look like git or build faults. Watch for these, and tell the maintainer when one recurs:
+
+- Conflict copies named `<name> (1)`, in the working tree or in `.git/refs` (there they make `git fetch` fail with "bad object"). Compare each with the original and ask before deleting it.
+- Files that still hold another branch's content after a checkout. Run `git status` after every branch switch.
+- "Permission denied" on `.git/worktrees/<name>` folders: they are read-only, not locked. Clear the attribute, then remove them.
+- File locks that make the prepare script or the pre-commit hook fail. Run it again.
+- `esphome compile` failing with "Access is denied". Build outside Drive by setting `ESPHOME_BUILD_PATH` to a temp folder (`run-tests.ps1 -Esphome` does this).
+
+Do parallel work in a worktree under `%TEMP%`, outside Drive.
 
 ## Tool-specific files
 

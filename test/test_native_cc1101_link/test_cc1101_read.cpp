@@ -26,6 +26,7 @@
 
 #include "native_cc1101_device.h"
 #include "core/cc1101.h"
+#include "core/meter_code_parser.h"
 #include "core/utils.h"
 
 // Mirror the driver's own optional include, so METER_CODE is visible here
@@ -369,9 +370,20 @@ void test_get_meter_data_resolves_the_configured_meter_code(void)
     const tmeter_data data = get_meter_data();
 
 #ifdef METER_CODE
-    // A configured code is parsed and handed to the radio, so the outcome is
-    // whatever the (unarmed) radio reports rather than "never tried".
-    TEST_ASSERT_TRUE(data.failure == ReadFailure::NoReply);
+    // METER_CODE comes from the developer's local private.h, which may still
+    // hold the template's placeholder. A valid code is handed to the radio, so
+    // the outcome is whatever the (unarmed) radio reports; an invalid one is
+    // refused before the radio is touched.
+    uint8_t year = 0;
+    uint32_t serial = 0;
+    if (everblu::core::parseMeterCode(METER_CODE, &year, &serial))
+    {
+        TEST_ASSERT_TRUE(data.failure == ReadFailure::NoReply);
+    }
+    else
+    {
+        TEST_ASSERT_TRUE(data.failure == ReadFailure::NotAttempted);
+    }
 #else
     // No METER_CODE is the position a user is in before configuring one: report
     // that nothing was tried, not a radio symptom that points at the aerial.
