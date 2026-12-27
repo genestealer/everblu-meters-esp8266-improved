@@ -32,4 +32,3 @@ docs/datasheets/maison-simon/radian_trx/** -text
 docs/datasheets/*/*.md                    linguist-generated=true
 docs/datasheets/maison-simon/SOURCE.md    linguist-generated=false
 docs/datasheets/maison-simon/water-counter-wiki-summary.md linguist-generated=false
-docs/datasheets/maison-simon/water-counter-wiki-summary.md linguist-generated=false
