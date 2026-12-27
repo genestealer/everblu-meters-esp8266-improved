@@ -44,7 +44,8 @@ def fetch_runs(repo: str, sha: str, event: str) -> list[dict]:
             ".workflow_runs[] | tojson",
         ],
         check=True,
-        capture_output=True,
+        # gh's own error (for example HTTP 403 or 404) goes straight to the log.
+        stdout=subprocess.PIPE,
         text=True,
     )
     return [json.loads(line) for line in result.stdout.splitlines() if line.strip()]

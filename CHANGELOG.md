@@ -17,7 +17,7 @@ Releases are created manually by tagging commits with version tags matching `v*.
 ### Added
 
 - **`CI passed` gate** (`.github/workflows/ci-gate.yml`): one check on every pull request that waits for the other workflows on the same commit and fails if any failed, so branch rules can require it even though most workflows only run when their files change.
-- **ESPHome release watch** (`.github/workflows/esphome-watch.yml`): daily, any new ESPHome release or beta on PyPI is tested against `main` and `develop`, and everything is tested again on Mondays. Each run covers pytest, `esphome compile` of seven local test configs and the git-source install, the five configs the component must reject, and `esphome config` of the examples. A failure opens or updates an issue labelled `esphome-compat`, so a breaking ESPHome release is found before users update.
+- **ESPHome release watch** (`.github/workflows/esphome-watch.yml`): daily, any new ESPHome release or beta on PyPI is tested against `main` and `develop`, and everything is tested again on Mondays. Each run covers pytest, `esphome compile` of seven local test configs and the git-source install, the five configs the component must reject and `esphome config` of the examples. A failure opens or updates an issue labelled `esphome-compat`, so a breaking ESPHome release is found before users update.
 - **Tests for the workflow scripts** (`tests/ci/`, run by `.github/workflows/ci-scripts.yml`): `wait_for_ci.py` (latest run per workflow, the calling workflow ignored, skipped runs pass, no runs, timeout, API retries) and the ESPHome version choice.
 
 ### Changed

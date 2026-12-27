@@ -206,6 +206,26 @@ def test_a_transient_api_error_is_retried():
     assert code == 0
 
 
+def test_three_failed_calls_in_a_row_are_retried():
+    error = subprocess.CalledProcessError(1, "gh")
+    code, _, _ = check([error, error, error, [run("Build", 1)]])
+    assert code == 0
+
+
+def test_four_failed_calls_in_a_row_fail():
+    error = subprocess.CalledProcessError(1, "gh")
+    code, _, _ = check([error, error, error, error, [run("Build", 1)]])
+    assert code == 1
+
+
+def test_failed_calls_spread_over_a_long_wait_do_not_add_up():
+    error = subprocess.CalledProcessError(1, "gh")
+    pending = [run("Tests", 2, status="in_progress")]
+    done = [run("Tests", 2)]
+    code, _, _ = check([error, error, error, pending, error, error, error, done])
+    assert code == 0
+
+
 def test_a_lasting_api_error_fails():
     error = subprocess.CalledProcessError(1, "gh")
     code, output, _ = check([error])
