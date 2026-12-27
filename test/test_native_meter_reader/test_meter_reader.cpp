@@ -1560,6 +1560,7 @@ void test_a_confirmation_read_stands_in_for_the_scheduled_read_it_held_up(void)
     g_config.autoScanOnFailure = true;
     g_config.retryCooldownMs = 3600000;
     g_config.frequency = 433.82f;
+    g_config.autoAlign = true;
     fakeRadio().carrierFrequency = 433.88f; // Off the configured base, so only the scan reaches it
 
     MeterReader reader = makeReader();
@@ -1575,6 +1576,10 @@ void test_a_confirmation_read_stands_in_for_the_scheduled_read_it_held_up(void)
     drainFrequencyScan(reader);
     TEST_ASSERT_TRUE(g_publisher.sawStatus("Confirming new calibration"));
     TEST_ASSERT_EQUAL(1, (int)g_publisher.readings.size());
+    // It counts as the scheduled read, so auto-align moves the read time to the start
+    // of the meter's 08:00-18:00 wake window.
+    TEST_ASSERT_FALSE(g_publisher.readingTimes.empty());
+    TEST_ASSERT_EQUAL_STRING("08:00", g_publisher.readingTimes.back().c_str());
 
     for (int i = 0; i < 10; i++)
     {
