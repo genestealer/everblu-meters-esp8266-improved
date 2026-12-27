@@ -4,11 +4,13 @@
  */
 
 #include "esphome_data_publisher.h"
+#include "config_provider.h"
 #include "meter_history.h"
 // Shared RSSI/LQI percentage conversions. Included unconditionally: utils.h has
 // no ESPHome dependency, and this translation unit is compiled by the MQTT build
 // too, where guarding it would leave the helpers below returning a constant.
 #include "utils.h"
+#include <cmath>
 
 #ifdef USE_ESPHOME
 #include "esphome/components/sensor/sensor.h"
@@ -23,8 +25,12 @@ esphome::text_sensor::TextSensor *ESPHomeDataPublisher::version_sensor_ = nullpt
 esphome::binary_sensor::BinarySensor *ESPHomeDataPublisher::radio_connected_sensor_ = nullptr;
 #endif
 
-ESPHomeDataPublisher::ESPHomeDataPublisher()
+ESPHomeDataPublisher::ESPHomeDataPublisher(const IConfigProvider &config)
 {
+    if (config.isMeterGas())
+    {
+        volume_divisor_ = static_cast<float>(config.getGasVolumeDivisor());
+    }
 }
 
 void ESPHomeDataPublisher::publishMeterReading(const tmeter_data &data, const char *timestamp)
@@ -36,12 +42,12 @@ void ESPHomeDataPublisher::publishMeterReading(const tmeter_data &data, const ch
     // Publish main meter reading
     if (volume_sensor_)
     {
-        volume_sensor_->publish_state(data.volume);
+        volume_sensor_->publish_state(data.volume / volume_divisor_);
     }
 
     if (battery_sensor_)
     {
-        battery_sensor_->publish_state(data.battery_left);
+        battery_sensor_->publish_state(data.battery_left >= 0 ? (float)data.battery_left : NAN);
     }
 
     if (counter_sensor_)
@@ -165,6 +171,51 @@ void ESPHomeDataPublisher::publishHistory(const uint32_t *history, bool historyA
     {
         MeterHistory::printToSerial(history, current_volume, "[HISTORY]");
     }
+#endif
+}
+
+void ESPHomeDataPublisher::publishWakeWindow(const MeterWakeWindow &window, time_t nextWakeUtc, time_t nextSleepUtc)
+{
+#ifdef USE_ESPHOME
+    char buf[24];
+
+    if (wake_time_local_sensor_)
+    {
+        MeterClock::formatHHMM(window.wakeLocalMinute, buf, sizeof(buf));
+        wake_time_local_sensor_->publish_state(buf);
+    }
+
+    if (sleep_time_local_sensor_)
+    {
+        MeterClock::formatHHMM(window.sleepLocalMinute, buf, sizeof(buf));
+        sleep_time_local_sensor_->publish_state(buf);
+    }
+
+    // Without a set ESP clock the next instants cannot be placed in time, so the
+    // previous values are left as they are rather than replaced with a guess.
+    if (window.espTimeValid)
+    {
+        if (next_wake_time_sensor_ && nextWakeUtc != 0)
+        {
+            MeterClock::formatIsoUtc(nextWakeUtc, buf, sizeof(buf));
+            next_wake_time_sensor_->publish_state(buf);
+        }
+        if (next_sleep_time_sensor_ && nextSleepUtc != 0)
+        {
+            MeterClock::formatIsoUtc(nextSleepUtc, buf, sizeof(buf));
+            next_sleep_time_sensor_->publish_state(buf);
+        }
+    }
+
+    // An unknown offset is not published as 0, which would claim the clock is exact.
+    if (meter_clock_offset_sensor_ && window.offsetKnown())
+    {
+        meter_clock_offset_sensor_->publish_state(window.clockOffsetMinutes);
+    }
+#else
+    (void)window;
+    (void)nextWakeUtc;
+    (void)nextSleepUtc;
 #endif
 }
 

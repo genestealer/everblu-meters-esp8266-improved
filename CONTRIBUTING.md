@@ -69,9 +69,11 @@ pip install -r scripts/requirements-dev.txt   # first time only
 ./scripts/run-tests.ps1 -Build
 ```
 
-That runs the host test suites (`pio test -e native` and `-e native_esphome`), the ESPHome
+That runs the host test suites (`pio test -e native`, `-e native_esphome` and `-e native_cc1101`), the ESPHome
 config tests, and compiles both firmware targets. None of it needs a board, a radio or a
-meter. Steps whose tooling is missing are reported as skipped rather than failing. See
+meter. Steps whose tooling is missing are reported as skipped rather than failing. Add
+`-Esphome` if you changed `src/` or the component (it regenerates `ESPHOME-release/` and runs
+`esphome compile` on it) and `-Lint` if you changed Python (it runs ruff). See
 [test/README.md](test/README.md) for the individual commands and for how to add a test.
 
 If your PR changes files under `src/` or `ESPHOME/components/everblu_meter/`, you should also run the release preparation script and commit updated files in `ESPHOME-release/`.
@@ -89,10 +91,12 @@ Linting and formatting are handled by [pre-commit](https://pre-commit.com) and m
 | **ruff** (lint + format) | all Python | [`ruff.toml`](ruff.toml) (mirrors ESPHome's rules) |
 | **yamllint** | all YAML | [`.yamllint`](.yamllint) |
 | **clang-format** | ESPHome component C++ | [`ESPHOME/components/everblu_meter/.clang-format`](ESPHOME/components/everblu_meter/.clang-format) (verbatim ESPHome style) |
+| **doctoc** | tables of contents in `README.md` and `ESPHOME/README.md` | [`.pre-commit-config.yaml`](.pre-commit-config.yaml) |
 | trailing-whitespace, end-of-file, check-yaml, … | repo hygiene | [`.pre-commit-config.yaml`](.pre-commit-config.yaml) |
 
-The tools are installed **unpinned** (latest) into isolated environments, so there are no
-versions to track or bump manually.
+ruff, yamllint and clang-format are installed **unpinned** (latest) into isolated environments,
+so there are no versions to track. The other hooks are pinned in `.pre-commit-config.yaml` and
+pre-commit.ci bumps them monthly.
 
 Set it up once, then it runs automatically on every commit:
 
@@ -101,10 +105,30 @@ pip install pre-commit
 pre-commit install
 ```
 
+If you installed the old hook with `scripts/install-hooks.ps1`, run `pre-commit install --overwrite`
+instead so the two do not both run.
+
+When a commit touches `src/` or `ESPHOME/components/everblu_meter/`, the `esphome-release-sync`
+hook regenerates `ESPHOME-release/`. If that changes any files the commit stops: stage
+`ESPHOME-release/` and commit again.
+
 Run it across the whole repo at any time:
 
 ```bash
 pre-commit run --all-files
+```
+
+markdownlint checks every `.md` in the working tree that `.gitignore` does not exclude,
+untracked ones included (apart from `docs/`, `LICENSE.md`, generated files and third-party
+copies), whenever a commit stages a `.md` file, and stops the commit if it finds an issue. It
+reads `.gitignore` files only, not `.git/info/exclude` or a global excludes file. So a stray
+untracked `.md` with an issue blocks the commit too: fix it, delete it or move it to a folder
+listed in `.gitignore`, such as `temp/`. It only reports. To fix what it can in place, run the
+fix hook and review its changes before committing them:
+
+```bash
+pre-commit run markdownlint-check --all-files
+pre-commit run markdownlint-fix --hook-stage manual --all-files
 ```
 
 For C++ only, you can also use the helper scripts (no pre-commit required):
@@ -126,10 +150,17 @@ The ESPHome component additionally follows ESPHome's C++ conventions (leaf class
 are **not** wired into this repo because they require a full ESPHome build environment; see
 [ESPHome `.clang-tidy`](https://github.com/esphome/esphome/blob/dev/.clang-tidy) for reference.
 
-## CI and branch protection recommendation
+## CI and branch protection
 
-Set the GitHub branch protection rule on `main` to require the check named:
+Every pull request into `main` or `develop` must pass the check named `CI passed`
+([`.github/workflows/ci-gate.yml`](.github/workflows/ci-gate.yml)). Most workflows only run
+when their files change, so instead of requiring each one, the gate waits for whichever
+workflows started on the pull request's commit and fails if any of them failed. If you
+re-run a failed workflow and it passes, re-run the gate as well.
 
-- `ESPHOME Release Sync Check / verify-generated-release`
+Repository admins can bypass the rule. The same ruleset blocks deleting or force-pushing
+`main` and `develop`.
 
-This prevents merge when generated release files are stale or manually edited.
+New ESPHome releases and betas are tested against `main` and `develop` by
+[`.github/workflows/esphome-watch.yml`](.github/workflows/esphome-watch.yml). A failure
+opens an issue labelled `esphome-compat`.

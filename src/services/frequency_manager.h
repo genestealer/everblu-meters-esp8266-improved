@@ -222,7 +222,8 @@ public:
     /**
      * @brief Start a scan centred on the saved tuning rather than the configured base
      *
-     * Ordinary drift is recovered by a short local sweep. If that finds nothing the scan
+     * Ordinary drift is recovered by a short local sweep that starts at the saved tuning
+     * and steps outward, alternating above and below. If that finds nothing the scan
      * widens itself to the full range, so drift larger than the local window does not
      * leave the meter unreachable until someone presses Deep Scan by hand.
      */
@@ -297,6 +298,9 @@ private:
         int32_t seed = 0;           // Word where acquisition first got a response
         int32_t refineEnd = 0;      // Last word of the refinement window
         int32_t best = 0;           // Best candidate word found by the refinement
+        int32_t centre = 0;         // Outward sweep: the word it started from
+        int32_t ring = 0;           // Outward sweep: words visited after the centre
+        bool outward = false;       // Sweep outward from centre instead of upward from start
         int falseStarts = 0;        // Responses that refinement could not reproduce
         bool expandOnMiss = false;  // Recovery scan: widen to full range if local is empty
         bool finerFallback = false; // One finer acquisition pass is still available
@@ -324,11 +328,12 @@ private:
     // Frequencies here are in MHz, so this must NOT also be divided by 1000.
     static constexpr float CC1101_MIN_STEP_MHZ = 26.0f / 65536.0f;
     static constexpr float FREQEST_TO_MHZ = 0.001587f; // ~1.59 kHz per LSB (26 MHz crystal)
-    // Scan bounds match the persistence range, so an offset found at the edge of a
-    // sweep is still accepted by the loader after a reboot.
-    static constexpr float MIN_OFFSET = -0.150f;
-    static constexpr float MAX_OFFSET = 0.150f;
+    // Wider than the +/-150 kHz deep scan so refinement can follow a meter found at its
+    // edge, and so an offset saved by v3.5.3 (up to +/-200 kHz) survives the upgrade (#158).
+    static constexpr float MIN_OFFSET = -0.200f;
+    static constexpr float MAX_OFFSET = 0.200f;
     static constexpr uint16_t STORAGE_MAGIC = 0xABCD;
+    static constexpr const char *LEGACY_STORAGE_KEY = "freq_offset"; // v3.5.x: one offset per radio
     static constexpr int MAP_STEP = 6; // Finer acquisition fallback and refinement stride, ~2.380 kHz
     // Field logs show the meter decoding across a band far wider than the tuning
     // resolution, so refinement only has to escape a marginal corner of that band
@@ -350,6 +355,7 @@ private:
     static bool better(const Quality &candidate, const Quality &previous);
     static void finishScan(ScanOutcome outcome, const char *message);
     static void stepAcquire();
+    static void advanceOutward();
     static void stepRefine();
     static bool resumeAcquisition();
     static void stepVerify();

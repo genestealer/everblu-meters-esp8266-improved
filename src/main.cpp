@@ -32,6 +32,7 @@
 #include "services/schedule_manager.h"  // Schedule management
 #include "services/meter_history.h"      // Shared historical data processing (JSON + serial)
 #include "services/frequency_manager.h" // Shared frequency calibration (scan/adaptive/storage)
+#include "services/meter_clock.h"       // Meter clock offset and corrected wake window
 #if defined(ESP8266)
 #include <ESP8266WiFi.h> // Wi-Fi library for ESP8266
 #include <ESP8266mDNS.h> // mDNS library for ESP8266
@@ -162,6 +163,14 @@ static int g_lastScheduledReadDateKey = -1;
 // clears. Cleared on the day rolling over, since that occurrence is then gone.
 static int g_pendingScheduledReadDateKey = -1;
 
+// Wake window from the last successful read, corrected for the meter's own
+// clock error, and the next wake/sleep instants last published from it. Used to
+// roll Next Wake / Next Sleep forward from loop() once they pass.
+static MeterWakeWindow g_wakeWindow;
+static bool g_haveWakeWindow = false;
+static time_t g_nextWakeUtc = 0;
+static time_t g_nextSleepUtc = 0;
+
 // Define a default meter frequency if missing from private.h.
 // RADIAN protocol nominal center frequency for EverBlu is 433.82 MHz.
 #ifndef FREQUENCY
@@ -262,7 +271,7 @@ void printDiagnosticReport();
  *
  * @param freqest Frequency offset estimate from CC1101 FREQEST register (-128 to +127)
  */
-void adaptiveFrequencyTracking(int8_t freqest);
+void publishReadFrequencies(int8_t freqest);
 
 // Secrets pulled from private.h file
 // Note: MQTT Client ID is made unique per device by appending the meter serial number
@@ -326,6 +335,7 @@ bool g_autoScanAfterFailureDone = false;      // Guards the failure-recovery fre
 bool g_postScanReadAttempted = false;         // Guards the single post-scan re-read to once per failure streak
 bool g_scanActive = false;
 bool g_scanRetryRead = false;
+float g_offsetBeforeScan = 0.0f; // Offset when the running scan started, to spot a real change
 ReadFailure g_retryFailureReason = ReadFailure::None; // Most informative failure seen so far in the current retry sequence
 
 // Non-blocking NTP synchronisation state. configTzTime() is kicked off in
@@ -510,6 +520,49 @@ static void updateResolvedScheduleFromUtc(int hourUtc, int minuteUtc)
 
 // Note: isReadingDay() is now in ScheduleManager class
 
+/**
+ * @brief Publish the cached wake window, working out fresh next wake/sleep instants
+ *
+ * Wake/Sleep (Local) are always published. Next Wake / Next Sleep need a set
+ * ESP clock and the offset needs both clocks; when they are unavailable the
+ * retained values from an earlier read are left untouched.
+ */
+static void publishWakeWindowToMqtt()
+{
+  if (!g_haveWakeWindow)
+    return;
+
+  char buf[24];
+  MeterClock::formatHHMM(g_wakeWindow.wakeLocalMinute, buf, sizeof(buf));
+  publishSub("wake_time_local", buf, true);
+  delay(5);
+  MeterClock::formatHHMM(g_wakeWindow.sleepLocalMinute, buf, sizeof(buf));
+  publishSub("sleep_time_local", buf, true);
+  delay(5);
+
+  const time_t tnow = time(nullptr);
+  g_nextWakeUtc = 0;
+  g_nextSleepUtc = 0;
+  if (g_wakeWindow.espTimeValid && MeterClock::isValidUtc(tnow))
+  {
+    g_nextWakeUtc = MeterClock::nextOccurrenceUtc(g_wakeWindow.wakeLocalMinute, tnow, TIMEZONE_OFFSET_MINUTES);
+    g_nextSleepUtc = MeterClock::nextOccurrenceUtc(g_wakeWindow.sleepLocalMinute, tnow, TIMEZONE_OFFSET_MINUTES);
+    MeterClock::formatIsoUtc(g_nextWakeUtc, buf, sizeof(buf));
+    publishSub("next_wake", buf, true);
+    delay(5);
+    MeterClock::formatIsoUtc(g_nextSleepUtc, buf, sizeof(buf));
+    publishSub("next_sleep", buf, true);
+    delay(5);
+  }
+
+  if (g_wakeWindow.offsetKnown())
+  {
+    snprintf(buf, sizeof(buf), "%ld", (long)g_wakeWindow.clockOffsetMinutes);
+    publishSub("meter_clock_offset", buf, true);
+    delay(5);
+  }
+}
+
 // ============================================================================
 // Signal Quality Conversion API
 // ============================================================================
@@ -611,7 +664,7 @@ void onUpdateData()
 
   // Handle data retrieval failure (including first-layer protection rejecting
   // corrupted frames and returning zeros).
-  if (meter_data.reads_counter == 0 || meter_data.volume == 0)
+  if (meter_data.failure != ReadFailure::None || meter_data.volume == 0)
   {
     TS_PRINTF("[ERROR] Unable to retrieve data from meter (attempt %d/%d)\n", _retry + 1, max_retries);
 
@@ -757,9 +810,12 @@ void onUpdateData()
   publishSub("counter", valueBuffer, true);
   delay(5);
 
-  snprintf(valueBuffer, sizeof(valueBuffer), "%d", meter_data.battery_left);
-  publishSub("battery", valueBuffer, true);
-  delay(5);
+  if (meter_data.battery_left >= 0)
+  {
+    snprintf(valueBuffer, sizeof(valueBuffer), "%d", meter_data.battery_left);
+    publishSub("battery", valueBuffer, true);
+    delay(5);
+  }
 
   snprintf(valueBuffer, sizeof(valueBuffer), "%d", meter_data.rssi_dbm);
   publishSub("rssi_dbm", valueBuffer, true);
@@ -783,6 +839,26 @@ void onUpdateData()
   publishSub("meter_type", meter_data.meter_type, true); // meter type/identifier string
   delay(5);
 
+  // Wake window in real local time. An unset clock (manual read before NTP sync)
+  // falls back to the raw hours inside MeterClock::compute().
+  g_wakeWindow = MeterClock::compute(meter_data.meter_time, meter_data.time_start, meter_data.time_end,
+                                     tnow, TIMEZONE_OFFSET_MINUTES);
+  g_haveWakeWindow = true;
+  if (g_wakeWindow.offsetKnown())
+  {
+    TS_PRINTF("[TIME] Meter clock offset: %ld min; wake window %02d:%02d-%02d:%02d local-offset\n",
+              (long)g_wakeWindow.clockOffsetMinutes,
+              g_wakeWindow.wakeLocalMinute / 60, g_wakeWindow.wakeLocalMinute % 60,
+              g_wakeWindow.sleepLocalMinute / 60, g_wakeWindow.sleepLocalMinute % 60);
+  }
+  else
+  {
+    TS_PRINTF("[TIME] Meter clock offset unknown (%s); using raw wake window %02d:00-%02d:00\n",
+              g_wakeWindow.espTimeValid ? "no meter clock in frame" : "ESP time not set",
+              timeStart, timeEnd);
+  }
+  publishWakeWindowToMqtt();
+
   snprintf(valueBuffer, sizeof(valueBuffer), "%d", calculateLQIToPercentage(meter_data.lqi));
   publishSub("lqi_percentage", valueBuffer, true);
   delay(5);
@@ -798,19 +874,20 @@ void onUpdateData()
   // Only apply when this read was triggered by the scheduler, not by manual MQTT command
   if (g_isScheduledRead)
   {
-    int timeStart = constrain(meter_data.time_start, 0, 23);
-    int timeEnd = constrain(meter_data.time_end, 0, 23);
-    int window = (timeEnd - timeStart + 24) % 24; // hours in window (0 means unknown/all-day)
+    // Start from the configured read minute every time so repeated alignment
+    // cannot keep adding the meter clock offset to the minute.
+    int configuredHourLocal = 0;
+    int configuredMinuteLocal = 0;
+    ScheduleManager::localReadingTime(DEFAULT_READING_HOUR_UTC, DEFAULT_READING_MINUTE_UTC,
+                                      TIMEZONE_OFFSET_MINUTES, configuredHourLocal, configuredMinuteLocal);
 
-    if (window > 0)
+    const int aligned = ScheduleManager::alignedReadMinuteOfDay(
+        g_wakeWindow.wakeLocalMinute, g_wakeWindow.sleepLocalMinute, configuredMinuteLocal,
+        AUTO_ALIGN_USE_MIDPOINT != 0);
+
+    if (aligned >= 0)
     {
-#if AUTO_ALIGN_USE_MIDPOINT
-      int alignedHourLocal = (timeStart + (window / 2)) % 24; // midpoint (interpreted as local-offset time)
-#else
-      int alignedHourLocal = timeStart; // start of window (local-offset time)
-#endif
-      int alignedMinuteLocal = g_readMinuteLocal;
-      updateResolvedScheduleFromLocal(alignedHourLocal, alignedMinuteLocal);
+      updateResolvedScheduleFromLocal(aligned / 60, aligned % 60);
 
       // Publish updated reading_time HH:MM
       char readingTimeFormatted2[6];
@@ -818,8 +895,10 @@ void onUpdateData()
       publishSub("reading_time", readingTimeFormatted2, true);
       delay(5);
 
-      TS_PRINTF("[SCHEDULE] Auto-aligned reading time to %02d:%02d local-offset (%02d:%02d UTC) (window %02d-%02d local)\n",
-                    g_readHourLocal, g_readMinuteLocal, g_readHourUtc, g_readMinuteUtc, timeStart, timeEnd);
+      TS_PRINTF("[SCHEDULE] Auto-aligned reading time to %02d:%02d local-offset (%02d:%02d UTC) (window %02d:%02d-%02d:%02d local)\n",
+                g_readHourLocal, g_readMinuteLocal, g_readHourUtc, g_readMinuteUtc,
+                g_wakeWindow.wakeLocalMinute / 60, g_wakeWindow.wakeLocalMinute % 60,
+                g_wakeWindow.sleepLocalMinute / 60, g_wakeWindow.sleepLocalMinute % 60);
     }
   }
 #endif
@@ -850,8 +929,7 @@ void onUpdateData()
 
   publishSub("last_error", "None", true);
 
-  // Perform adaptive frequency tracking based on FREQEST register
-  adaptiveFrequencyTracking(meter_data.freqest);
+  publishReadFrequencies(meter_data.freqest);
 
   // Reset scheduled read flag for next invocation
   g_isScheduledRead = false;
@@ -904,14 +982,20 @@ void onScheduled()
     // still fire once the cooldown clears, even past the scheduled minute.
     if (g_inCooldown && (millis() - lastFailedAttempt) < RETRY_COOLDOWN)
     {
-      unsigned long remainingCooldown = (RETRY_COOLDOWN - (millis() - lastFailedAttempt)) / 1000;
-      TS_PRINTF("[WARN] Still in cooldown period. %lu seconds remaining.\n", remainingCooldown);
+      // This branch re-runs every 500 ms until the cooldown ends, so report it once a day.
+      static int s_cooldownReportedDateKey = -1;
+      if (s_cooldownReportedDateKey != today)
+      {
+        s_cooldownReportedDateKey = today;
+        unsigned long remainingCooldown = (RETRY_COOLDOWN - (millis() - lastFailedAttempt)) / 1000;
+        TS_PRINTF("[WARN] Still in cooldown period. %lu seconds remaining.\n", remainingCooldown);
 
-      char cooldownMsg[64];
-      snprintf(cooldownMsg, sizeof(cooldownMsg), "Cooldown active, %lus remaining", remainingCooldown);
-      char topicBuffer[MQTT_TOPIC_BUFFER_SIZE];
-      snprintf(topicBuffer, sizeof(topicBuffer), "%s/status_message", mqttBaseTopic);
-      mqtt.publish(topicBuffer, cooldownMsg, true);
+        char cooldownMsg[64];
+        snprintf(cooldownMsg, sizeof(cooldownMsg), "Cooldown active, %lus remaining", remainingCooldown);
+        char topicBuffer[MQTT_TOPIC_BUFFER_SIZE];
+        snprintf(topicBuffer, sizeof(topicBuffer), "%s/status_message", mqttBaseTopic);
+        mqtt.publish(topicBuffer, cooldownMsg, true);
+      }
       g_pendingScheduledReadDateKey = today;
       mqtt.executeDelayed(500, onScheduled);
       return;
@@ -1255,6 +1339,11 @@ void publishHADiscovery()
   publishDiscoveryMessage("sensor", "everblu_meter_time_end", buildDiscoveryJson("Sleep Time", "time_end", "mdi:clock-end", nullptr, nullptr, nullptr, nullptr));
   publishDiscoveryMessage("sensor", "everblu_meter_meter_time", buildDiscoveryJson("Meter Clock", "meter_time", "mdi:clock-digital", nullptr, nullptr, nullptr, "diagnostic"));
   publishDiscoveryMessage("sensor", "everblu_meter_meter_type", buildDiscoveryJson("Meter Type", "meter_type", "mdi:barcode", nullptr, nullptr, nullptr, "diagnostic"));
+  publishDiscoveryMessage("sensor", "everblu_meter_wake_time_local", buildDiscoveryJson("Wake Time (Local)", "wake_time_local", "mdi:clock-start", nullptr, nullptr, nullptr, "diagnostic"));
+  publishDiscoveryMessage("sensor", "everblu_meter_sleep_time_local", buildDiscoveryJson("Sleep Time (Local)", "sleep_time_local", "mdi:clock-end", nullptr, nullptr, nullptr, "diagnostic"));
+  publishDiscoveryMessage("sensor", "everblu_meter_next_wake", buildDiscoveryJson("Next Wake", "next_wake", "mdi:alarm", nullptr, "timestamp", nullptr, "diagnostic"));
+  publishDiscoveryMessage("sensor", "everblu_meter_next_sleep", buildDiscoveryJson("Next Sleep", "next_sleep", "mdi:sleep", nullptr, "timestamp", nullptr, "diagnostic"));
+  publishDiscoveryMessage("sensor", "everblu_meter_meter_clock_offset", buildDiscoveryJson("Meter Clock Offset", "meter_clock_offset", "mdi:clock-alert-outline", "min", nullptr, "measurement", "diagnostic"));
   publishDiscoveryMessage("sensor", "everblu_meter_total_attempts", buildDiscoveryJson("Total Read Attempts", "total_attempts", "mdi:counter", nullptr, nullptr, "total_increasing", "diagnostic"));
   publishDiscoveryMessage("sensor", "everblu_meter_successful_reads", buildDiscoveryJson("Successful Reads", "successful_reads", "mdi:check-circle", nullptr, nullptr, "total_increasing", "diagnostic"));
   publishDiscoveryMessage("sensor", "everblu_meter_failed_reads", buildDiscoveryJson("Failed Reads", "failed_reads", "mdi:alert-circle", nullptr, nullptr, "total_increasing", "diagnostic"));
@@ -1666,6 +1755,15 @@ static void publishFrequencyOffsetToMqtt()
   mqtt.publish(topicBuffer, freqBuffer, true);
 }
 
+static void publishTunedFrequencyToMqtt()
+{
+  char topicBuffer[MQTT_TOPIC_BUFFER_SIZE];
+  char freqBuffer[16];
+  snprintf(freqBuffer, sizeof(freqBuffer), "%.6f", FrequencyManager::getTunedFrequency());
+  snprintf(topicBuffer, sizeof(topicBuffer), "%s/tuned_frequency", mqttBaseTopic);
+  mqtt.publish(topicBuffer, freqBuffer, false);
+}
+
 // Function: performDeepFrequencyScan
 // Description: Thin MQTT wrapper over the shared Deep frequency scan. The scan
 //              algorithm itself (window mapping, zoom, issue #104 quality guard)
@@ -1676,6 +1774,7 @@ void performDeepFrequencyScan(float scanRangeMHz, float scanStepMHz)
 {
   if (FrequencyManager::isScanInProgress() || _retry > 0) return;
   g_scanRetryRead = false;
+  g_offsetBeforeScan = FrequencyManager::getOffset();
   FrequencyManager::beginDeepFrequencyScan(scanRangeMHz, scanStepMHz, mqttFrequencyStatus);
   g_scanActive = FrequencyManager::isScanInProgress();
 }
@@ -1684,6 +1783,7 @@ static void startRecoveryScan(bool retryRead)
 {
   if (FrequencyManager::isScanInProgress()) return;
   g_scanRetryRead = retryRead;
+  g_offsetBeforeScan = FrequencyManager::getOffset();
   FrequencyManager::beginRecoveryScan(mqttFrequencyStatus);
   g_scanActive = FrequencyManager::isScanInProgress();
 }
@@ -1725,11 +1825,7 @@ void resetFrequencyOffset()
 
   // Mirror the reset values to Home Assistant.
   publishFrequencyOffsetToMqtt();
-  char topicBuffer[MQTT_TOPIC_BUFFER_SIZE];
-  char freqBuffer[16];
-  snprintf(freqBuffer, sizeof(freqBuffer), "%.6f", FrequencyManager::getTunedFrequency());
-  snprintf(topicBuffer, sizeof(topicBuffer), "%s/tuned_frequency", mqttBaseTopic);
-  mqtt.publish(topicBuffer, freqBuffer, false);
+  publishTunedFrequencyToMqtt();
 }
 
 // Function: printDiagnosticReport
@@ -1740,7 +1836,7 @@ void resetFrequencyOffset()
 //              know about, and the output matches the ESPHome "Diagnostic Report" button.
 void printDiagnosticReport()
 {
-  if (FrequencyManager::isScanInProgress()) return;
+  if (FrequencyManager::isScanInProgress() || _retry > 0) return;
   cc1101_report_context_t ctx;
   ctx.meter_code = METER_CODE;
   ctx.meter_year = g_meterYear;
@@ -1812,25 +1908,12 @@ void printDiagnosticReport()
   free(payload);
 }
 
-// Function: adaptiveFrequencyTracking
-// Description: Thin MQTT wrapper over the shared adaptive frequency tracking.
-//              Delegates the FREQEST accumulation / correction / persistence and
-//              radio re-tune to FrequencyManager (shared with the ESPHome build),
-//              then mirrors the resulting offset to MQTT.
-void adaptiveFrequencyTracking(int8_t freqest)
+// Function: publishReadFrequencies
+// Description: Publish tuned_frequency and frequency_estimate after each read so the
+//              corresponding HA sensors are not left blank/unknown. FREQEST no longer
+//              moves the offset: sampled at sync it reads -1 or 0 at any tuning (#179).
+void publishReadFrequencies(int8_t freqest)
 {
-  // Publish frequency_offset only when the shared tracker actually changed the
-  // stored offset, to avoid churning the retained MQTT topic on every read when
-  // the frequency is already stable.
-  const float offsetBefore = FrequencyManager::getOffset();
-  FrequencyManager::adaptiveFrequencyTracking(freqest);
-  if (FrequencyManager::getOffset() != offsetBefore)
-  {
-    publishFrequencyOffsetToMqtt();
-  }
-
-  // Always publish tuned_frequency and frequency_estimate after each read so
-  // the corresponding HA sensors are not left blank/unknown.
   char topicBuffer[MQTT_TOPIC_BUFFER_SIZE];
   char freqBuffer[16];
 
@@ -2200,6 +2283,18 @@ void loop()
 
   pollNtpSync();
 
+  // Roll Next Wake / Next Sleep forward once they pass, so they do not go stale
+  // while the device waits days for its next read. Only a window worked out
+  // against a set clock has next instants to refresh.
+  if (g_haveWakeWindow && g_wakeWindow.espTimeValid && mqtt.isConnected())
+  {
+    const time_t tnow = time(nullptr);
+    if (MeterClock::isValidUtc(tnow) && (tnow >= g_nextWakeUtc || tnow >= g_nextSleepUtc))
+    {
+      publishWakeWindowToMqtt();
+    }
+  }
+
   if (g_scanActive)
   {
     FrequencyManager::loopScan();
@@ -2207,13 +2302,17 @@ void loop()
     {
       g_scanActive = false;
       publishFrequencyOffsetToMqtt();
+      publishTunedFrequencyToMqtt();
       // A scan started by a failed read still owes that reading once it has verified a
       // tuning, even when that tuning is the one already stored: a meter that went quiet
       // and came back on the same frequency would otherwise wait out the whole cooldown.
-      if (g_scanRetryRead && !g_postScanReadAttempted &&
-          FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found)
+      // Any other scan that changed the tuning reads once to confirm it.
+      const bool owed = g_scanRetryRead ? !g_postScanReadAttempted
+                                        : FrequencyManager::getOffset() != g_offsetBeforeScan;
+      if (owed && FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found)
       {
-        g_postScanReadAttempted = true;
+        if (g_scanRetryRead) g_postScanReadAttempted = true;
+        g_autoScanAfterFailureDone = true; // a miss here must not start another sweep straight away
         g_inCooldown = false;
         lastFailedAttempt = 0;
         _retry = max_retries - 1;

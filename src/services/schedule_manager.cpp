@@ -68,6 +68,24 @@ bool ScheduleManager::isReadingDay(struct tm *ptm)
     return matchesReadingDay(s_schedule, ptm);
 }
 
+static const char *const DAY_NAMES[7] = {"Sunday", "Monday", "Tuesday", "Wednesday",
+                                         "Thursday", "Friday", "Saturday"};
+
+bool ScheduleManager::isKnownSchedule(const char *schedule)
+{
+    if (schedule == nullptr)
+        return false;
+    if (strcmp(schedule, "Monday-Friday") == 0 || strcmp(schedule, "Monday-Saturday") == 0 ||
+        strcmp(schedule, "Monday-Sunday") == 0)
+        return true;
+    for (const char *day : DAY_NAMES)
+    {
+        if (strcmp(schedule, day) == 0)
+            return true;
+    }
+    return false;
+}
+
 bool ScheduleManager::matchesReadingDay(const char *schedule, const struct tm *ptm)
 {
     if (!ptm)
@@ -76,6 +94,13 @@ bool ScheduleManager::matchesReadingDay(const char *schedule, const struct tm *p
     if (schedule == nullptr)
     {
         schedule = "Monday-Friday";
+    }
+
+    if (!isKnownSchedule(schedule))
+    {
+        // Unknown schedule: skip the read rather than guessing a day.
+        LOG_W("everblu_meter", "Unknown reading_schedule '%s'; skipping scheduled read.", schedule);
+        return false;
     }
 
     // ptm->tm_wday: 0=Sunday, 1=Monday, ..., 6=Saturday
@@ -93,28 +118,8 @@ bool ScheduleManager::matchesReadingDay(const char *schedule, const struct tm *p
     {
         return true; // All days including Sunday (dayOfWeek 0-6)
     }
-    // check for single day reading schedule
-    switch (dayOfWeek)
-    {
-    case 0:
-        return strcmp(schedule, "Sunday") == 0;
-    case 1:
-        return strcmp(schedule, "Monday") == 0;
-    case 2:
-        return strcmp(schedule, "Tuesday") == 0;
-    case 3:
-        return strcmp(schedule, "Wednesday") == 0;
-    case 4:
-        return strcmp(schedule, "Thursday") == 0;
-    case 5:
-        return strcmp(schedule, "Friday") == 0;
-    case 6:
-        return strcmp(schedule, "Saturday") == 0;
-    }
-
-    // Unknown schedule: skip the read rather than guessing a day.
-    LOG_W("everblu_meter", "Unknown reading_schedule '%s'; skipping scheduled read.", schedule);
-    return false;
+    // Single day reading schedule
+    return dayOfWeek >= 0 && dayOfWeek <= 6 && strcmp(schedule, DAY_NAMES[dayOfWeek]) == 0;
 }
 
 int ScheduleManager::dateKey(const struct tm *ptm)
@@ -165,31 +170,44 @@ bool ScheduleManager::autoAlignToMeterWindow(int meterTimeStartHour, int meterTi
 {
     int timeStart = constrain(meterTimeStartHour, 0, 23);
     int timeEnd = constrain(meterTimeEndHour, 0, 23);
-    int window = (timeEnd - timeStart + 24) % 24;
 
-    if (window == 0)
+    const int aligned = alignedReadMinuteOfDay(timeStart * 60, timeEnd * 60, s_readMinuteLocal, useMidpoint);
+    if (aligned < 0)
     {
         TS_PRINTLN("[SCHEDULE] [WARN] Cannot auto-align: meter window is invalid (0 hours)");
         return false;
     }
 
-    int alignedHourLocal;
-    if (useMidpoint)
-    {
-        alignedHourLocal = (timeStart + (window / 2)) % 24;
-    }
-    else
-    {
-        alignedHourLocal = timeStart;
-    }
-
-    setReadingTimeFromLocal(alignedHourLocal, s_readMinuteLocal);
+    setReadingTimeFromLocal(aligned / 60, aligned % 60);
 
     LOG_I("everblu_meter", "Auto-aligned reading time to %02d:%02d local-offset (%02d:%02d UTC) "
                            "(meter window %02d-%02d local)",
           s_readHourLocal, s_readMinuteLocal, s_readHourUtc, s_readMinuteUtc, timeStart, timeEnd);
 
     return true;
+}
+
+int ScheduleManager::alignedReadMinuteOfDay(int windowStartMinute, int windowEndMinute, int readMinute,
+                                            bool useMidpoint)
+{
+    const int day = 24 * 60;
+    const int start = ((windowStartMinute % day) + day) % day;
+    const int end = ((windowEndMinute % day) + day) % day;
+    const int window = (end - start + day) % day;
+
+    if (window == 0)
+    {
+        return -1;
+    }
+
+    int aligned = start;
+    if (useMidpoint)
+    {
+        aligned += ((window / 60) / 2) * 60;
+    }
+    aligned += constrain(readMinute, 0, 59);
+
+    return aligned % day;
 }
 
 int ScheduleManager::getTimezoneOffsetMinutes()

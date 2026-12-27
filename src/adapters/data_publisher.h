@@ -17,7 +17,9 @@
 #define DATA_PUBLISHER_H
 
 #include "../core/cc1101.h"
+#include "../services/meter_clock.h"
 #include <stdint.h>
+#include <time.h>
 
 /**
  * @class IDataPublisher
@@ -44,6 +46,25 @@ public:
      * @param historyAvailable Whether history was successfully decoded
      */
     virtual void publishHistory(const uint32_t *history, bool historyAvailable) = 0;
+
+    /**
+     * @brief Publish the meter's wake window corrected to real local time
+     *
+     * Implementations always publish the local wake/sleep times, publish the
+     * next wake/sleep instants only when window.espTimeValid, and publish the
+     * clock offset only when window.offsetKnown(). Default is a no-op so
+     * publishers without these sensors need not implement it.
+     *
+     * @param window Corrected window from MeterClock::compute()
+     * @param nextWakeUtc Next wake instant (UTC), 0 if unknown
+     * @param nextSleepUtc Next sleep instant (UTC), 0 if unknown
+     */
+    virtual void publishWakeWindow(const MeterWakeWindow &window, time_t nextWakeUtc, time_t nextSleepUtc)
+    {
+        (void)window;
+        (void)nextWakeUtc;
+        (void)nextSleepUtc;
+    }
 
     /**
      * @brief Publish WiFi connection details

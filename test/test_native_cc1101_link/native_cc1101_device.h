@@ -86,6 +86,8 @@ struct NativeCC1101
     uint8_t rssiRaw = 0x0C;                ///< Raw RSSI register; 0x0C is -68 dBm, a normal link
     uint8_t lqiRaw = 0x0A;
     uint8_t freqEst = 0x00;
+    int16_t freqEstAfterReply = -1; ///< When >= 0, FREQEST reads this once more than one FIFO of the reply has been read
+    size_t rxSinceStrobe = 0;       ///< Reply bytes served since the last SRX
 
     // ---- Transmit --------------------------------------------------------
     uint8_t txBytes = 0;    ///< Bytes sitting in the 64-byte TX FIFO
@@ -164,6 +166,8 @@ inline uint8_t readRegister(NativeCC1101 &device, uint8_t address, bool is_statu
         case 0x31: // VERSION
             return device.version;
         case 0x32: // FREQEST
+            if (device.freqEstAfterReply >= 0 && device.rxSinceStrobe > 64)
+                return (uint8_t)device.freqEstAfterReply;
             return device.freqEst;
         case 0x33: // LQI
             return device.lqiRaw;
@@ -295,6 +299,7 @@ inline void applyTransaction(NativeCC1101 &device, uint8_t *buffer, size_t lengt
             }
             device.marcstate = 0x0D;
             device.chipState = kChipStateRx;
+            device.rxSinceStrobe = 0;
             break;
         case 0x35: // STX
             device.marcstate = 0x13;
@@ -335,7 +340,7 @@ inline void applyTransaction(NativeCC1101 &device, uint8_t *buffer, size_t lengt
         {
             for (size_t i = 1; i < length; i++)
             {
-                const uint8_t raw = device.rxPos < device.rxFrame.size() ? device.rxFrame[device.rxPos++] : 0x00;
+                const uint8_t raw = device.rxPos < device.rxFrame.size() ? (device.rxSinceStrobe++, device.rxFrame[device.rxPos++]) : 0x00;
                 buffer[i] = applyFault(device, raw, false);
             }
             return;

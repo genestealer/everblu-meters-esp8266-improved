@@ -1294,7 +1294,8 @@ struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size)
   // Byte order is LSB first: [18]=LSB, [19], [20], [21]=MSB
   data.volume = (int)primary.volume;
   data.reads_counter = primary.reads_counter;
-  data.battery_left = primary.battery_left;
+  // Some meters never report battery life and send 0xFF (#170).
+  data.battery_left = primary.battery_left == 0xFF ? -1 : primary.battery_left;
   data.time_start = primary.time_start;
   data.time_end = primary.time_end;
   data.history_available = primary.history_available;

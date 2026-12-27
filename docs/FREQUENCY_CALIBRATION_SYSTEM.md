@@ -1,6 +1,6 @@
 # Frequency Calibration System — Design Reference
 
-*Implemented 2026-07-03. Covers the CC1101 RX bandwidth widening, two-phase scan algorithm, FREQEST adaptive tracking, and Fast-scan removal.*
+*Implemented 2026-07-03. Covers the CC1101 RX bandwidth widening, two-phase scan algorithm, FREQEST adaptive tracking (since turned off, #179) and Fast-scan removal.*
 
 ---
 
@@ -74,21 +74,19 @@ With the 270 kHz filter and ±67.7 kHz FOC, the CC1101 **locks onto the meter at
 
 ## 4. Frequency calibration system (after this work)
 
-There are three layers, applied in sequence:
+There are two layers, applied in sequence:
 
 ```
-Layer 1 — EEPROM stored offset (coarse, survives reboots)
+Layer 1: stored offset (coarse, survives reboots)
   ↓  applied at boot via cc1101_init(baseFreq + storedOffset)
 
-Layer 2 — CC1101 FOC (±67.7 kHz hardware, corrects within ~1 receive frame)
+Layer 2: CC1101 FOC (±67.7 kHz hardware, corrects within ~1 receive frame)
   ↓  automatic, no firmware involvement
-
-Layer 3 — FREQEST adaptive tracking (fine, ~1.59 kHz/LSB, post-receive)
-  ↓  firmware reads FREQEST after each successful decode
-     accumulates over ADAPTIVE_THRESHOLD reads
-     applies 50% of measured error to storedOffset
-     saves back to EEPROM
 ```
+
+Adaptive FREQEST tracking used to be a third layer. It is turned off (#179): FREQEST
+read at frame sync shows -1 or 0 at any tuning, so it cannot follow drift.
+`ADAPTIVE_THRESHOLD` and `adaptive_threshold` have no effect. FREQEST is still published.
 
 ### Where the offset lives
 
@@ -98,8 +96,7 @@ The CC1101 has **no non-volatile memory**. Its FREQ registers are volatile and r
 
 $$\Delta f_\text{LSB} = \frac{F_{xosc}}{2^{14}} = \frac{26{,}000{,}000}{16{,}384} \approx 1{,}587 \text{ Hz} \approx 1.59 \text{ kHz/LSB}$$
 
-Adaptive tracking averages the configured number of successful reads and applies
-half the error when it exceeds 2 kHz. It does not guarantee sub-kilohertz accuracy.
+FREQEST is used only to rank scan candidates. It does not guarantee sub-kilohertz accuracy.
 
 ---
 
@@ -118,7 +115,7 @@ verification. ESPHome calibration profiles are independent per meter.
 The scanner uses integer frequency words and a bounded finer acquisition fallback.
 See the [current scan policy](../ESPHOME/README.md#frequency-scans-in-multi-meter-setups).
 
-### Phase 1 — Acquisition (coarse pass)
+### Phase 1: Acquisition (coarse pass)
 
 ```
 search the full range in coarse steps until a valid reading is found
@@ -131,13 +128,13 @@ if still empty: restore previous tuning and finish
 Each attempt actively sends a wake-up burst and interrogation. No fixed
 probability of an on-frequency timing miss has been established.
 
-### Phase 2 — Refinement
+### Phase 2: Refinement
 
 ```
 sample four steps either side of the first response, clipped in whole steps
 read each setting twice
 rank successful decodes, then average absolute FREQEST
-break ties towards the first response
+break ties towards the latest sample, nearest where the meter last answered (#179)
 require at least two successes in three candidate verification reads
 compare with three reads at an existing calibration before replacing it
 resume the sweep if nothing here can be reproduced, at most twice per scan
@@ -173,7 +170,7 @@ saveFrequencyOffset(offset)     ← writes to ESP flash (EEPROM)
 cc1101_init(baseFreq + offset)  ← reprograms CC1101 FREQ registers
 ```
 
-FREQEST adaptive tracking then refines and re-saves after subsequent successful reads.
+The offset is not adjusted again until the next scan.
 
 ---
 

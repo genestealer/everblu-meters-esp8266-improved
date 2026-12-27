@@ -60,14 +60,25 @@ config.h
 include/config.h
 include/private.h
 include/secrets.h
-__pycache__/
+# No trailing slash: prepare-component-release.sh creates an empty
+# ESPHOME-release/everblu_meter/__pycache__ file, not a folder.
+__pycache__
 *.pyc
 **/.esphome/
 scripts/dev_notes.txt
 /test/rommess
 issue-58-reply.md
 /temp
+# Third-party APKs, private correspondence and meter captures; never commit
+/research/
+# Maintainer's private agent notes (see AGENTS.md)
+/private-notes/
 
 # ESPHome build output from scripts/test_build_components
 .esphome/
 .ci/esphome/*/.gitignore
+
+# Added by ggshield
+.cache_ggshield
+
+.github/skills/reverse-engineer-anything

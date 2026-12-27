@@ -26,6 +26,7 @@
 
 #include "native_cc1101_device.h"
 #include "core/cc1101.h"
+#include "core/meter_code_parser.h"
 #include "core/utils.h"
 
 // Mirror the driver's own optional include, so METER_CODE is visible here
@@ -210,6 +211,26 @@ void test_read_reports_the_link_quality_it_measured(void)
     TEST_ASSERT_EQUAL_INT8(-2, data.freqest);
 }
 
+void test_read_keeps_the_frequency_estimate_from_frame_sync(void)
+{
+    // After the frame the FOC wanders on noise; v3.5.x read it there and saw about -9
+    // on every frame, which walked the offset 7 kHz per read (#179).
+    RawCapture capture;
+    if (!armRadioWithCapture(capture))
+    {
+        TEST_IGNORE_MESSAGE("raw_frames.lst not found; skipping radio replay");
+    }
+    nativeCC1101().freqEst = 0xFB;           // -5 LSB while the frame arrives
+    nativeCC1101().freqEstAfterReply = 0xF7; // -9 LSB once it has gone
+
+    const tmeter_data data = readFixtureMeter();
+
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
+    TEST_ASSERT_EQUAL_INT8(-5, data.freqest);
+    // The register really did move on, so the value above came from frame sync.
+    TEST_ASSERT_EQUAL_HEX8(0xF7, native_cc1101_detail::readRegister(nativeCC1101(), 0x32, true));
+}
+
 void test_read_transmits_the_wake_up_burst_then_the_interrogation(void)
 {
     RawCapture capture;
@@ -349,9 +370,20 @@ void test_get_meter_data_resolves_the_configured_meter_code(void)
     const tmeter_data data = get_meter_data();
 
 #ifdef METER_CODE
-    // A configured code is parsed and handed to the radio, so the outcome is
-    // whatever the (unarmed) radio reports rather than "never tried".
-    TEST_ASSERT_TRUE(data.failure == ReadFailure::NoReply);
+    // METER_CODE comes from the developer's local private.h, which may still
+    // hold the template's placeholder. A valid code is handed to the radio, so
+    // the outcome is whatever the (unarmed) radio reports; an invalid one is
+    // refused before the radio is touched.
+    uint8_t year = 0;
+    uint32_t serial = 0;
+    if (everblu::core::parseMeterCode(METER_CODE, &year, &serial))
+    {
+        TEST_ASSERT_TRUE(data.failure == ReadFailure::NoReply);
+    }
+    else
+    {
+        TEST_ASSERT_TRUE(data.failure == ReadFailure::NotAttempted);
+    }
 #else
     // No METER_CODE is the position a user is in before configuring one: report
     // that nothing was tried, not a radio symptom that points at the aerial.
@@ -403,6 +435,30 @@ void test_every_recorded_capture_replays_through_the_radio(void)
         replayed++;
     }
     TEST_ASSERT_GREATER_THAN_INT(0, replayed);
+}
+
+// Defined in cc1101.cpp; not part of the public header.
+struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size);
+
+void test_parse_meter_report_marks_an_unreported_battery(void)
+{
+    // Some meters send 0xFF for battery life (#170): keep the reading, flag the battery.
+    uint8_t frame[124] = {};
+    frame[18] = 0x10; // volume 10000 L, little-endian
+    frame[19] = 0x27;
+    frame[31] = 0xFF;
+    frame[44] = 6;
+    frame[45] = 18;
+    frame[48] = 7;
+
+    tmeter_data data = parse_meter_report(frame, sizeof(frame));
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
+    TEST_ASSERT_EQUAL(10000, data.volume);
+    TEST_ASSERT_EQUAL(-1, data.battery_left);
+
+    frame[31] = 120;
+    data = parse_meter_report(frame, sizeof(frame));
+    TEST_ASSERT_EQUAL(120, data.battery_left);
 }
 
 // ---------------------------------------------------------------------------

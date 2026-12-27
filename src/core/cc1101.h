@@ -319,8 +319,8 @@ inline const char *read_failure_message(ReadFailure reason, bool retrying)
 struct tmeter_data
 {
   int volume;             // Current consumption reading in liters (water) or cubic meters (gas)
-  int reads_counter;      // Number of times meter has been read (wraps around 255→1)
-  int battery_left;       // Estimated battery life remaining in months
+  int reads_counter;      // Number of times meter has been read (wraps around 255→0)
+  int battery_left;       // Estimated battery life remaining in months, -1 when the meter does not report it
   int time_start;         // Reading window start time (24-hour format, e.g., 8 = 8am)
   int time_end;           // Reading window end time (24-hour format, e.g., 18 = 6pm)
   int rssi;               // Radio Signal Strength Indicator (raw value)
