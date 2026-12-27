@@ -23,6 +23,7 @@ Releases are created manually by tagging commits with version tags matching `v*.
 
 ### Changed
 
+- **pre-commit**: markdownlint-cli2 updated to v0.24.2 (the bump from pre-commit.ci's #169). pre-commit.ci's monthly autoupdate PRs now target `develop` (`autoupdate_branch`); pre-commit.ci reads that setting from `main`, so it applies from the next release.
 - **Release workflow**: waits for CI on the tagged commit and does not publish if a run failed or the commit ran no CI. Uses `release_notes/RELEASE_NOTES_vX.Y.Z.md` as the release body when it exists, and creates the release with `gh` instead of `softprops/action-gh-release@v1`, whose Node runtime GitHub no longer supports.
 - **CodeQL** also runs on pull requests into `main` and `develop`.
 - **ESPHome pull request checks** also compile `test.esp32-ard`, so an ESP32-only break is caught before merge.
@@ -33,6 +34,11 @@ Releases are created manually by tagging commits with version tags matching `v*.
 
 ### Fixed
 
+- Restore ESPHome 2026.1/2026.2 compilation by using the API state-subscription query available before 2026.3. Home Assistant readiness still requires a state subscription, not just an API connection.
+- Skip Codecov uploads when no token is configured.
+- Drop the unused `pull-requests: write` permission from `memory-and-size.yml` and `security-events: write` from `dependency-check.yml`.
+- Test the current repository and branch in the ESPHome git smoke test, including forks.
+- Make the component release script work with macOS sed.
 - ESPHome gas meters now report volume in m³ using `gas_volume_divisor` ([#189](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/189)). With the default divisor of 100, a reading of 81415 drops to 814.15 m³. Home Assistant treats the drop as a meter reset in long-term statistics. Remove any filter that already divides the reading.
 - **Gas templates in the Home Assistant guide**: the `history` JSON stays in the meter's own units, so the gas section of `ESPHOME/docs/ESPHOME_HOME_ASSISTANT_INTEGRATION.md` now divides `current_month_usage` and `monthly_usage` by `gas_volume_divisor` and rounds to 3 decimal places. Without that, Last Month Total subtracted raw units from a volume in m³.
 - **ESPHome compile on Windows for ESP32**: `src/core/utils.cpp` used `time()`, `localtime()` and `strftime()` without including `<time.h>`. On Linux ESPHome's precompiled header supplied it, but ESPHome skips that header on Windows, so `esphome compile` of an ESP32 config failed there.

@@ -116,9 +116,9 @@ jobs:
       - name: Validate and compile
         if: steps.decide.outputs.test == 'true'
         env:
-          # The git test installs the component the way users do, from this
-          # repository on GitHub, at the branch under test. A fork's branch is
-          # not in this repository, so fork pull requests skip it.
+          # The git test installs the component the way users do, from GitHub:
+          # the repository running this workflow, at the branch under test. A
+          # fork pull request's branch is not in this repository, so it is skipped.
           GIT_REF: ${{ matrix.ref || github.head_ref }}
           FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
         run: |
@@ -146,7 +146,8 @@ jobs:
             echo "Fork pull request: skipping test.esp8266-git.yaml"
           else
             echo "::group::esphome compile test.esp8266-git.yaml (git_ref ${GIT_REF})"
-            if ! esphome -s git_ref "$GIT_REF" compile .ci/esphome/everblu_meter/test.esp8266-git.yaml; then
+            if ! esphome -s git_ref "$GIT_REF" -s git_url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              compile .ci/esphome/everblu_meter/test.esp8266-git.yaml; then
               failed+=("esphome compile test.esp8266-git.yaml")
             fi
             echo "::endgroup::"
