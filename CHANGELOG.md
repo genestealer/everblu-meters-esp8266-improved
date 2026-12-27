@@ -32,6 +32,7 @@ Releases are created manually by tagging commits with version tags matching `v*.
 ### Fixed
 
 - ESPHome gas meters now report volume in m³ using `gas_volume_divisor` ([#189](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/189)). With the default divisor of 100, a reading of 81415 drops to 814.15 m³. Home Assistant treats the drop as a meter reset in long-term statistics. Remove any filter that already divides the reading.
+- **Gas templates in the Home Assistant guide**: the `history` JSON stays in the meter's own units, so the gas section of `ESPHOME/docs/ESPHOME_HOME_ASSISTANT_INTEGRATION.md` now divides `current_month_usage` and `monthly_usage` by `gas_volume_divisor` and rounds to 3 decimal places. Without that, Last Month Total subtracted raw units from a volume in m³.
 - **ESPHome compile on Windows for ESP32**: `src/core/utils.cpp` used `time()`, `localtime()` and `strftime()` without including `<time.h>`. On Linux ESPHome's precompiled header supplied it, but ESPHome skips that header on Windows, so `esphome compile` of an ESP32 config failed there.
 - **`native_cc1101` test with a placeholder `private.h`**: `test_get_meter_data_resolves_the_configured_meter_code` failed when `include/private.h` held the template's `xx-xxxxxxx-xxx` meter code, which a fresh checkout or worktree needs for the firmware builds. The test now expects "not attempted" for a code the driver cannot parse, as the driver reports.
 
