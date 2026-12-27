@@ -69,9 +69,11 @@ pip install -r scripts/requirements-dev.txt   # first time only
 ./scripts/run-tests.ps1 -Build
 ```
 
-That runs the host test suites (`pio test -e native` and `-e native_esphome`), the ESPHome
+That runs the host test suites (`pio test -e native`, `-e native_esphome` and `-e native_cc1101`), the ESPHome
 config tests, and compiles both firmware targets. None of it needs a board, a radio or a
-meter. Steps whose tooling is missing are reported as skipped rather than failing. See
+meter. Steps whose tooling is missing are reported as skipped rather than failing. Add
+`-Esphome` if you changed `src/` or the component (it regenerates `ESPHOME-release/` and runs
+`esphome compile` on it) and `-Lint` if you changed Python (it runs ruff). See
 [test/README.md](test/README.md) for the individual commands and for how to add a test.
 
 If your PR changes files under `src/` or `ESPHOME/components/everblu_meter/`, you should also run the release preparation script and commit updated files in `ESPHOME-release/`.
@@ -101,10 +103,26 @@ pip install pre-commit
 pre-commit install
 ```
 
+If you installed the old hook with `scripts/install-hooks.ps1`, run `pre-commit install --overwrite`
+instead so the two do not both run.
+
+When a commit touches `src/` or `ESPHOME/components/everblu_meter/`, the `esphome-release-sync`
+hook regenerates `ESPHOME-release/`. If that changes any files the commit stops: stage
+`ESPHOME-release/` and commit again.
+
 Run it across the whole repo at any time:
 
 ```bash
 pre-commit run --all-files
+```
+
+markdownlint only runs when asked, because it checks every tracked `.md` in the repo and some
+older files still have issues. The first command reports; the second fixes what it can in
+place, so review its changes before committing them:
+
+```bash
+pre-commit run markdownlint-check --hook-stage manual --all-files
+pre-commit run markdownlint-fix --hook-stage manual --all-files
 ```
 
 For C++ only, you can also use the helper scripts (no pre-commit required):

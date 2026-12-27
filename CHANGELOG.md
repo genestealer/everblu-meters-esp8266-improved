@@ -12,6 +12,21 @@ Releases are created manually by tagging commits with version tags matching `v*.
 - Keep PR coverage explicit per release so branch-only work is auditable against merge history.
 - Add new versions below, not above this section.
 
+## [Unreleased]
+
+### Added
+
+- **`scripts/run-tests.ps1 -Esphome` and `-Lint`**: `-Esphome` regenerates `ESPHOME-release/` (the test configs load the component from there) and runs `esphome compile` on four of the CI test configs (every option on ESP8266, two meters, no `api:` and ESP32). It builds in a temp folder per checkout, so a checkout in Google Drive or OneDrive does not fail with "Access is denied" and parallel worktrees do not share build output. `-Lint` runs `ruff check` and `ruff format --check` as the code-quality workflow does. `-All` now includes both, and `ruff` is in `scripts/requirements-dev.txt`.
+
+### Fixed
+
+- **ESPHome compile on Windows for ESP32**: `src/core/utils.cpp` used `time()`, `localtime()` and `strftime()` without including `<time.h>`. On Linux ESPHome's precompiled header supplied it, but ESPHome skips that header on Windows, so `esphome compile` of an ESP32 config failed there.
+- **`native_cc1101` test with a placeholder `private.h`**: `test_get_meter_data_resolves_the_configured_meter_code` failed when `include/private.h` held the template's `xx-xxxxxxx-xxx` meter code, which a fresh checkout or worktree needs for the firmware builds. The test now expects "not attempted" for a code the driver cannot parse, as the driver reports.
+
+### Removed
+
+- **`scripts/hooks/pre-commit` and `scripts/install-hooks.ps1`**: the old Git hook regenerated `ESPHOME-release/` with the PowerShell script, alongside the pre-commit framework's `esphome-release-sync` hook, which uses the shell script that the CI sync check runs. Only the pre-commit framework hook remains. Anyone who installed the old hook should run `pre-commit install --overwrite`. `.gitignore` now also ignores the empty `__pycache__` file the shell script creates, which the hook would otherwise leave untracked in `ESPHOME-release/` for the next `git add` to pick up. The `markdownlint-cli2` hook is now manual-only: it linted and fixed every `.md` in the repo, so on commit it rewrote unrelated files and failed. pre-commit.ci already skipped it. It now only reports (`pre-commit run markdownlint-check --hook-stage manual --all-files`), and a separate `markdownlint-fix` hook applies fixes when asked. Both run as one process (several at once crashed while fixing the same files) and skip git-ignored paths such as `.pio/` and `private-notes/`.
+
 ## [v3.6.0] - 2026-12-26
 
 ### AI Metadata
