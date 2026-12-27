@@ -235,6 +235,7 @@ Details for each: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 | Page                                                                         | Contents                                                       |
 | ---------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| [docs/README.md](docs/README.md)                                             | Index of every guide, the reference datasheets and the archive |
 | [ESPHOME/README.md](ESPHOME/README.md)                                       | ESPHome options, sensors, buttons and several-meter setups     |
 | [ESPHome integration guide](ESPHOME/docs/ESPHOME_INTEGRATION_GUIDE.md)       | ESPHome installation, step by step                             |
 | [MQTT_FIRMWARE.md](docs/MQTT_FIRMWARE.md)                                    | Standalone firmware: build, flash, OTA, every setting          |
@@ -262,7 +263,7 @@ Bug reports, meter compatibility reports and pull requests are welcome. Please r
 
 This project builds on reverse engineering of the RADIAN protocol by:
 
-- La Maison Simon, whose wiki first documented it. The site is offline; an [archived copy](docs/datasheets/maison2_%20water_counter_water_counter%20%5BThe%20WIKI%20of%20Maison%20Simon%5D.mhtml) is kept in this repository.
+- La Maison Simon, whose wiki first documented it. The site is offline; an [archived copy](docs/datasheets/maison-simon/SOURCE.md) is kept in this repository.
 - [@neutrinus](https://github.com/neutrinus), who published the code as [everblu-meters](https://github.com/neutrinus/everblu-meters).
 - [@psykokwak](https://github.com/psykokwak-com), whose [ESP8266 port](https://github.com/psykokwak-com/everblu-meters-esp8266) this repository was forked from.
 

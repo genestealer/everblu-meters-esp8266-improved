@@ -165,4 +165,4 @@ The stored offset is kept in EEPROM (ESP8266) or Preferences (ESP32). Clear it w
 
 If you have an RTL-SDR, you can also measure the meter's frequency directly while it is answering a read, and set `FREQUENCY` to match. The startup log prints the frequency in use, for example `Frequency (effective): 433.820000 MHz`.
 
-More detail: [FREQUENCY_CALIBRATION_SYSTEM.md](FREQUENCY_CALIBRATION_SYSTEM.md) and [ADAPTIVE_FREQUENCY_FEATURES.md](ADAPTIVE_FREQUENCY_FEATURES.md).
+More detail: [FREQUENCY_CALIBRATION_SYSTEM.md](FREQUENCY_CALIBRATION_SYSTEM.md).

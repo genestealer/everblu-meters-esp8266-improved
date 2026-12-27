@@ -11,3 +11,4 @@ The review guidance below stays here because Copilot code review in VS Code and 
 - The project targets both ESP8266 (Arduino framework, no `std::` threading) and ESP32 with ESPHome. Avoid suggestions that break ESP8266 compatibility unless the change is explicitly scoped to ESP32.
 - PlatformIO environments are defined in `platformio.ini`. The default build target is `huzzah` (Adafruit HUZZAH ESP8266).
 - Docs and comments use UK English and no em dashes.
+- `docs/archive/` is a record of past work: do not raise findings against it. The generated Markdown in `docs/datasheets/` comes from `scripts/convert_references.py`; raise problems against the script, not the output, and never against the originals in `source/` or `docs/datasheets/maison-simon/radian_trx/`.

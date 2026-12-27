@@ -749,7 +749,7 @@ This will output detailed hex dumps of the decoded frame, helping identify:
 - Regional/manufacturing differences in data layout
 - Specific bytes causing parsing errors
 
-**Complete troubleshooting guide:** [../docs/TROUBLESHOOTING_CORRUPTED_READINGS.md](../docs/TROUBLESHOOTING_CORRUPTED_READINGS.md)
+**Complete troubleshooting guide:** [../docs/TROUBLESHOOTING.md](../docs/TROUBLESHOOTING.md#volume-readings-are-wrong)
 
 ### No Meter Response
 

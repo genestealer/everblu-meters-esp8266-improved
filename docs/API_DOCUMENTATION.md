@@ -670,5 +670,4 @@ void loop() {
 
 - [CC1101 Datasheet](https://www.ti.com/product/CC1101)
 - [RADIAN Protocol Implementation Notes](../README.md)
-- [Frequency Calibration Guide](../FREQUENCY_CALIBRATION_CHANGES.md)
-- [Adaptive Frequency Features](../ADAPTIVE_FREQUENCY_FEATURES.md)
+- [Frequency calibration system](FREQUENCY_CALIBRATION_SYSTEM.md)

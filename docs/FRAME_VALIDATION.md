@@ -45,6 +45,5 @@ Source: `radian_reading_within_history_bounds()` in `src/core/radian_parser.cpp`
 
 ## Related
 
-- [TROUBLESHOOTING_CORRUPTED_READINGS.md](TROUBLESHOOTING_CORRUPTED_READINGS.md): what to do when values still look wrong.
-- [PAYLOAD_ANALYSIS.md](PAYLOAD_ANALYSIS.md): byte offsets in the decoded frame.
+- [TROUBLESHOOTING.md](TROUBLESHOOTING.md#volume-readings-are-wrong): what to do when values still look wrong.
 - [METER_CAPTURE_AND_CI_TESTING.md](METER_CAPTURE_AND_CI_TESTING.md): how real captured frames are used in CI.
