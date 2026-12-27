@@ -120,6 +120,14 @@ struct FakeStorage
     // Model a backend that rejects the erase, so the reset path can be tested.
     bool failClears = false;
 
+    // Model ESP8266 ESPHome preferences: each boot hands out slots in first-use order, and a
+    // slot only reads back under the key that wrote it. reboot() starts a new boot.
+    bool slotsInUseOrder = false;
+    std::vector<std::string> slotOrder;
+    std::vector<Entry> slots;
+    void reboot() { slotOrder.clear(); }
+    Entry *slotFor(const char *key);
+
     void clear();
     const Entry *find(const char *key) const;
 };
@@ -238,7 +246,16 @@ public:
     int historyPublishes = 0;
     std::vector<bool> historyAvailableFlags;
     int settingsPublishes = 0;
+    std::vector<std::string> readingTimes; // readingTime argument of each publishMeterSettings()
     int discoveryPublishes = 0;
+
+    struct WakeWindowPublish
+    {
+        MeterWakeWindow window;
+        time_t nextWakeUtc;
+        time_t nextSleepUtc;
+    };
+    std::vector<WakeWindowPublish> wakeWindows;
 
     void reset();
 
@@ -259,6 +276,7 @@ public:
     void publishMeterSettings(int meterYear, unsigned long meterSerial,
                               const char *schedule, const char *readingTime,
                               float frequency) override;
+    void publishWakeWindow(const MeterWakeWindow &window, time_t nextWakeUtc, time_t nextSleepUtc) override;
     void publishStatusMessage(const char *message) override;
     void publishRadioState(const char *state) override;
     void publishActiveReading(bool active) override;

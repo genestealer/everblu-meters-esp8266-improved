@@ -275,7 +275,7 @@ jobs:
           ### For Contributors
           When adding new configuration:
           1. Update `include/private.example.h` with clear placeholders
-          2. Document new settings in README.md
+          2. Document new settings in docs/MQTT_FIRMWARE.md (configuration reference)
           3. Ensure backward compatibility where possible
           EOF
 

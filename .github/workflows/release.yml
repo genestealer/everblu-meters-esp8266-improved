@@ -12,6 +12,7 @@ on:
         type: string
 
 permissions:
+  actions: read # wait_for_ci.py reads the workflow runs on the tagged commit
   contents: write
 
 jobs:
@@ -47,12 +48,48 @@ jobs:
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
+      # Do not publish a release whose commit failed CI, or whose commit never
+      # ran CI at all (for example one pushed by a workflow with its own token,
+      # which starts no workflows). Tag the release merge.
+      # The script runs from the checked-out ref, before the tag is checked
+      # out, so a manual run for an older tag still has it.
+      - name: Resolve the tagged commit
+        id: commit
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: echo "sha=$(git rev-parse "refs/tags/${TAG}^{commit}")" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for CI on the tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.commit.outputs.sha }}
+          # The tag can be pushed while the merge's own runs are being created.
+          WAIT_FOR_RUNS_SECONDS: "300"
+        run: python3 .github/scripts/wait_for_ci.py "$SHA" push --require-runs
+
+      # A manual run starts from the default branch, so move to the tag before
+      # anything reads the tree or the history.
+      - name: Check out the tagged commit
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: git checkout --quiet "$SHA"
+
       - name: Generate release notes
         id: release_notes
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
           REPO: ${{ github.repository }}
         run: |
+          # The curated notes written during the release process are the body
+          # when they exist. The generated notes below are the fallback.
+          CURATED="release_notes/RELEASE_NOTES_${TAG}.md"
+          if [ -f "$CURATED" ]; then
+            echo "Using ${CURATED}"
+            cp "$CURATED" release-notes.md
+            exit 0
+          fi
+
           # Get previous tag
           PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
 
@@ -92,16 +129,18 @@ jobs:
 
           cat release-notes.md
 
+      # gh is preinstalled on the runner. An existing release (a re-run, or one
+      # created by hand) is updated rather than duplicated.
       - name: Create Release
-        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
-        with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: Release ${{ steps.version.outputs.tag }}
-          body_path: release-notes.md
-          draft: false
-          prerelease: false
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "Release ${TAG}" --notes-file release-notes.md
+          else
+            gh release create "$TAG" --verify-tag --title "Release ${TAG}" --notes-file release-notes.md
+          fi
 
       - name: Release Summary
         env:

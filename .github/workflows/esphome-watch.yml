@@ -1,0 +1,239 @@
+name: ESPHome release watch
+
+# ESPHome releases can break external components, and until now that showed up
+# when a user updated. Every day this looks up the newest ESPHome release and
+# beta on PyPI. Any version not yet tested against the current main or develop
+# is validated and compiled with the component. On Mondays everything is tested
+# again. A failure opens an issue, or comments on the open one, so it is seen
+# before users update (betas usually come out about a week before a release).
+#
+# Scheduled runs only start from the default branch (main), but each job checks
+# out the branch it tests.
+
+on:
+  schedule:
+    - cron: "23 5 * * 0,2-6" # daily except Monday: versions or commits not tested yet
+    - cron: "47 5 * * 1" # Monday: everything
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Test even when this version and commit passed before"
+        type: boolean
+        default: true
+  # Check changes to this workflow against the pull request's own code.
+  pull_request:
+    paths:
+      - .github/workflows/esphome-watch.yml
+      - .github/scripts/esphome_versions.py
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  versions:
+    name: Find ESPHome versions
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.versions.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Read the newest stable and beta from PyPI
+        id: versions
+        env:
+          BRANCHES: ${{ github.event_name != 'pull_request' && 'main develop' || '' }}
+        run: |
+          pip install --quiet packaging
+          python .github/scripts/esphome_versions.py >> "$GITHUB_OUTPUT"
+
+  compile:
+    needs: versions
+    name: ESPHome ${{ matrix.version }} on ${{ matrix.branch }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      issues: write # report a failure
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.versions.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+
+      - name: Note the commit
+        id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      # A cache entry marks a version and commit that passed. It is only a
+      # marker: its contents are never used.
+      - name: Check whether this version and commit passed before
+        id: seen
+        uses: actions/cache/restore@v4
+        with:
+          path: .esphome-watch-passed
+          key: esphome-watch-${{ matrix.version }}-${{ steps.commit.outputs.sha }}
+          lookup-only: true
+
+      - name: Decide whether to test
+        id: decide
+        env:
+          SEEN: ${{ steps.seen.outputs.cache-hit }}
+          FORCE: ${{ github.event_name == 'pull_request' || github.event.schedule == '47 5 * * 1' || inputs.force == true }}
+        run: |
+          if [ "$FORCE" = "true" ] || [ "$SEEN" != "true" ]; then
+            echo "test=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Already passed with this version and commit; nothing to do."
+            echo "test=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-python@v5
+        if: steps.decide.outputs.test == 'true'
+        with:
+          python-version: "3.13"
+
+      - name: Install ESPHome ${{ matrix.version }}
+        if: steps.decide.outputs.test == 'true'
+        env:
+          VERSION: ${{ matrix.version }}
+        run: |
+          python -m pip install --upgrade pip
+          pip install "esphome==${VERSION}" pytest
+
+      - name: Validate and compile
+        if: steps.decide.outputs.test == 'true'
+        env:
+          # The git test installs the component the way users do, from this
+          # repository on GitHub, at the branch under test. A fork's branch is
+          # not in this repository, so fork pull requests skip it.
+          GIT_REF: ${{ matrix.ref || github.head_ref }}
+          FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          failed=()
+
+          echo "::group::pytest tests/esphome"
+          if ! python -m pytest tests/esphome -q; then
+            failed+=("pytest tests/esphome")
+          fi
+          echo "::endgroup::"
+
+          # Minimal and full ESP8266, two meters on one radio, no api:, the
+          # legacy GDO2 opt-out, ESP32 and ESP32-C3 (RISC-V).
+          for name in esp8266-ard esp8266-full esp8266-multi esp8266-no-api \
+            esp8266-legacy-gdo2 esp32-ard esp32-c3-ard; do
+            config=".ci/esphome/everblu_meter/test.${name}.yaml"
+            echo "::group::esphome compile ${config}"
+            if ! esphome compile "$config"; then
+              failed+=("esphome compile test.${name}.yaml")
+            fi
+            echo "::endgroup::"
+          done
+
+          if [ "$FORK" = "true" ]; then
+            echo "Fork pull request: skipping test.esp8266-git.yaml"
+          else
+            echo "::group::esphome compile test.esp8266-git.yaml (git_ref ${GIT_REF})"
+            if ! esphome -s git_ref "$GIT_REF" compile .ci/esphome/everblu_meter/test.esp8266-git.yaml; then
+              failed+=("esphome compile test.esp8266-git.yaml")
+            fi
+            echo "::endgroup::"
+          fi
+
+          # Configs the component must reject, with the error it must give.
+          while IFS='|' read -r name expect; do
+            config=".ci/esphome/everblu_meter/test.${name}.yaml"
+            echo "::group::esphome config ${config} (must fail)"
+            if output="$(esphome config "$config" 2>&1)"; then
+              echo "$output"
+              failed+=("test.${name}.yaml was accepted")
+            elif ! grep -qF "$expect" <<< "$output"; then
+              echo "$output"
+              failed+=("test.${name}.yaml failed without \"${expect}\"")
+            fi
+            echo "::endgroup::"
+          done <<'EOF'
+          invalid-esp32-idf|requires ESP32 Arduino framework
+          invalid-gdo2-both|mutually exclusive
+          invalid-pins-conflict|must be different GPIOs
+          invalid-schedule|Invalid reading_schedule
+          invalid-meter-code|year section must be exactly 2 digits
+          EOF
+
+          # The examples are what users copy.
+          python .ci/esphome/prepare_examples.py
+          for config in .ci/esphome/examples/example-*.yaml; do
+            echo "::group::esphome config ${config}"
+            if ! esphome config "$config"; then
+              failed+=("esphome config $(basename "$config")")
+            fi
+            echo "::endgroup::"
+          done
+
+          if [ ${#failed[@]} -gt 0 ]; then
+            printf -- '- %s\n' "${failed[@]}" > failures.md
+            echo "Failed:"
+            cat failures.md
+            exit 1
+          fi
+
+      - name: Record the pass
+        if: steps.decide.outputs.test == 'true'
+        run: mkdir -p .esphome-watch-passed && touch .esphome-watch-passed/passed
+
+      - name: Save the pass marker
+        if: steps.decide.outputs.test == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .esphome-watch-passed
+          key: esphome-watch-${{ matrix.version }}-${{ steps.commit.outputs.sha }}
+
+      - name: Open or update an issue
+        if: failure() && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ matrix.version }}
+          CHANNEL: ${{ matrix.channel }}
+          BRANCH: ${{ matrix.branch }}
+          SHA: ${{ steps.commit.outputs.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="ESPHome ${VERSION} (${CHANNEL}) breaks the build on ${BRANCH}"
+          {
+            echo "The ESPHome release watch found that \`${BRANCH}\` (${SHA}) fails with ESPHome ${VERSION} (${CHANNEL})."
+            echo ""
+            if [ -f failures.md ]; then
+              echo "Failed steps:"
+              echo ""
+              cat failures.md
+            else
+              echo "The job failed before the checks ran."
+            fi
+            echo ""
+            echo "Run: ${RUN_URL}"
+          } > body.md
+
+          gh label create esphome-compat --repo "$REPO" --color d93f0b \
+            --description "Found by the ESPHome release watch" 2>/dev/null || true
+
+          number="$(gh issue list --repo "$REPO" --state open --label esphome-compat \
+            --search "\"${title}\" in:title" --json number,title \
+            --jq "map(select(.title == \"${title}\")) | .[0].number // empty")"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$REPO" --body-file body.md
+          else
+            gh issue create --repo "$REPO" --title "$title" --label esphome-compat --body-file body.md
+          fi

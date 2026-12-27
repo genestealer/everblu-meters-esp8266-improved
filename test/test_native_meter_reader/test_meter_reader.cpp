@@ -351,6 +351,34 @@ void test_zero_volume_reading_counts_as_a_failure(void)
     TEST_ASSERT_EQUAL_STRING("Failed after max retries", g_publisher.lastStatus().c_str());
 }
 
+void test_read_counter_of_zero_is_a_valid_reading(void)
+{
+    // The meter's read counter wraps 255 -> 0, so 0 is an ordinary value (#179).
+    tmeter_data wrapped = FakeRadio::success(98765);
+    wrapped.reads_counter = 0;
+    g_config.maxRetries = 1;
+    fakeRadio().responses.push_back(wrapped);
+
+    MeterReader reader = makeReader();
+    reader.triggerReading(false);
+
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readings.size());
+    TEST_ASSERT_EQUAL(0, g_publisher.readings[0].data.reads_counter);
+}
+
+void test_frequency_estimate_does_not_move_the_offset(void)
+{
+    // FREQEST sampled at sync reads -1 or 0 at any tuning, so it must not retune (#179).
+    fakeRadio().responses.push_back(FakeRadio::success(12345, 50));
+
+    MeterReader reader = makeReader();
+    for (int i = 0; i < 12; i++) reader.triggerReading(false);
+
+    TEST_ASSERT_EQUAL(12, (int)g_publisher.readings.size());
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.0f, reader.getFrequencyOffset());
+    TEST_ASSERT_EQUAL(0, fakeStorage().saveCalls);
+}
+
 // ---------------------------------------------------------------------------
 // Concurrency guard and manual stop
 // ---------------------------------------------------------------------------
@@ -982,6 +1010,31 @@ void test_a_scan_that_stores_a_new_offset_takes_one_confirmation_read(void)
     TEST_ASSERT_EQUAL(1, (int)g_publisher.readings.size());
 }
 
+void test_stop_cancels_a_queued_confirmation_read(void)
+{
+    // The confirmation read waits for the publisher. Stop pressed in that gap must
+    // cancel it rather than let it fire once the publisher comes back.
+    g_config.maxRetries = 1;
+    g_config.autoScanOnFailure = true;
+    g_config.retryCooldownMs = 60000;
+    g_config.frequency = 433.82f;
+    fakeRadio().carrierFrequency = 433.88f;
+
+    MeterReader reader = makeReader();
+    reader.triggerReading(false);
+    g_publisher.ready = false;
+    drainFrequencyScan(reader);
+    TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found);
+
+    reader.stopReading();
+    g_publisher.ready = true;
+    reader.loop();
+
+    TEST_ASSERT_TRUE(g_publisher.sawStatus("Reading stopped"));
+    TEST_ASSERT_FALSE(g_publisher.sawStatus("Confirming new calibration"));
+    TEST_ASSERT_EQUAL(0, (int)g_publisher.readings.size());
+}
+
 void test_a_scan_that_keeps_the_existing_offset_takes_no_extra_read(void)
 {
     // The sweep found nothing, so there is no tuning to confirm a reading on.
@@ -1196,25 +1249,6 @@ void test_reset_frequency_offset_reports_storage_failure(void)
     TEST_ASSERT_TRUE(g_publisher.lastError().find("reset failed") != std::string::npos);
 }
 
-void test_successful_reads_feed_adaptive_frequency_tracking(void)
-{
-    // Ten reads each reporting the same sizeable error must move the offset by
-    // half the average error, and persist it.
-    g_config.frequency = 433.82f;
-    fakeRadio().responses.push_back(FakeRadio::success(1000, 40));
-
-    MeterReader reader = makeReader();
-    for (int i = 0; i < 10; i++)
-    {
-        reader.triggerReading(false);
-    }
-
-    const float expected = 10 * (40 * 0.001587f) / 10 * 0.5f;
-    TEST_ASSERT_FLOAT_WITHIN(0.0005f, expected, FrequencyManager::getOffset());
-    TEST_ASSERT_FLOAT_WITHIN(0.0005f, expected,
-                             StorageAbstraction::loadFloat("freq_offset", 0.0f, 0xABCD));
-}
-
 void test_small_frequency_errors_do_not_move_the_offset(void)
 {
     // 1 LSB is about 1.59 kHz, below the 2 kHz adaptation threshold.
@@ -1340,6 +1374,8 @@ void test_stop_reading_cancels_a_scan_with_no_read_in_progress(void)
 
     drainFrequencyScan(reader);
     TEST_ASSERT_FALSE(FrequencyManager::isScanInProgress());
+    // A cancel is not a radio fault, so the scan must not leave "Error" behind.
+    TEST_ASSERT_EQUAL_STRING("Idle", g_publisher.lastRadioState().c_str());
 }
 
 void test_boot_scan_runs_once_when_the_meter_has_no_stored_calibration(void)
@@ -1417,4 +1453,23 @@ void test_a_radio_fault_fails_the_read_before_the_meter_is_contacted(void)
     TEST_ASSERT_EQUAL(before, (int)fakeRadio().calls.size());
     TEST_ASSERT_EQUAL(0, (int)g_publisher.readings.size());
     TEST_ASSERT_TRUE(g_publisher.sawStatus("Retry scheduled"));
+    TEST_ASSERT_EQUAL_STRING("unavailable", g_publisher.lastRadioState().c_str());
+}
+
+void test_a_radio_fault_that_starts_a_recovery_scan_shows_the_scan(void)
+{
+    // The last retry hands over to a recovery scan, whose own state must not be
+    // replaced by "unavailable" while it runs.
+    g_config.maxRetries = 1;
+    g_config.autoScanOnFailure = true;
+    MeterReader reader = makeReader();
+    fakeRadio().initSucceeds = false;
+
+    reader.triggerReading(false);
+
+    TEST_ASSERT_TRUE(reader.isScanInProgress());
+    TEST_ASSERT_EQUAL_STRING("Frequency Scanning", g_publisher.lastRadioState().c_str());
+
+    fakeRadio().initSucceeds = true;
+    drainFrequencyScan(reader);
 }

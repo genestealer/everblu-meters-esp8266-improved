@@ -72,7 +72,20 @@ void FrequencyManager::initialiseCalibration(Calibration &calibration, float bas
     calibration.baseFrequency = baseFrequency;
     snprintf(calibration.storageKey, sizeof(calibration.storageKey), "%s", storageKey);
     StorageAbstraction::begin();
+    // Read the legacy key first on every boot: ESP8266 ESPHome assigns preference slots in
+    // first-use order, so touching it only when a meter's own key is missing shifts the slots.
+    const bool usesLegacyKey = strcmp(calibration.storageKey, LEGACY_STORAGE_KEY) == 0;
+    const float legacy = usesLegacyKey ? NAN
+                                       : StorageAbstraction::loadFloat(LEGACY_STORAGE_KEY, NAN, STORAGE_MAGIC, MIN_OFFSET, MAX_OFFSET);
     float loaded = StorageAbstraction::loadFloat(calibration.storageKey, NAN, STORAGE_MAGIC, MIN_OFFSET, MAX_OFFSET);
+    // v3.5.x stored one offset for the whole radio under the legacy key; adopt it on upgrade.
+    if (!std::isfinite(loaded) && std::isfinite(legacy))
+    {
+        loaded = legacy;
+        StorageAbstraction::saveFloat(calibration.storageKey, loaded, STORAGE_MAGIC);
+        LOG_I("everblu_meter", "Calibration %s: carried over %.3f kHz from %s", calibration.storageKey,
+              loaded * 1000.0f, LEGACY_STORAGE_KEY);
+    }
     calibration.hasStored = std::isfinite(loaded);
     calibration.offset = calibration.hasStored ? loaded : 0.0f;
     calibration.successfulReads = 0;
@@ -117,6 +130,10 @@ bool FrequencyManager::clearCalibration()
     if (StorageAbstraction::hasKey(s_calibration->storageKey) &&
         !StorageAbstraction::clearKey(s_calibration->storageKey))
         return false;
+    // Otherwise the next boot would carry the old radio-wide offset straight back in.
+    if (strcmp(s_calibration->storageKey, LEGACY_STORAGE_KEY) != 0 && StorageAbstraction::hasKey(LEGACY_STORAGE_KEY) &&
+        !StorageAbstraction::clearKey(LEGACY_STORAGE_KEY))
+        return false;
     s_calibration->offset = 0.0f;
     s_calibration->hasStored = false;
     resetAdaptiveTracking();
@@ -155,6 +172,7 @@ void FrequencyManager::startSweep(float centre, float range, float step)
     s_scan.current = s_scan.start;
     s_scan.step = (int32_t)lroundf(step / CC1101_MIN_STEP_MHZ);
     if (s_scan.step < 1) s_scan.step = 1;
+    s_scan.outward = false;
     s_scan.phase = ScanPhase::Acquire;
     LOG_I("everblu_meter", "Acquisition %.6f - %.6f MHz, %.3f kHz steps",
           s_scan.start * CC1101_MIN_STEP_MHZ, s_scan.end * CC1101_MIN_STEP_MHZ,
@@ -199,7 +217,36 @@ void FrequencyManager::beginRecoveryScan(StatusCallback callback)
     if (!isScanInProgress()) return;
     s_scan.expandOnMiss = true;
     startSweep(getTunedFrequency(), 0.020f, 0.001f);
+    // Ask where the meter last answered first, then step outward, alternating sides.
+    s_scan.outward = true;
+    s_scan.ring = 0;
+    s_scan.centre = (int32_t)lroundf(getTunedFrequency() / CC1101_MIN_STEP_MHZ);
+    if (s_scan.centre < s_scan.start) s_scan.centre = s_scan.start;
+    if (s_scan.centre > s_scan.end) s_scan.centre = s_scan.end;
+    s_scan.current = s_scan.centre;
     reportPhase("Local acquisition");
+}
+
+// Next word of an outward sweep (+1, -1, +2, -2 ... steps from the centre), skipping
+// words outside the window; past both edges it leaves current beyond the end.
+void FrequencyManager::advanceOutward()
+{
+    while (true)
+    {
+        s_scan.ring++;
+        const int32_t distance = ((s_scan.ring + 1) / 2) * s_scan.step;
+        if (s_scan.centre + distance > s_scan.end && s_scan.centre - distance < s_scan.start)
+        {
+            s_scan.current = s_scan.end + 1;
+            return;
+        }
+        const int32_t word = s_scan.centre + (s_scan.ring % 2 ? distance : -distance);
+        if (word >= s_scan.start && word <= s_scan.end)
+        {
+            s_scan.current = word;
+            return;
+        }
+    }
 }
 
 bool FrequencyManager::isScanInProgress() { return s_scan.phase != ScanPhase::Idle; }
@@ -211,6 +258,8 @@ void FrequencyManager::requestScanCancel() { s_scanCancelRequested = true; }
 // faulted scan never leaves the meter tuned somewhere it was only experimenting.
 void FrequencyManager::finishScan(ScanOutcome outcome, const char *message)
 {
+    // A Stop also ends the scan as Aborted, but the radio is fine, so it reports Idle.
+    bool radioFault = outcome == ScanOutcome::Aborted && !s_scanCancelRequested;
     if (outcome != ScanOutcome::Found)
     {
         s_calibration->offset = s_scan.previousOffset;
@@ -218,6 +267,7 @@ void FrequencyManager::finishScan(ScanOutcome outcome, const char *message)
         {
             outcome = ScanOutcome::Aborted;
             message = "Radio fault while restoring tuning";
+            radioFault = true;
         }
     }
     g_echo_debug_quiet = s_scan.quietPrevious;
@@ -226,7 +276,7 @@ void FrequencyManager::finishScan(ScanOutcome outcome, const char *message)
     s_lastScanOutcome = outcome;
     LOG_I("everblu_meter", "%s: %s, tuning %.6f MHz", s_calibration->storageKey, message, getTunedFrequency());
     if (s_scan.statusCallback)
-        s_scan.statusCallback(outcome == ScanOutcome::Aborted ? "Error" : "Idle", message);
+        s_scan.statusCallback(radioFault ? "Error" : "Idle", message);
 }
 
 // One radio transaction. A failed retune is a hardware fault rather than an RF miss,
@@ -248,7 +298,7 @@ bool FrequencyManager::readAt(float frequency, tmeter_data &data)
 void FrequencyManager::record(Quality &quality, const tmeter_data &data)
 {
     quality.attempts++;
-    if (data.reads_counter > 0 && data.volume > 0)
+    if (data.failure == ReadFailure::None && data.volume > 0)
     {
         quality.successes++;
         quality.error += abs((int)data.freqest);
@@ -292,7 +342,7 @@ void FrequencyManager::stepAcquire()
     }
     tmeter_data data{};
     if (!readAt(s_scan.current * CC1101_MIN_STEP_MHZ, data)) return;
-    if (data.reads_counter > 0 && data.volume > 0)
+    if (data.failure == ReadFailure::None && data.volume > 0)
     {
         s_scan.seed = s_scan.current;
         // Clip by whole steps rather than to the range bounds, so the frequency that
@@ -309,6 +359,7 @@ void FrequencyManager::stepAcquire()
               s_scan.current * CC1101_MIN_STEP_MHZ, s_scan.refineEnd * CC1101_MIN_STEP_MHZ,
               MAP_STEP * CC1101_MIN_STEP_MHZ * 1000.0f);
     }
+    else if (s_scan.outward) advanceOutward();
     else if (s_scan.current == s_scan.end) s_scan.current++;
     else
     {
@@ -342,9 +393,9 @@ void FrequencyManager::stepRefine()
     if (!readAt(s_scan.current * CC1101_MIN_STEP_MHZ, data)) return;
     record(s_scan.sample, data);
     if (s_scan.sample.attempts < REFINE_READS) return;
+    // Refinement walks upward, so a later tie is nearer where the meter last answered (#179).
     bool tied = s_scan.sample.successes == s_scan.bestQuality.successes && s_scan.sample.error == s_scan.bestQuality.error;
-    if (better(s_scan.sample, s_scan.bestQuality) ||
-        (s_scan.sample.successes > 0 && tied && abs(s_scan.current - s_scan.seed) < abs(s_scan.best - s_scan.seed)))
+    if (better(s_scan.sample, s_scan.bestQuality) || (s_scan.sample.successes > 0 && tied))
     {
         s_scan.best = s_scan.current;
         s_scan.bestQuality = s_scan.sample;
@@ -359,7 +410,8 @@ void FrequencyManager::stepRefine()
 bool FrequencyManager::resumeAcquisition()
 {
     if (++s_scan.falseStarts > MAX_FALSE_STARTS) return false;
-    s_scan.current = s_scan.seed + s_scan.step;
+    if (s_scan.outward) advanceOutward();
+    else s_scan.current = s_scan.seed + s_scan.step;
     s_scan.best = 0;
     s_scan.sample = Quality{};
     s_scan.bestQuality = Quality{};

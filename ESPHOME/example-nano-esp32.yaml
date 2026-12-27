@@ -4,15 +4,6 @@
 
 esphome:
   name: everblu-nano-esp32
-
-# Choose your board configuration below (uncomment one):
-
-# ========== Arduino Nano ESP32 (ESP32-S3) ==========
-esp32:
-  board: arduino_nano_esp32
-  framework:
-    type: arduino  # Required since ESPHome 2026.1.0 (everblu_meter needs Arduino.h)
-
   # CRITICAL: These platformio options are required for Nano ESP32
   # to resolve USBSerial compilation errors
   platformio_options:
@@ -24,6 +15,14 @@ esp32:
     build_flags:
       - -DARDUINO_USB_CDC_ON_BOOT=1
       - -DARDUINO_USB_MODE=1
+
+# Choose your board configuration below (uncomment one):
+
+# ========== Arduino Nano ESP32 (ESP32-S3) ==========
+esp32:
+  board: arduino_nano_esp32
+  framework:
+    type: arduino  # Required since ESPHome 2026.1.0 (everblu_meter needs Arduino.h)
 
 # ========== Generic ESP32 (uncomment to use esp32dev instead) ==========
 # esp32:
@@ -53,7 +52,8 @@ api:
 
 # Enable OTA updates
 ota:
-  password: "YourOTAPassword"
+  - platform: esphome
+    password: "YourOTAPassword"
 
 # Time component (required for scheduled readings)
 time:

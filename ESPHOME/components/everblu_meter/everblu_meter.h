@@ -29,6 +29,9 @@
 #ifdef USE_API
 #include "esphome/components/api/api_server.h"
 #endif
+#ifdef USE_NETWORK
+#include "esphome/components/network/util.h"
+#endif
 
 // Include core meter reading components
 // These are in src/ subdirectory within the component
@@ -137,6 +140,11 @@ class EverbluMeterComponent final : public PollingComponent,
   void set_meter_year_sensor(text_sensor::TextSensor *sensor) { this->meter_year_sensor_ = sensor; }
   void set_meter_clock_sensor(text_sensor::TextSensor *sensor) { this->meter_clock_sensor_ = sensor; }
   void set_meter_model_sensor(text_sensor::TextSensor *sensor) { this->meter_model_sensor_ = sensor; }
+  void set_wake_time_local_sensor(text_sensor::TextSensor *sensor) { this->wake_time_local_sensor_ = sensor; }
+  void set_sleep_time_local_sensor(text_sensor::TextSensor *sensor) { this->sleep_time_local_sensor_ = sensor; }
+  void set_next_wake_time_sensor(text_sensor::TextSensor *sensor) { this->next_wake_time_sensor_ = sensor; }
+  void set_next_sleep_time_sensor(text_sensor::TextSensor *sensor) { this->next_sleep_time_sensor_ = sensor; }
+  void set_meter_clock_offset_sensor(sensor::Sensor *sensor) { this->meter_clock_offset_sensor_ = sensor; }
   void set_reading_schedule_sensor(text_sensor::TextSensor *sensor) { this->reading_schedule_sensor_ = sensor; }
   void set_reading_time_utc_sensor(text_sensor::TextSensor *sensor) { this->reading_time_utc_sensor_ = sensor; }
 
@@ -177,6 +185,7 @@ class EverbluMeterComponent final : public PollingComponent,
   void publish_boot_states();
   void republish_initial_states();
   void apply_radio_context();
+  void initialize_meter_reader_();
   bool gdo0_error_logged_{false};  // One-shot flag to prevent log flooding
 
   // Boot-time SPI link probe result, captured in setup() and reported by dump_config()
@@ -223,6 +232,11 @@ class EverbluMeterComponent final : public PollingComponent,
   text_sensor::TextSensor *meter_year_sensor_{nullptr};
   text_sensor::TextSensor *meter_clock_sensor_{nullptr};
   text_sensor::TextSensor *meter_model_sensor_{nullptr};
+  text_sensor::TextSensor *wake_time_local_sensor_{nullptr};
+  text_sensor::TextSensor *sleep_time_local_sensor_{nullptr};
+  text_sensor::TextSensor *next_wake_time_sensor_{nullptr};
+  text_sensor::TextSensor *next_sleep_time_sensor_{nullptr};
+  sensor::Sensor *meter_clock_offset_sensor_{nullptr};
   text_sensor::TextSensor *reading_schedule_sensor_{nullptr};
   text_sensor::TextSensor *reading_time_utc_sensor_{nullptr};
 
