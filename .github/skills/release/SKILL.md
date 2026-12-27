@@ -193,7 +193,7 @@ Do not run any of the Phase 6 commands until the user approves. If the user want
    git push origin vX.Y.Z
    ```
 
-   If the newest commit is the TOC Generator's "docs: update table of contents" (it follows merges that change README headings), tag the merge before it instead (`git tag vX.Y.Z <merge sha>`). Commits pushed by a workflow run no CI, so the release workflow refuses to publish them.
+   Check that the newest commit is the release merge before tagging. The release workflow refuses to publish a commit that ran no CI.
 
 3. Pushing the tag triggers `.github/workflows/release.yml`. It waits for the CI runs on the tagged commit and stops without publishing if any failed, or if the commit ran no CI. Then it creates the GitHub release, with `release_notes/RELEASE_NOTES_vX.Y.Z.md` as the body (a body generated from the commit log if that file is missing). No firmware binaries are built or attached: users build from source with their own `private.h`.
 

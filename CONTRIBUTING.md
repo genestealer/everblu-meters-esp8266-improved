@@ -91,6 +91,7 @@ Linting and formatting are handled by [pre-commit](https://pre-commit.com) and m
 | **ruff** (lint + format) | all Python | [`ruff.toml`](ruff.toml) (mirrors ESPHome's rules) |
 | **yamllint** | all YAML | [`.yamllint`](.yamllint) |
 | **clang-format** | ESPHome component C++ | [`ESPHOME/components/everblu_meter/.clang-format`](ESPHOME/components/everblu_meter/.clang-format) (verbatim ESPHome style) |
+| **doctoc** | tables of contents in `README.md` and `ESPHOME/README.md` | [`.pre-commit-config.yaml`](.pre-commit-config.yaml) |
 | trailing-whitespace, end-of-file, check-yaml, … | repo hygiene | [`.pre-commit-config.yaml`](.pre-commit-config.yaml) |
 
 The tools are installed **unpinned** (latest) into isolated environments, so there are no
