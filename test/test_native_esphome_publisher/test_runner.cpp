@@ -9,6 +9,7 @@ void esphomePublisherSetUp();
 void esphomePublisherTearDown();
 
 void test_pub_reading_populates_every_sensor(void);
+void test_pub_volume_uses_the_gas_divisor_per_meter(void);
 void test_pub_reading_publishes_unreported_battery_as_unknown(void);
 void test_pub_reading_publishes_each_sensor_once(void);
 void test_pub_reading_formats_wake_window_with_leading_zeros(void);
@@ -54,6 +55,7 @@ int main(int, char **)
     UNITY_BEGIN();
 
     RUN_TEST(test_pub_reading_populates_every_sensor);
+    RUN_TEST(test_pub_volume_uses_the_gas_divisor_per_meter);
     RUN_TEST(test_pub_reading_publishes_unreported_battery_as_unknown);
     RUN_TEST(test_pub_reading_publishes_each_sensor_once);
     RUN_TEST(test_pub_reading_formats_wake_window_with_leading_zeros);

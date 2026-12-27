@@ -4,6 +4,7 @@
  */
 
 #include "esphome_data_publisher.h"
+#include "../config_provider.h"
 #include "../../services/meter_history.h"
 // Shared RSSI/LQI percentage conversions. Included unconditionally: utils.h has
 // no ESPHome dependency, and this translation unit is compiled by the MQTT build
@@ -24,8 +25,12 @@ esphome::text_sensor::TextSensor *ESPHomeDataPublisher::version_sensor_ = nullpt
 esphome::binary_sensor::BinarySensor *ESPHomeDataPublisher::radio_connected_sensor_ = nullptr;
 #endif
 
-ESPHomeDataPublisher::ESPHomeDataPublisher()
+ESPHomeDataPublisher::ESPHomeDataPublisher(const IConfigProvider &config)
 {
+    if (config.isMeterGas())
+    {
+        volume_divisor_ = static_cast<float>(config.getGasVolumeDivisor());
+    }
 }
 
 void ESPHomeDataPublisher::publishMeterReading(const tmeter_data &data, const char *timestamp)
@@ -37,7 +42,7 @@ void ESPHomeDataPublisher::publishMeterReading(const tmeter_data &data, const ch
     // Publish main meter reading
     if (volume_sensor_)
     {
-        volume_sensor_->publish_state(data.volume);
+        volume_sensor_->publish_state(data.volume / volume_divisor_);
     }
 
     if (battery_sensor_)
