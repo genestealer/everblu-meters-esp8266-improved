@@ -297,7 +297,7 @@ The component exposes sensors for monitoring your meter:
 | Sensor               | Unit    | Description                                                     | State Class        |
 | -------------------- | ------- | --------------------------------------------------------------- | ------------------ |
 | `volume`             | L or m³ | Current volume reading                                          | `total_increasing` |
-| `counter`            | L or m³ | Alternative volume counter                                      | `total_increasing` |
+| `counter`            | -       | Meter's read counter (wraps from 255 to 0)                      | `total_increasing` |
 | `battery`            | months  | Estimated battery life remaining                                | `measurement`      |
 | `rssi`               | dBm     | Radio signal strength                                           | `measurement`      |
 | `rssi_percentage`    | %       | Signal strength as percentage (0-100)                           | `measurement`      |
