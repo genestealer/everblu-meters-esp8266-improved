@@ -43,7 +43,7 @@ The verdict is kept as state rather than only logged, so a connection that start
 
 The SPI link self-test now runs during `setup()` instead of on the first Home Assistant connection, so a stuck MISO or a wrong `cs_pin`/`miso_pin` lands in the boot log:
 
-```
+```text
 SPI Link Self-Test: PASSED (PARTNUM: 0x00, VERSION: 0x14)
 SPI Link Self-Test: FAILED (PARTNUM: 0x0F, VERSION: 0x0F) - the radio is not being read
 ```
@@ -56,7 +56,7 @@ SPI Link Self-Test: FAILED (PARTNUM: 0x0F, VERSION: 0x0F) - the radio is not bei
 
 Such frames are now discarded, and the failure is logged distinctly:
 
-```
+```text
 Frame truncated: length byte claims 124 bytes, only 120 decoded - the CRC trailer was never received
 ```
 
@@ -76,4 +76,4 @@ rather than the generic CRC message, which sent people looking at the aerial and
 - Boot diagnostics, GDO0 self-test, and code-review hardening pass by @genestealer in [#153](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/153)
 - Stop building and attaching firmware binaries to releases by @genestealer in [#154](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/154)
 
-**Full Changelog**: https://github.com/genestealer/everblu-meters-esp8266-improved/compare/v3.4.0...v3.5.0
+**Full Changelog**: <https://github.com/genestealer/everblu-meters-esp8266-improved/compare/v3.4.0...v3.5.0>

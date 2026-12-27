@@ -25,7 +25,7 @@ Follow [SKILL.md](../../../SKILL.md): surgical changes, simplicity first, every 
    - `include/private.h` is gitignored. Never treat its absence as an error, never commit it.
 4. Post the triage list and the resulting plan, one line per item with its verification step:
 
-   ```
+   ```text
    1. [change] -> verify: [test / build / grep]
    ```
 
