@@ -49,8 +49,8 @@ jobs:
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
       # Do not publish a release whose commit failed CI, or whose commit never
-      # ran CI at all (for example a later "update table of contents" commit
-      # pushed by a workflow, which starts no workflows). Tag the release merge.
+      # ran CI at all (for example one pushed by a workflow with its own token,
+      # which starts no workflows). Tag the release merge.
       # The script runs from the checked-out ref, before the tag is checked
       # out, so a manual run for an older tag still has it.
       - name: Resolve the tagged commit

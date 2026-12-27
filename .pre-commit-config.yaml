@@ -72,6 +72,33 @@ repos:
         require_serial: true
         files: ^(src/|ESPHOME/components/everblu_meter/|ESPHOME/prepare-component-release\.sh)
 
+  # --- Markdown: tables of contents (doctoc) ---
+  # Regenerates the TOC between the doctoc markers in the two READMEs, on
+  # commit and through pre-commit.ci's autofix on pull requests. This replaces
+  # a workflow that pushed TOC commits straight to main and develop, which the
+  # required "CI passed" check would block. doctoc adds a TOC to any Markdown
+  # file without markers, hence the files filter. The options match what the
+  # old workflow produced, so existing TOCs are unchanged.
+  #
+  # doctoc needs LF input: on CRLF it adds a blank line per update, which
+  # markdownlint rejects. .gitattributes makes the READMEs LF in new checkouts,
+  # and mixed-line-ending converts CRLF copies left in older clones before
+  # doctoc runs. It is scoped to the two READMEs because *.ps1 files are
+  # deliberately CRLF (see the note on the pre-commit-hooks repo below).
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: mixed-line-ending
+        name: README line endings (LF for doctoc)
+        args: [--fix=lf]
+        files: ^(README\.md|ESPHOME/README\.md)$
+  - repo: https://github.com/thlorenz/doctoc
+    rev: v2.5.0
+    hooks:
+      - id: doctoc
+        args: [--github, --maxlevel, "3", --title, "**Table of Contents**"]
+        files: ^(README\.md|ESPHOME/README\.md)$
+
   # --- Markdown: markdownlint-cli2 (rules in .markdownlint-cli2.yaml) ---
   # Node-based hook; pre-commit / pre-commit.ci provision Node automatically.
   # The check runs on any commit that stages a .md file and only reports; the
