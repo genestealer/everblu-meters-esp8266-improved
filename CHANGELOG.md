@@ -31,7 +31,8 @@ Releases are created manually by tagging commits with version tags matching `v*.
 
 ### Fixed
 
-- Skip Codecov uploads when no token is configured; expose the token only to the upload action.
+- Skip Codecov uploads when no token is configured.
+- Drop the unused `pull-requests: write` permission from `memory-and-size.yml` and `security-events: write` from `dependency-check.yml`.
 - Test the current repository and branch in the ESPHome git smoke test, including forks.
 - Make the component release script work with macOS sed.
 - ESPHome gas meters now report volume in m³ using `gas_volume_divisor` ([#189](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/189)). With the default divisor of 100, a reading of 81415 drops to 814.15 m³. Home Assistant treats the drop as a meter reset in long-term statistics. Remove any filter that already divides the reading.
