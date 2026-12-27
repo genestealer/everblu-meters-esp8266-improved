@@ -1,4 +1,6 @@
-# Configuration for markdownlint-cli2 (run via pre-commit / pre-commit.ci).
+# Configuration for markdownlint-cli2. The pre-commit hook is manual-only and
+# pre-commit.ci skips it; run it with:
+#   pre-commit run markdownlint-cli2 --hook-stage manual --all-files
 # Rule reference: https://github.com/DavidAnson/markdownlint/blob/main/doc/Rules.md
 #
 # Generated output and vendored material are excluded here (and in
@@ -7,9 +9,9 @@
 #   - docs/datasheets/   : vendored datasheets / captures
 
 # Auto-fix the mechanically fixable issues in place (trailing whitespace,
-# blank-line spacing, list markers, ordered-list numbering, etc.). pre-commit.ci
-# (autofix_prs: true in .pre-commit-config.yaml) commits these fixes on PRs;
-# any remaining non-fixable violations are still reported and fail the check.
+# blank-line spacing, list markers, ordered-list numbering, etc.). Review the
+# changes before committing them; any remaining non-fixable violations are
+# still reported and fail the run.
 fix: true
 
 config:
@@ -34,6 +36,10 @@ config:
 
 globs:
   - "**/*.md"
+
+# Skip git-ignored paths (.pio/, .venv/, temp/, private-notes/ ...): fix: true
+# would otherwise rewrite library READMEs and private files.
+gitignore: true
 
 ignores:
   - "ESPHOME-release/**"

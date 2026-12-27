@@ -82,6 +82,11 @@ repos:
     hooks:
       - id: markdownlint-cli2
         stages: [manual]
+        # The config's globs already pick the files. Passing filenames as well
+        # makes pre-commit start several copies that fix the same files at
+        # once, and some of them crash.
+        pass_filenames: false
+        require_serial: true
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
