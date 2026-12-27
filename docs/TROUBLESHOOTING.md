@@ -63,7 +63,7 @@ Turn on hex dumps to see the raw decoded frame:
 - ESPHome: `debug_cc1101: true`
 - MQTT firmware: `#define DEBUG_CC1101 1`
 
-Then follow [TROUBLESHOOTING_CORRUPTED_READINGS.md](TROUBLESHOOTING_CORRUPTED_READINGS.md), which walks through decoding the bytes and comparing them with the meter's display. How the firmware screens frames before publishing is described in [FRAME_VALIDATION.md](FRAME_VALIDATION.md).
+Capture one read with the hex dump on and open an issue (see [Still stuck](#still-stuck)), giving the volume shown on the meter's display. How the firmware screens frames before publishing is described in [FRAME_VALIDATION.md](FRAME_VALIDATION.md).
 
 ## GDO2 build or validation error
 

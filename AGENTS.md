@@ -29,7 +29,16 @@ Reads Itron/Actaris EverBlu Cyble water and gas meters through a CC1101 433 MHz 
 | `tests/esphome/` | pytest tests for the ESPHome component |
 | `.github/scripts/` | Python scripts the workflows run (CI gate, ESPHome release watch); tested by `tests/ci/` |
 | `scripts/agents/` | Claims, git-guard and worktree scripts for agents working in parallel (Node 22.18+). Settings in `parallel-agents.json` |
-| `docs/` | Design notes, datasheets and analysis. Not shipped |
+| `docs/` | User guides and technical reference. Not shipped. Index: `docs/README.md` |
+| `docs/archive/` | Old reviews, reports and superseded guides, kept as a record. They do not describe the current code |
+| `docs/datasheets/` | Reference material by source: originals in each `source/`, generated Markdown beside them (`scripts/convert_references.py`). Not covered by the MIT licence |
+| `THIRD_PARTY_NOTICES.md` | Third-party material and the `radian_trx`-derived parts of `src/core/` |
+
+## Reading the documentation
+
+- Start at `docs/README.md` and open only the pages the task needs.
+- For CC1101 or meter details, search the Markdown in `docs/datasheets/` and check figures against the original in `source/`.
+- Open `docs/archive/` only for history (why something was done). Do not treat it as describing the current code.
 
 ## Architecture
 
@@ -49,6 +58,7 @@ Reads Itron/Actaris EverBlu Cyble water and gas meters through a CC1101 433 MHz 
 | Validate or build an ESPHome config | `esphome config <file>.yaml`, `esphome compile <file>.yaml` |
 | Lint and format | `pre-commit run --all-files` (ruff, yamllint, clang-format) |
 | Regenerate `ESPHOME-release/` | `./ESPHOME/prepare-component-release.ps1` (Windows) or `bash ./ESPHOME/prepare-component-release.sh` |
+| Regenerate the Markdown copies in `docs/datasheets/` | `pip install -r scripts/requirements-docs.txt` once (large: includes PyTorch), then `python scripts/convert_references.py`. `--check` fails if any copy is out of date |
 | Git guard tests | `node --test scripts/agents/git-guard.test.ts` |
 
 ## Branches and releases
