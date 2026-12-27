@@ -114,7 +114,7 @@ cooldowns are exercised instantly and deterministically. Nothing ever sleeps.
 # One-off: install the tooling (platformio, pytest, esphome, gcovr, ruff)
 pip install -r scripts/requirements-dev.txt
 
-# Everything CI runs, in the same order
+# Most of what CI runs
 ./scripts/run-tests.ps1            # host suites only (a few seconds)
 ./scripts/run-tests.ps1 -Build     # also compile both firmware targets
 ./scripts/run-tests.ps1 -Esphome   # also regenerate ESPHOME-release/ and esphome compile it (minutes)

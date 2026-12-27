@@ -1,7 +1,8 @@
 # run-tests.ps1
 # Runs the host tests, the ESPHome config tests and (with -Build) the firmware
 # builds, without any hardware. -Esphome and -Lint add the ESPHome compile and
-# ruff checks that CI also runs.
+# ruff checks that CI also runs. CI runs more than this script: cppcheck,
+# clang-format, the ESPHOME-release/ sync check and builds for more boards.
 #
 #   ./scripts/run-tests.ps1              # host test suites only (fast)
 #   ./scripts/run-tests.ps1 -Build       # also compile both firmware targets
