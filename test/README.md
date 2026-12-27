@@ -34,6 +34,7 @@ Pure logic tests for the platform-neutral parts of the firmware.
 - `test_schedule_manager.cpp` - reading days, UTC/local conversion, clamping, auto-alignment to the meter wake window
 - `test_utils.cpp` - CRC-16/KERMIT correctness, determinism and bit-flip detection
 - `test_meter_history.cpp` - monthly usage maths, meter-reset handling, the history JSON payload
+- `test_delayed_calls.cpp` - the MQTT build's delayed call queue: firing on time across the `millis()` wrap, order, calls that queue themselves again
 - `test_runner.cpp` - the single Unity entry point; every test case is registered here
 
 ### `test_native_meter_reader/`
