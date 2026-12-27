@@ -25,7 +25,7 @@ Releases are created manually by tagging commits with version tags matching `v*.
 
 ### Removed
 
-- **`scripts/hooks/pre-commit` and `scripts/install-hooks.ps1`**: the old Git hook regenerated `ESPHOME-release/` with the PowerShell script, alongside the pre-commit framework's `esphome-release-sync` hook, which uses the shell script that the CI sync check runs. Only the pre-commit framework hook remains. Anyone who installed the old hook should run `pre-commit install --overwrite`.
+- **`scripts/hooks/pre-commit` and `scripts/install-hooks.ps1`**: the old Git hook regenerated `ESPHOME-release/` with the PowerShell script, alongside the pre-commit framework's `esphome-release-sync` hook, which uses the shell script that the CI sync check runs. Only the pre-commit framework hook remains. Anyone who installed the old hook should run `pre-commit install --overwrite`. `.gitignore` now also ignores the empty `__pycache__` file the shell script creates, which the hook would otherwise leave untracked in `ESPHOME-release/` for the next `git add` to pick up. The `markdownlint-cli2` hook is now manual-only (`pre-commit run markdownlint-cli2 --hook-stage manual --all-files`): it lints and fixes every `.md` in the repo, so on commit it rewrote unrelated files and failed. pre-commit.ci already skipped it.
 
 ## [v3.6.0] - 2026-12-26
 

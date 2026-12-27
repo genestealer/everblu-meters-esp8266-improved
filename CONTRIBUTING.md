@@ -116,6 +116,13 @@ Run it across the whole repo at any time:
 pre-commit run --all-files
 ```
 
+markdownlint only runs when asked, because it fixes every `.md` in the repo in place. Review its
+changes before committing them:
+
+```bash
+pre-commit run markdownlint-cli2 --hook-stage manual --all-files
+```
+
 For C++ only, you can also use the helper scripts (no pre-commit required):
 
 ```powershell
