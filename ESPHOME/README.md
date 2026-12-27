@@ -574,7 +574,7 @@ EverbluMeterComponent (ESPHome)
 
 - **volume** - Current meter reading (L or m³)
 - **battery** - Estimated battery life (months)
-- **counter** - Alternative volume counter
+- **counter** - Meter's read counter (wraps from 255 to 0)
 - **rssi** / **rssi_percentage** - Radio signal strength. `rssi_percentage` maps -120 to -40 dBm onto 0-100%; the scale is an arbitrary display convenience so Home Assistant can show a signal bar, not a calibrated measurement. Judge link quality from the dBm and LQI values instead.
 - **lqi** / **lqi_percentage** - Link quality indicator (raw `lqi` is 0-127 where *lower is better*; `lqi_percentage` inverts this so higher % = better link)
 - **meter_clock_offset** - Minutes the meter's clock is ahead (+) or behind (-) real local time (diagnostic). Not published until a read has both a meter clock and a set ESPHome time
