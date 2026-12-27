@@ -157,11 +157,12 @@ static bool g_isScheduledRead = false;
 // occurrence.
 static int g_lastScheduledReadDateKey = -1;
 
-// Date key of an occurrence that was due but deferred by a cooldown or a running
-// scan, or -1 if none is owed. A staged scan can outlast the scheduled minute, so
-// re-sampling the clock once it finishes would no longer match and the day would
-// be skipped; the occurrence is remembered instead and serviced when the blocker
-// clears. Cleared on the day rolling over, since that occurrence is then gone.
+// Date key of an occurrence that was due but deferred by a cooldown, a running
+// scan or a read still retrying, or -1 if none is owed. A staged scan can
+// outlast the scheduled minute, so re-sampling the clock once it finishes would
+// no longer match and the day would be skipped; the occurrence is remembered
+// instead and serviced when the blocker clears. Cleared on the day rolling over,
+// since that occurrence is then gone.
 static int g_pendingScheduledReadDateKey = -1;
 
 // Wake window from the last successful read, corrected for the meter's own
@@ -1029,8 +1030,10 @@ void onScheduled()
     // A running scan owns the radio and onUpdateData() would return immediately.
     // Defer without latching the day, as for cooldown, so the read still fires
     // once the scan finishes however long that takes. A queued confirmation read
-    // defers it too: it serves this occurrence if it succeeds.
-    if (FrequencyManager::isScanInProgress() || g_confirmationQueued)
+    // defers it too: it serves this occurrence if it succeeds. So does a read that
+    // is still retrying, such as a manual read in the seconds before a queued
+    // confirmation read: reading here would reset its retry count mid-sequence.
+    if (FrequencyManager::isScanInProgress() || g_confirmationQueued || _retry > 0)
     {
       g_pendingScheduledReadDateKey = today;
       executeDelayed(500, onScheduled);
