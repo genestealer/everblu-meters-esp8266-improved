@@ -116,12 +116,13 @@ Run it across the whole repo at any time:
 pre-commit run --all-files
 ```
 
-markdownlint only runs when asked, because it checks every tracked `.md` in the repo and some
-older files still have issues. The first command reports; the second fixes what it can in
-place, so review its changes before committing them:
+markdownlint checks every tracked `.md` in the repo (apart from generated files and
+third-party copies) whenever a commit stages a `.md` file, and stops the commit if it finds an
+issue. It only reports. To fix what it can in place, run the fix hook and review its changes
+before committing them:
 
 ```bash
-pre-commit run markdownlint-check --hook-stage manual --all-files
+pre-commit run markdownlint-check --all-files
 pre-commit run markdownlint-fix --hook-stage manual --all-files
 ```
 

@@ -11,7 +11,7 @@ The main agent never reviews the PR itself. It starts a review agent, then check
 
 ## 1. Collect the PR facts
 
-```
+```powershell
 gh pr view N -R genestealer/everblu-meters-esp8266-improved --json number,title,body,baseRefName,headRefName,headRefOid
 ```
 
