@@ -82,3 +82,6 @@ issue-58-reply.md
 .cache_ggshield
 
 .github/skills/reverse-engineer-anything
+
+# Per-worktree settings written by scripts/agents/worktree.ts
+.worktree.json
