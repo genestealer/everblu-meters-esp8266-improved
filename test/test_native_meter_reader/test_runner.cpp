@@ -74,6 +74,7 @@ void test_recovery_scan_ignores_replies_without_a_volume();
 void test_freq_reset_reports_a_refused_legacy_erase(void);
 void test_freq_meter_calibrations_survive_a_reboot_on_esp8266_preferences(void);
 void test_freq_offset_outside_the_limit_is_not_saved(void);
+void test_freq_offset_at_the_limit_is_saved(void);
 void test_a_radio_fault_that_starts_a_recovery_scan_shows_the_scan(void);
 void test_freq_legacy_offset_is_adopted_on_esp8266_preferences(void);
 void test_auto_scan_on_failure_is_rearmed_by_the_next_scheduled_read(void);
@@ -103,6 +104,15 @@ void test_boot_scan_runs_once_when_the_meter_has_no_stored_calibration(void);
 void test_boot_scan_is_skipped_when_a_calibration_is_already_stored(void);
 void test_a_recovery_scan_stays_local_and_reports_itself_as_such(void);
 void test_a_radio_fault_fails_the_read_before_the_meter_is_contacted(void);
+void test_a_recovery_scan_that_cannot_retune_reports_the_radio_unavailable(void);
+void test_a_recovery_scan_that_retunes_the_radio_marks_it_connected_again(void);
+void test_stop_during_another_meters_scan_still_cancels_this_meters_retries(void);
+void test_a_confirmation_read_stands_in_for_the_scheduled_read_it_held_up(void);
+void test_manual_reads_rearm_the_recovery_scan_when_scheduled_readings_are_off(void);
+void test_initial_read_waits_while_another_meters_scan_holds_the_radio(void);
+void test_initial_read_waits_for_the_clock(void);
+void test_a_failed_confirmation_after_a_manual_scan_starts_no_recovery_scan(void);
+void test_a_failed_confirmation_after_a_recovery_scan_counts_one_failed_read(void);
 
 // test_frequency_manager.cpp
 void test_freq_begin_without_callbacks_is_refused(void);
@@ -223,6 +233,15 @@ int main(int, char **)
     RUN_TEST(test_boot_scan_is_skipped_when_a_calibration_is_already_stored);
     RUN_TEST(test_a_recovery_scan_stays_local_and_reports_itself_as_such);
     RUN_TEST(test_a_radio_fault_fails_the_read_before_the_meter_is_contacted);
+    RUN_TEST(test_a_recovery_scan_that_cannot_retune_reports_the_radio_unavailable);
+    RUN_TEST(test_a_recovery_scan_that_retunes_the_radio_marks_it_connected_again);
+    RUN_TEST(test_stop_during_another_meters_scan_still_cancels_this_meters_retries);
+    RUN_TEST(test_a_confirmation_read_stands_in_for_the_scheduled_read_it_held_up);
+    RUN_TEST(test_manual_reads_rearm_the_recovery_scan_when_scheduled_readings_are_off);
+    RUN_TEST(test_initial_read_waits_while_another_meters_scan_holds_the_radio);
+    RUN_TEST(test_initial_read_waits_for_the_clock);
+    RUN_TEST(test_a_failed_confirmation_after_a_manual_scan_starts_no_recovery_scan);
+    RUN_TEST(test_a_failed_confirmation_after_a_recovery_scan_counts_one_failed_read);
 
     // FrequencyManager
     RUN_TEST(test_freq_begin_without_callbacks_is_refused);
@@ -286,6 +305,7 @@ int main(int, char **)
     RUN_TEST(test_freq_meter_calibrations_survive_a_reboot_on_esp8266_preferences);
     RUN_TEST(test_freq_legacy_offset_is_adopted_on_esp8266_preferences);
     RUN_TEST(test_freq_offset_outside_the_limit_is_not_saved);
+    RUN_TEST(test_freq_offset_at_the_limit_is_saved);
     RUN_TEST(test_a_radio_fault_that_starts_a_recovery_scan_shows_the_scan);
 
     return UNITY_END();

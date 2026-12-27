@@ -347,11 +347,10 @@ void EverbluMeterComponent::loop() {
 
     // Optionally kick off a first read once time is synced so users see data without waiting
     // Controlled by initial_read_on_boot_ (default: disabled to avoid boot-time blocking when meter is absent)
-    if (this->initial_read_on_boot_ && !this->initial_read_triggered_ && this->meter_initialized_ &&
-        !FrequencyManager::isScanInProgress() && this->time_provider_ != nullptr &&
-        this->time_provider_->isTimeSynced()) {
+    // The reader takes it once the clock is set and no scan holds the radio (#209).
+    if (this->initial_read_on_boot_ && !this->initial_read_triggered_ && this->meter_initialized_) {
       this->initial_read_triggered_ = true;
-      this->meter_reader_->triggerReading(false);
+      this->meter_reader_->requestInitialRead();
     }
 
     // Measure how long the radio read path blocks the ESPHome main loop. An active

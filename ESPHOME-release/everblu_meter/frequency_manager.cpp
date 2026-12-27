@@ -181,12 +181,20 @@ void FrequencyManager::startSweep(float centre, float range, float step)
 
 void FrequencyManager::beginDeepFrequencyScan(float range, float step, StatusCallback callback)
 {
-    if (isScanInProgress()) return;
+    if (!prepareScan(range, step, callback)) return;
+    startSweep(getBaseFrequency(), range, step);
+    reportPhase("Wide acquisition");
+}
+
+// Shared set-up for every scan; the caller chooses the first sweep and reports it.
+bool FrequencyManager::prepareScan(float range, float step, StatusCallback callback)
+{
+    if (isScanInProgress()) return false;
     s_lastScanOutcome = ScanOutcome::None;
     if (!validateCallbacks() || !std::isfinite(range) || !std::isfinite(step) || range <= 0 || step <= 0)
     {
         s_lastScanOutcome = ScanOutcome::Aborted;
-        return;
+        return false;
     }
     s_scan = ScanState{};
     s_scan.statusCallback = callback;
@@ -203,8 +211,7 @@ void FrequencyManager::beginDeepFrequencyScan(float range, float step, StatusCal
     // retry. Starting fine already means there is nothing finer to fall back to.
     s_scan.finerFallback = step > 0.0025f;
     resetAdaptiveTracking();
-    startSweep(getBaseFrequency(), range, step);
-    reportPhase("Wide acquisition");
+    return true;
 }
 
 // Recovery starts where the meter was last heard rather than at the configured base,
@@ -212,9 +219,7 @@ void FrequencyManager::beginDeepFrequencyScan(float range, float step, StatusCal
 // local window is empty, so larger drift still recovers without manual intervention.
 void FrequencyManager::beginRecoveryScan(StatusCallback callback)
 {
-    if (isScanInProgress()) return;
-    beginDeepFrequencyScan(0.020f, 0.001f, callback);
-    if (!isScanInProgress()) return;
+    if (!prepareScan(0.020f, 0.001f, callback)) return;
     s_scan.expandOnMiss = true;
     startSweep(getTunedFrequency(), 0.020f, 0.001f);
     // Ask where the meter last answered first, then step outward, alternating sides.

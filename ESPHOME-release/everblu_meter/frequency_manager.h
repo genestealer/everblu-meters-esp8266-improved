@@ -349,6 +349,7 @@ private:
     static void reportPhase(const char *message);
 
     // Scan state machine helpers
+    static bool prepareScan(float range, float step, StatusCallback callback);
     static void startSweep(float centre, float range, float step);
     static bool readAt(float frequency, tmeter_data &data);
     static void record(Quality &quality, const tmeter_data &data);
