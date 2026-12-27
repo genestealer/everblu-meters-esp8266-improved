@@ -4,7 +4,7 @@
  *
  * This header defines the interface for communicating with Everblu Cyble
  * water and gas meters using the CC1101 sub-GHz radio transceiver and the RADIAN protocol.
- * Supports adaptive frequency tracking and historical data extraction.
+ * Supports frequency calibration and historical data extraction.
  */
 
 #ifndef __CC1101_H__
@@ -326,7 +326,7 @@ struct tmeter_data
   int rssi;               // Radio Signal Strength Indicator (raw value)
   int rssi_dbm;           // RSSI converted to dBm
   int lqi;                // Link Quality Indicator (0-127, lower is better; CRC_OK bit masked)
-  int8_t freqest;         // Frequency offset estimate from CC1101 for adaptive tracking
+  int8_t freqest;         // Frequency offset estimate from CC1101 at frame sync (diagnostic only)
   uint32_t history[13];   // Monthly historical readings (13 months), index 0 = oldest, 12 = most recent
   bool history_available; // True if historical data was successfully extracted
   char meter_time[32];    // Meter real-time clock "YYYY-MM-DD HH:MM:SS" (empty if not decoded)
@@ -338,8 +338,8 @@ struct tmeter_data
  * @brief Set the CC1101 radio frequency in MHz
  *
  * Configures the CC1101 transceiver to operate at the specified frequency.
- * Used for fine-tuning frequency to match meter transmissions or for
- * adaptive frequency tracking.
+ * Used for fine-tuning frequency to match meter transmissions, for example
+ * during a frequency scan.
  *
  * @param mhz Frequency in MHz (typically around 433.82 MHz for Cyble meters)
  */
