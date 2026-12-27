@@ -48,7 +48,8 @@ export function risk(sub: string, args: string[]): string | null {
         return "force-removes a worktree, losing its uncommitted work. Use node scripts/agents/worktree.ts remove <name>.";
       break;
     case "branch":
-      if (has("-D") || (has("-d", "--delete") && has("-f", "--force"))) return "deletes a branch even if it isn't merged.";
+      if (shortFlags(args, "D") || ((has("--delete") || shortFlags(args, "d")) && (has("--force") || shortFlags(args, "f"))))
+        return "deletes a branch even if it isn't merged.";
       break;
   }
   return null;
@@ -72,7 +73,9 @@ export function check(command: string): string | null {
   return null;
 }
 
-export function decide(payload: string): object {
+export function decide(payload: string, env: NodeJS.ProcessEnv = process.env): object {
+  // Copilot cloud agent jobs run alone in a throwaway sandbox, and there "ask" counts as "deny".
+  if (env.COPILOT_AGENT_PROMPT !== undefined) return {};
   try {
     const event = JSON.parse(payload);
     let args = event.toolArgs ?? event.tool_input;

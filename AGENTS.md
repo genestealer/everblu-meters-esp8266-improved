@@ -49,6 +49,7 @@ Reads Itron/Actaris EverBlu Cyble water and gas meters through a CC1101 433 MHz 
 | Validate or build an ESPHome config | `esphome config <file>.yaml`, `esphome compile <file>.yaml` |
 | Lint and format | `pre-commit run --all-files` (ruff, yamllint, clang-format) |
 | Regenerate `ESPHOME-release/` | `./ESPHOME/prepare-component-release.ps1` (Windows) or `bash ./ESPHOME/prepare-component-release.sh` |
+| Git guard tests | `node --test scripts/agents/git-guard.test.ts` |
 
 ## Branches and releases
 
@@ -85,7 +86,7 @@ Several agents may work in this repository at the same time. The scripts are in 
 - Before editing, run `node scripts/agents/claim.ts` and keep off other agents' files. A hook also lists the claims when a chat starts. If you need one of their files, ask the maintainer.
 - Claim your files before editing: `node scripts/agents/claim.ts add <name> "<task>" <files or folders>`. Claim specific files or narrow folders, not whole source trees. If it warns about an overlap, stop and ask the maintainer. Release the claim once your work is committed: `node scripts/agents/claim.ts release <name>`.
 - Big or long tasks, or when another agent is busy in the main folder: `node scripts/agents/worktree.ts new <name> "<task>"` makes a separate folder on branch `agent/<name>`, started from local `develop`, with `include/private.h` copied in. Work and commit there. Then `git fetch origin`, `git rebase origin/develop`, push the branch and open a PR into `develop`; the merge checklist above applies. Do not use `worktree.ts finish`: it fast-forwards local `develop`, which then no longer matches the squash merge on GitHub. Once the PR is merged, `node scripts/agents/worktree.ts remove <name>` deletes the folder and releases the claim. It keeps the branch, because git does not count a squash merge as merged, so delete it with `git branch -D agent/<name>`. Never delete a worktree by hand.
-- Stage only your own files; never `git add -A` or `git add .`. The git-guard hook asks the maintainer before git commands that could take in or throw away someone else's uncommitted work.
+- Stage only your own files; never `git add -A` or `git add .`. The git-guard hook asks the maintainer before git commands that could take in or throw away someone else's uncommitted work. It lets everything through in Copilot cloud agent jobs, which run alone in a throwaway sandbox where an "ask" would count as a refusal.
 - Commit as soon as your checks pass, so a stale copy of a file (for example, restored by a closed chat) cannot silently undo your work.
 - If `git status` shows changes you did not make, stop and ask before committing or restoring.
 
