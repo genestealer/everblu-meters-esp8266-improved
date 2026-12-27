@@ -12,6 +12,21 @@ Releases are created manually by tagging commits with version tags matching `v*.
 - Keep PR coverage explicit per release so branch-only work is auditable against merge history.
 - Add new versions below, not above this section.
 
+## [Unreleased]
+
+### Added
+
+- **`scripts/run-tests.ps1 -Esphome` and `-Lint`**: `-Esphome` runs `esphome compile` on four of the CI test configs (every option on ESP8266, two meters, no `api:` and ESP32) and builds in the temp folder so a checkout in Google Drive or OneDrive does not fail with "Access is denied". `-Lint` runs `ruff check` and `ruff format --check` as the code-quality workflow does. `-All` now includes both, and `ruff` is in `scripts/requirements-dev.txt`.
+
+### Fixed
+
+- **ESPHome compile on Windows for ESP32**: `src/core/utils.cpp` used `time()`, `localtime()` and `strftime()` without including `<time.h>`. On Linux ESPHome's precompiled header supplied it, but ESPHome skips that header on Windows, so `esphome compile` of an ESP32 config failed there.
+- **`native_cc1101` test with a placeholder `private.h`**: `test_get_meter_data_resolves_the_configured_meter_code` failed when `include/private.h` held the template's `xx-xxxxxxx-xxx` meter code, which a fresh checkout or worktree needs for the firmware builds. The test now expects "not attempted" for a code the driver cannot parse, as the driver reports.
+
+### Removed
+
+- **`scripts/hooks/pre-commit` and `scripts/install-hooks.ps1`**: the old Git hook regenerated `ESPHOME-release/` with the PowerShell script, alongside the pre-commit framework's `esphome-release-sync` hook, which uses the shell script that the CI sync check runs. Only the pre-commit framework hook remains. Anyone who installed the old hook should run `pre-commit install --overwrite`.
+
 ## [v3.6.0] - 2026-12-26
 
 ### AI Metadata

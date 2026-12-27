@@ -57,8 +57,9 @@ If an item is genuinely untestable in the host harness (for example a branch tha
 Run the checks, do not assume them:
 
 ```powershell
-./scripts/run-tests.ps1          # host suites
-./scripts/run-tests.ps1 -Build   # add this when src/ or the component changed
+./scripts/run-tests.ps1                   # host suites
+./scripts/run-tests.ps1 -Build -Esphome   # add these when src/ or the component changed
+./scripts/run-tests.ps1 -Lint             # add this when Python changed
 ```
 
 Then, as applicable:

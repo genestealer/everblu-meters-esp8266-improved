@@ -28,6 +28,7 @@
 #include "logging.h"	 // Cross-platform logging
 
 #include <string.h>
+#include <time.h>
 
 // When true, echo_debug() output is suppressed (see utils.h).
 bool g_echo_debug_quiet = false;
