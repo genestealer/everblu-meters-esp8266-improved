@@ -29,6 +29,7 @@
 #include "core/cc1101.h"               // CC1101 RF transceiver and meter data
 #include "core/meter_code_parser.h"    // Shared METER_CODE parser
 #include "core/utils.h"                 // Utility functions
+#include "core/delayed_calls.h"         // Delayed calls that survive the millis() wrap
 #include "services/schedule_manager.h"  // Schedule management
 #include "services/meter_history.h"      // Shared historical data processing (JSON + serial)
 #include "services/frequency_manager.h" // Shared frequency calibration (scan/adaptive/storage)
@@ -151,9 +152,9 @@ static bool g_isScheduledRead = false;
 
 // Year-aware date key (see ScheduleManager::dateKey) of the last scheduled read,
 // or -1 if none yet. Guards the scheduled read to once per day across the whole
-// scheduled minute (see onScheduled). onScheduled() is re-armed on every reconnect,
-// so several poll chains can run at once; this latch keeps them collectively to a
-// single read per occurrence.
+// scheduled minute (see onScheduled). onScheduled() polls every 500 ms and once
+// more on every reconnect; this latch keeps those polls to a single read per
+// occurrence.
 static int g_lastScheduledReadDateKey = -1;
 
 // Date key of an occurrence that was due but deferred by a cooldown or a running
@@ -327,6 +328,20 @@ bool g_scanActive = false;
 bool g_scanRetryRead = false;
 float g_offsetBeforeScan = 0.0f; // Offset when the running scan started, to spot a real change
 ReadFailure g_retryFailureReason = ReadFailure::None; // Most informative failure seen so far in the current retry sequence
+
+// Read retries, the scheduler's poll and the confirmation read after a scan.
+// EspMQTTClient::executeDelayed() is not safe across the millis() wrap (see
+// core/delayed_calls.h). Only onUpdateData and onScheduled are queued and a
+// pending callback is not queued twice, so the queue never holds more than two.
+static DelayedCalls<4> g_delayedCalls;
+
+static void executeDelayed(unsigned long delayMs, DelayedCalls<4>::Callback callback)
+{
+  if (!g_delayedCalls.schedule(millis(), delayMs, callback))
+  {
+    TS_PRINTLN("[ERROR] Delayed call queue full, call dropped");
+  }
+}
 
 // Non-blocking NTP synchronisation state. configTzTime() is kicked off in
 // onConnectionEstablished() and the clock is polled from loop() so MQTT
@@ -694,7 +709,7 @@ void onUpdateData()
       publishSub("last_error", lastErrorMessage, true);
       digitalWrite(LED_BUILTIN, HIGH); // Turn off LED
       // Use non-blocking callback instead of recursive call
-      mqtt.executeDelayed(5000, onUpdateData);
+      executeDelayed(5000, onUpdateData);
     }
     else
     {
@@ -958,7 +973,7 @@ void onScheduled()
   // arrives, so wait for the same minimum epoch pollNtpSync() uses.
   if (tnow < NTP_MIN_VALID_EPOCH)
   {
-    mqtt.executeDelayed(500, onScheduled);
+    executeDelayed(500, onScheduled);
     return;
   }
 
@@ -1003,7 +1018,7 @@ void onScheduled()
         mqtt.publish(topicBuffer, cooldownMsg, true);
       }
       g_pendingScheduledReadDateKey = today;
-      mqtt.executeDelayed(500, onScheduled);
+      executeDelayed(500, onScheduled);
       return;
     }
 
@@ -1018,12 +1033,12 @@ void onScheduled()
     if (FrequencyManager::isScanInProgress() || g_confirmationQueued)
     {
       g_pendingScheduledReadDateKey = today;
-      mqtt.executeDelayed(500, onScheduled);
+      executeDelayed(500, onScheduled);
       return;
     }
 
     // Mark today serviced so this occurrence reads exactly once, even if another
-    // poll (or a second poll chain) observes the same minute.
+    // poll (or the one on a reconnect) observes the same minute.
     g_pendingScheduledReadDateKey = -1;
     g_lastScheduledReadDateKey = today;
 
@@ -1036,7 +1051,7 @@ void onScheduled()
     // Keep polling every 500 ms: the date key stops a second read today. A 23 hour
     // callback overshot tomorrow's time whenever this read ran late (cooldown or scan
     // deferral) or auto-align moved the time earlier. That day's read was then skipped.
-    mqtt.executeDelayed(500, onScheduled);
+    executeDelayed(500, onScheduled);
 
     EVB_PRINTLN("It is time to update data from meter :)");
 
@@ -1048,7 +1063,7 @@ void onScheduled()
   }
 
   // Check every 500 ms
-  mqtt.executeDelayed(500, onScheduled);
+  executeDelayed(500, onScheduled);
 }
 
 // ============================================================================
@@ -2332,6 +2347,9 @@ void pollNtpSync()
 void loop()
 {
   mqtt.loop();
+  // Serviced whatever the connection state, as EspMQTTClient did, and before the
+  // early return while a scan runs so the scheduler keeps polling.
+  g_delayedCalls.service(millis());
   ArduinoOTA.handle();
 #if WIFI_SERIAL_MONITOR_ENABLED
   wifiSerialLoop();
@@ -2378,7 +2396,7 @@ void loop()
         if (g_pendingScheduledReadDateKey != -1) g_isScheduledRead = true;
         g_confirmationQueued = true;
         _retry = max_retries - 1;
-        mqtt.executeDelayed(2000, onUpdateData);
+        executeDelayed(2000, onUpdateData);
       }
       g_scanRetryRead = false;
     }

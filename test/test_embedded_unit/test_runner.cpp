@@ -111,6 +111,14 @@ void test_hex_dump_handles_empty_and_null(void);
 void test_hex_dump_handles_exact_line_boundaries(void);
 void test_binary_dump_handles_a_full_radian_frame(void);
 
+// --- test_delayed_calls.cpp ---
+void test_delayed_call_fires_after_the_delay_not_before(void);
+void test_delayed_call_across_the_wrap_waits_for_the_delay(void);
+void test_delayed_call_due_before_the_wrap_fires_after_a_stall_across_it(void);
+void test_delayed_call_can_queue_itself_again(void);
+void test_delayed_calls_run_in_queue_order_and_once_each(void);
+void test_delayed_calls_report_a_full_queue(void);
+
 void setUp(void) {}
 
 void tearDown(void) {}
@@ -215,6 +223,13 @@ int main(int argc, char **argv)
     RUN_TEST(test_hex_dump_handles_empty_and_null);
     RUN_TEST(test_hex_dump_handles_exact_line_boundaries);
     RUN_TEST(test_binary_dump_handles_a_full_radian_frame);
+
+    RUN_TEST(test_delayed_call_fires_after_the_delay_not_before);
+    RUN_TEST(test_delayed_call_across_the_wrap_waits_for_the_delay);
+    RUN_TEST(test_delayed_call_due_before_the_wrap_fires_after_a_stall_across_it);
+    RUN_TEST(test_delayed_call_can_queue_itself_again);
+    RUN_TEST(test_delayed_calls_run_in_queue_order_and_once_each);
+    RUN_TEST(test_delayed_calls_report_a_full_queue);
 
     return UNITY_END();
 }

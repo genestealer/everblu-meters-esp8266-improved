@@ -57,6 +57,7 @@ Releases are created manually by tagging commits with version tags matching `v*.
 - **MQTT Frequency Scan and Stop Frequency Scan buttons** have `avty_t` and `obj_id` in their discovery entries like the other buttons, so they go unavailable with the device.
 - **The ESPHome Scan button is refused while a scan or a read is running** and logs the press, like the other buttons.
 - **Log messages**: a recovery scan no longer reports `Wide acquisition` before `Local acquisition`; a refused scan request says whether a scan, a read or an uninitialised reader stopped it; the MQTT start-up log shows the stored offset when `AUTO_SCAN_ENABLED=0` instead of claiming 0.0 MHz; the ESPHome sensor count logs `time_start` and `time_end` as text sensors.
+- **MQTT delayed calls across the `millis()` wrap.** Read retries, the scheduler's 500 ms poll and the confirmation read after a scan used EspMQTTClient's `executeDelayed()`, whose due time overflows every 49.7 days. A call queued just before the wrap ran at once, and one due just before it waited another 49.7 days if the loop was busy across it: scheduled reads stopped, or a retry count left above zero refused scans and the reset and diagnostic commands. A fixed-size queue in `src/core/delayed_calls.h` now runs them, with host tests. A call already queued is not queued again, so each reconnect no longer adds another 500 ms poll chain.
 
 ### Removed
 
