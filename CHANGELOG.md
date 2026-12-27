@@ -23,6 +23,7 @@ Releases are created manually by tagging commits with version tags matching `v*.
 
 ### Changed
 
+- **pre-commit**: markdownlint-cli2 updated to v0.24.2 (the bump from pre-commit.ci's #169). pre-commit.ci's monthly autoupdate PRs now target `develop` (`autoupdate_branch`); pre-commit.ci reads that setting from `main`, so it applies from the next release.
 - **Release workflow**: waits for CI on the tagged commit and does not publish if a run failed or the commit ran no CI. Uses `release_notes/RELEASE_NOTES_vX.Y.Z.md` as the release body when it exists, and creates the release with `gh` instead of `softprops/action-gh-release@v1`, whose Node runtime GitHub no longer supports.
 - **CodeQL** also runs on pull requests into `main` and `develop`.
 - **ESPHome pull request checks** also compile `test.esp32-ard`, so an ESP32-only break is caught before merge.
@@ -31,6 +32,7 @@ Releases are created manually by tagging commits with version tags matching `v*.
 
 ### Fixed
 
+- Restore ESPHome 2026.1/2026.2 compilation by using the API state-subscription query available before 2026.3. Home Assistant readiness still requires a state subscription, not just an API connection.
 - Skip Codecov uploads when no token is configured.
 - Drop the unused `pull-requests: write` permission from `memory-and-size.yml` and `security-events: write` from `dependency-check.yml`.
 - Test the current repository and branch in the ESPHome git smoke test, including forks.
