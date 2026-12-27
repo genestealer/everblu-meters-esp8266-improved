@@ -65,7 +65,7 @@ Repo checks (do all of them)
 Evidence
 - Run the host tests for the areas changed, for example `pio test -e native -f test_native_meter_reader`. Tool paths: <PlatformIO, GCC and Python (pytest, esphome) paths, or "on PATH">.
 - For up to five conditions the change adds, invert one, run the relevant suite, then restore with `git checkout -- <file>`. A mutation that stays green is a finding.
-- Some tools rewrite files (markdownlint-fix, ruff --fix, clang-format -i, the release prepare script). After running one, restore with `git checkout -- .` in the worktree and confirm `git status --short` is empty.
+- Some tools rewrite files (markdownlint-fix, ruff --fix, clang-format -i, the release prepare script). After running one, restore with `git checkout -- .` in the worktree and confirm `git status --short` is empty. The git-guard hook asks before `git checkout -- .`; that prompt is caused by you, so wait for the answer.
 - Save each run's output to "$env:TEMP\review-pr<N>-<name>.txt" and quote its summary line. Never report a run whose log you did not read.
 
 Report
@@ -76,7 +76,7 @@ Report
 5. Confirm you read and followed .github/skills/code-review-and-quality/SKILL.md, and list which of its steps you applied.
 Zero findings is a valid result. Do not invent one.
 
-Finally remove the worktree: git worktree remove --force "$env:TEMP\review-pr<N>". If that fails with "Filename too long" or "Permission denied", delete the folder with cmd /c "rd /s /q \\?\<full path>", clear the read-only attribute on .git\worktrees\review-pr<N> in the main checkout, delete that folder and run git worktree prune.
+Finally remove the worktree: git worktree remove "$env:TEMP\review-pr<N>" (without --force: git-ignored files such as include/private.h and .pio do not stop it). If it refuses because of changes, restore them with git checkout -- . first. If it fails with "Filename too long" or "Permission denied", delete the folder with cmd /c "rd /s /q \\?\<full path>", clear the read-only attribute on .git\worktrees\review-pr<N> in the main checkout, delete that folder and run git worktree prune.
 ````
 
 ## 3. Check the report before showing it

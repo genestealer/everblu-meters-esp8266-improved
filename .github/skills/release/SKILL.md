@@ -151,12 +151,14 @@ If the ESPHome component's C++ changed, also check formatting:
 ./ESPHOME/format-component.ps1
 ```
 
-Then commit:
+Then commit. Stage the release files by name, never with `git add -A`: another agent may have uncommitted work in the same checkout. Check `git status --short` first and stage only what this release changed:
 
 ```powershell
-git add -A
+git add -- src/core/version.h CHANGELOG.md release_notes/RELEASE_NOTES_vX.Y.Z.md ESPHOME-release/
 git commit -m "Release vX.Y.Z"
 ```
+
+Add any component files that `format-component.ps1` reformatted. If `git status` shows changes you did not make, stop and ask.
 
 Do not push yet.
 

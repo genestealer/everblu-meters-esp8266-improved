@@ -1,0 +1,4 @@
+{
+  "mainBranch": "develop",
+  "copy": ["include/private.h"]
+}
