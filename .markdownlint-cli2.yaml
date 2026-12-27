@@ -36,8 +36,8 @@ config:
 globs:
   - "**/*.md"
 
-# Skip git-ignored paths (.pio/, .venv/, temp/, private-notes/ ...): fix: true
-# would otherwise rewrite library READMEs and private files.
+# Skip git-ignored paths (.pio/, .venv/, temp/, private-notes/ ...):
+# markdownlint-fix (--fix) would otherwise rewrite library READMEs and private files.
 gitignore: true
 
 ignores:

@@ -79,9 +79,10 @@ repos:
   #   Report: pre-commit run markdownlint-check --hook-stage manual --all-files
   #   Fix:    pre-commit run markdownlint-fix --hook-stage manual --all-files
   # Run them by alias: both share the id markdownlint-cli2, which runs both.
-  # pass_filenames: false because the config's globs already pick the files.
-  # require_serial: true because pre-commit otherwise runs several copies in
-  # parallel over the same files, and with --fix some of them crash.
+  # pass_filenames: false because the config's globs already pick the files,
+  # and it keeps pre-commit to one copy: with filenames passed it started
+  # several copies in parallel that fixed the same files, and some crashed.
+  # require_serial: true is only a safeguard against the same thing.
   - repo: https://github.com/DavidAnson/markdownlint-cli2
     rev: v0.23.2
     hooks:
