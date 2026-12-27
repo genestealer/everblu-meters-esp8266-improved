@@ -322,6 +322,7 @@ const unsigned long RETRY_COOLDOWN = 3600000; // 1 hour cooldown in milliseconds
 bool g_autoScanAfterFailureDone = false;      // Guards the failure-recovery frequency scan to once per failure streak
 bool g_postScanReadAttempted = false;         // Guards the single post-scan re-read to once per failure streak
 bool g_confirmingRecovery = false;            // The queued read confirms a recovery scan; its streak is already counted
+bool g_confirmationQueued = false;            // A post-scan confirmation read is queued and has not run yet
 bool g_scanActive = false;
 bool g_scanRetryRead = false;
 float g_offsetBeforeScan = 0.0f; // Offset when the running scan started, to spot a real change
@@ -620,6 +621,10 @@ static const char *wifiStatusToString(wl_status_t st)
 //              Retries up to 10 times if data retrieval fails.
 void onUpdateData()
 {
+  // Cleared before the scan check: a confirmation dropped because a scan started
+  // must not hold up onScheduled() for good.
+  const bool confirmation = g_confirmationQueued;
+  g_confirmationQueued = false;
   if (FrequencyManager::isScanInProgress()) return;
   // The confirmation read after a recovery scan ends a failure streak that was
   // already counted, so a miss there must not count it again.
@@ -925,6 +930,13 @@ void onUpdateData()
 
   publishReadFrequencies(meter_data.freqest);
 
+  // A confirmation read that succeeds serves the scheduled read its scan held up.
+  if (confirmation && g_pendingScheduledReadDateKey != -1)
+  {
+    g_lastScheduledReadDateKey = g_pendingScheduledReadDateKey;
+    g_pendingScheduledReadDateKey = -1;
+  }
+
   // Reset scheduled read flag for next invocation
   g_isScheduledRead = false;
 
@@ -1001,8 +1013,9 @@ void onScheduled()
 
     // A running scan owns the radio and onUpdateData() would return immediately.
     // Defer without latching the day, as for cooldown, so the read still fires
-    // once the scan finishes however long that takes.
-    if (FrequencyManager::isScanInProgress())
+    // once the scan finishes however long that takes. A queued confirmation read
+    // defers it too: it serves this occurrence if it succeeds.
+    if (FrequencyManager::isScanInProgress() || g_confirmationQueued)
     {
       g_pendingScheduledReadDateKey = today;
       mqtt.executeDelayed(500, onScheduled);
@@ -2359,14 +2372,11 @@ void loop()
         g_autoScanAfterFailureDone = true; // a miss here must not start another sweep straight away
         g_inCooldown = false;
         lastFailedAttempt = 0;
-        // A scheduled read the scan held up is served by this one. With the cooldown
-        // cleared, onScheduled() would otherwise read the meter as well.
-        if (g_pendingScheduledReadDateKey != -1)
-        {
-          g_lastScheduledReadDateKey = g_pendingScheduledReadDateKey;
-          g_pendingScheduledReadDateKey = -1;
-          g_isScheduledRead = true;
-        }
+        // A scheduled read the scan held up stays owed: onScheduled() defers it while
+        // this read is queued and onUpdateData() marks it served only if the read
+        // succeeds. A miss restarts the cooldown, after which it runs in full.
+        if (g_pendingScheduledReadDateKey != -1) g_isScheduledRead = true;
+        g_confirmationQueued = true;
         _retry = max_retries - 1;
         mqtt.executeDelayed(2000, onUpdateData);
       }

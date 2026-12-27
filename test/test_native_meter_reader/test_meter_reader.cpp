@@ -1719,3 +1719,63 @@ void test_a_failed_confirmation_after_a_recovery_scan_counts_one_failed_read(voi
     reader.getStatistics(attempts, successes, failures);
     TEST_ASSERT_EQUAL_UINT32(2, failures);
 }
+
+void test_a_failed_confirmation_read_leaves_the_held_up_scheduled_read_owed(void)
+{
+    // The confirmation read is a single attempt. When it misses, the scheduled read
+    // the scan held up must still run once the cooldown is over, with its own retries
+    // and recovery scan, rather than be used up by that one attempt.
+    g_config.schedule = "Monday-Friday";
+    g_config.readHourUTC = 10;
+    g_config.readMinuteUTC = 0;
+    g_config.maxRetries = 2;
+    g_config.autoScanOnFailure = true;
+    g_config.retryCooldownMs = 60000;
+    g_config.frequency = 433.82f;
+    fakeRadio().carrierFrequency = 433.88f; // Off the configured base, so only the scan reaches it
+
+    MeterReader reader = makeReader();
+    g_time.setUtc(2025, 6, 10, 9, 58, 0);
+    reader.triggerReading(false);
+    int guard = 0;
+    while (guard++ < 5000 && !reader.isScanInProgress())
+    {
+        advanceAndLoop(reader, RETRY_DELAY_MS);
+    }
+    TEST_ASSERT_TRUE(reader.isScanInProgress());
+
+    // The scheduled minute comes round while the scan holds the radio.
+    g_time.setUtc(2025, 6, 10, 10, 0, 10);
+    nativeClockAdvance(1000);
+    reader.loop();
+    while (guard++ < 5000 && FrequencyManager::isScanInProgress())
+    {
+        reader.loop();
+    }
+    TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found);
+
+    // The meter goes quiet again, so the confirmation read misses.
+    fakeRadio().carrierFrequency = 0.0f;
+    g_publisher.reset();
+    reader.loop();
+    TEST_ASSERT_TRUE(g_publisher.sawStatus("Confirming new calibration"));
+    TEST_ASSERT_EQUAL_STRING("Failed after max retries", g_publisher.lastStatus().c_str());
+
+    // Still inside the cooldown: nothing yet.
+    const int before = (int)fakeRadio().calls.size();
+    g_time.setUtc(2025, 6, 10, 10, 1, 0);
+    nativeClockAdvance(1000);
+    reader.loop();
+    TEST_ASSERT_EQUAL(before, (int)fakeRadio().calls.size());
+
+    // Cooldown over: the owed read runs with its retries, then its recovery scan.
+    g_publisher.reset();
+    g_time.setUtc(2025, 6, 10, 10, 5, 0);
+    nativeClockAdvance(g_config.retryCooldownMs);
+    reader.loop();
+    TEST_ASSERT_EQUAL(before + 1, (int)fakeRadio().calls.size());
+    advanceAndLoop(reader, RETRY_DELAY_MS);
+    TEST_ASSERT_EQUAL(before + 2, (int)fakeRadio().calls.size());
+    TEST_ASSERT_TRUE(g_publisher.sawStatus("Auto frequency scan after failed reads"));
+    drainFrequencyScan(reader);
+}

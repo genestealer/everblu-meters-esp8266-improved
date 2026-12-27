@@ -113,6 +113,7 @@ void test_initial_read_waits_while_another_meters_scan_holds_the_radio(void);
 void test_initial_read_waits_for_the_clock(void);
 void test_a_failed_confirmation_after_a_manual_scan_starts_no_recovery_scan(void);
 void test_a_failed_confirmation_after_a_recovery_scan_counts_one_failed_read(void);
+void test_a_failed_confirmation_read_leaves_the_held_up_scheduled_read_owed(void);
 
 // test_frequency_manager.cpp
 void test_freq_begin_without_callbacks_is_refused(void);
@@ -242,6 +243,7 @@ int main(int, char **)
     RUN_TEST(test_initial_read_waits_for_the_clock);
     RUN_TEST(test_a_failed_confirmation_after_a_manual_scan_starts_no_recovery_scan);
     RUN_TEST(test_a_failed_confirmation_after_a_recovery_scan_counts_one_failed_read);
+    RUN_TEST(test_a_failed_confirmation_read_leaves_the_held_up_scheduled_read_owed);
 
     // FrequencyManager
     RUN_TEST(test_freq_begin_without_callbacks_is_refused);

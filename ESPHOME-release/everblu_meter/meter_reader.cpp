@@ -240,16 +240,19 @@ void MeterReader::loop()
         m_postScanReadPending = false;
         m_postScanConfirmRead = true;
         m_readingInProgress = true;
-        // A scheduled read the scan held up is served by this one, rather than firing
-        // straight afterwards for a second read of the meter.
-        if (m_pendingScheduledReadDateKey != -1)
-        {
-            m_lastScheduledReadDateKey = m_pendingScheduledReadDateKey;
-            m_pendingScheduledReadDateKey = -1;
-            m_isScheduledRead = true;
-        }
+        // A scheduled read the scan held up is served by this one if it succeeds,
+        // rather than firing straight afterwards for a second read of the meter. A miss
+        // leaves it owed, so it still runs with its own retries after the cooldown.
+        const int heldUpDateKey = m_pendingScheduledReadDateKey;
+        if (heldUpDateKey != -1) m_isScheduledRead = true;
+        const unsigned long successesBefore = m_successfulReads;
         m_publisher->publishStatusMessage("Confirming new calibration");
         performReading();
+        if (heldUpDateKey != -1 && m_successfulReads != successesBefore)
+        {
+            m_lastScheduledReadDateKey = heldUpDateKey;
+            m_pendingScheduledReadDateKey = -1;
+        }
         return;
     }
 
