@@ -94,8 +94,9 @@ Linting and formatting are handled by [pre-commit](https://pre-commit.com) and m
 | **doctoc** | tables of contents in `README.md` and `ESPHOME/README.md` | [`.pre-commit-config.yaml`](.pre-commit-config.yaml) |
 | trailing-whitespace, end-of-file, check-yaml, … | repo hygiene | [`.pre-commit-config.yaml`](.pre-commit-config.yaml) |
 
-The tools are installed **unpinned** (latest) into isolated environments, so there are no
-versions to track or bump manually.
+ruff, yamllint and clang-format are installed **unpinned** (latest) into isolated environments,
+so there are no versions to track. The other hooks are pinned in `.pre-commit-config.yaml` and
+pre-commit.ci bumps them monthly.
 
 Set it up once, then it runs automatically on every commit:
 

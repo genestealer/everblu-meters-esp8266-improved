@@ -11,5 +11,11 @@ ESPHOME-release/**  linguist-generated=true
 # Shell scripts must always be LF (required for execution on Linux/macOS)
 *.sh  text eol=lf
 
+# The doctoc pre-commit hook rewrites the tables of contents in these files.
+# In a CRLF checkout (Git for Windows' default) it adds a blank line on every
+# update, which markdownlint then rejects, so keep them LF everywhere.
+README.md          text eol=lf
+ESPHOME/README.md  text eol=lf
+
 # PowerShell scripts can be CRLF on Windows
 *.ps1  text eol=crlf
