@@ -506,7 +506,8 @@ The ESPHome component exposes a **history text sensor** containing up to 13 mont
 >
 > If you had a template reading `history.history[-1]` (the newest cumulative
 > snapshot), derive it instead from the `volume` sensor:
-> `volume - current_month_usage`. See
+> `volume - current_month_usage` (for gas,
+> `volume - current_month_usage / gas_volume_divisor`). See
 > [ESPHOME_HOME_ASSISTANT_INTEGRATION.md](docs/ESPHOME_HOME_ASSISTANT_INTEGRATION.md)
 > for the updated templates. The full cumulative series is still published in the
 > MQTT (standalone) build, where history is an attribute and has no length limit.
