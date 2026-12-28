@@ -637,15 +637,14 @@ static const char *wifiStatusToString(wl_status_t st)
 //              Retries up to 10 times if data retrieval fails.
 void onUpdateData()
 {
-  // Cleared before the scan check: a confirmation dropped because a scan started
-  // must not hold up onScheduled() for good.
+  // Both read and cleared before the scan check. A confirmation dropped because a
+  // scan started must not hold up onScheduled() for good, nor leave the next failed
+  // sequence marked as a recovery confirmation whose streak was already counted.
   const bool confirmation = g_confirmationQueued;
-  g_confirmationQueued = false;
-  if (FrequencyManager::isScanInProgress()) return;
-  // The confirmation read after a recovery scan ends a failure streak that was
-  // already counted, so a miss there must not count it again.
   const bool confirmingRecovery = g_confirmingRecovery;
+  g_confirmationQueued = false;
   g_confirmingRecovery = false;
+  if (FrequencyManager::isScanInProgress()) return;
   Serial.println("");
   EVB_PRINTLN("========================================");
   EVB_PRINTF("        METER READ - START (fw %s)\n", EVERBLU_FW_VERSION);

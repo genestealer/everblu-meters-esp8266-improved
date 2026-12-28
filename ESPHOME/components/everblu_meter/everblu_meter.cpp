@@ -257,34 +257,12 @@ void EverbluMeterComponent::republish_initial_states() {
     this->data_publisher_->publishMeterSettings(this->meter_year_, this->meter_serial_, this->reading_schedule_.c_str(),
                                                 reading_time_buf, this->frequency_);
 
-    // Publish initial status states. A scan or a read can already be running when
-    // Home Assistant reconnects, so report that rather than Idle and Ready.
-    // Preserve radio state after init failure - don't overwrite "unavailable" with "Idle"
-    const bool scanning = FrequencyManager::isScanInProgress();
-    const bool reading = this->meter_reader_->isReadingInProgress();
-    if (this->meter_reader_->isRadioConnected()) {
-      const char *radio_state = scanning ? "Frequency Scanning" : (reading ? "Reading" : "Idle");
-      ESP_LOGD(TAG, "Publishing: radio state=%s", radio_state);
-      this->data_publisher_->publishRadioState(radio_state);
-    } else {
-      ESP_LOGD(TAG, "Skipping radio state publish - radio init failed, preserving 'unavailable' state");
-    }
-
-    if (this->meter_reader_->isRadioConnected() && !scanning && !reading) {
-      ESP_LOGD(TAG, "Publishing: status=Ready");
-      this->data_publisher_->publishStatusMessage("Ready");
-
-      ESP_LOGD(TAG, "Publishing: error=None");
-      this->data_publisher_->publishError("None");
-    } else {
-      ESP_LOGD(TAG, "Skipping Ready/None publish - radio busy or init failed");
-    }
-
     ESP_LOGD(TAG, "Publishing: firmware version=%s", EVERBLU_FW_VERSION);
     this->data_publisher_->publishFirmwareVersion(EVERBLU_FW_VERSION);
 
-    ESP_LOGD(TAG, "Publishing: active_reading=%s", reading ? "true" : "false");
-    this->data_publisher_->publishActiveReading(reading);
+    // Radio state, status, error and Active Reading, allowing for a scan or read
+    // already running and for a radio that failed
+    this->meter_reader_->publishReconnectState();
 
     ESP_LOGD(TAG, "Republish complete - meter readings will be available after first successful read");
   } else {
