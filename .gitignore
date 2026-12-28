@@ -69,8 +69,9 @@ scripts/dev_notes.txt
 /test/rommess
 issue-58-reply.md
 /temp
-# Third-party APKs, private correspondence and meter captures; never commit
-/research/
+# Raw and private research: third-party apps and downloads, correspondence,
+# meter captures and working notes. Never commit. Reviewed notes go in research/.
+/research-data/
 # Maintainer's private agent notes (see AGENTS.md)
 /private-notes/
 
