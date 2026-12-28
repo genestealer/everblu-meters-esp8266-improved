@@ -98,12 +98,6 @@ Native ESPHome external component for reading EverBlu Cyble Enhanced water and g
   - How to extend the component
   - Advanced customisation
 
-- **[Component README](components/everblu_meter/README.md)** - Component structure and development
-  - Component file structure
-  - Architecture diagram
-  - Build process
-  - Development guidelines
-
 - **[Build Notes](docs/ESPHOME_BUILD_NOTES.md)** - Advanced build configuration
   - Source file access strategies
   - Distribution preparation
@@ -662,7 +656,7 @@ takes minutes, but the cost after the first response is fixed. Stop is handled
 between complete radio transactions. The phase and meter identity appear in the log.
 
 `auto_scan_on_failure` uses the Scan policy at most once per failure streak, re-armed by
-the next successful read or scheduled reading. `auto_scan`
+the next successful read or scheduled reading or, with scheduled readings disabled, each manual read. `auto_scan`
 starts a Deep Scan once after time synchronises when that meter has no saved
 calibration. A stored zero offset is a valid calibration, not a request to scan again.
 
@@ -813,7 +807,7 @@ For detailed troubleshooting, see the [Integration Guide](docs/ESPHOME_INTEGRATI
 
 ## License
 
-MIT License - See [LICENSE.md](../LICENSE.md)
+MIT, see [LICENSE.md](../LICENSE.md). Parts of the radio code derive from radian_trx and are not covered by the MIT licence: see [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
 ## Credits
 

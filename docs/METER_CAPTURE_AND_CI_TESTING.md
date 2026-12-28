@@ -178,7 +178,7 @@ the scans and reads you need, inside the meter's wake window.
 
 Before committing a capture from someone else:
 
-- Check that they posted the log publicly or agreed to its use, and credit them
+- Check that they posted the log publicly or agreed to its use. Credit them
   by GitHub handle in the fixture's comment.
 - Remove serial numbers, addresses and anything else that identifies the meter
   or its owner from the comments you add. Scan curves hold no identity. Raw and

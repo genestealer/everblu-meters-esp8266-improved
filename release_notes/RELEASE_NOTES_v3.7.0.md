@@ -52,7 +52,7 @@ The history JSON stays in the meter's own units. The gas section of `ESPHOME/doc
 
 ## Also in this release
 
-- **Testing**: mutation tests for the receive path, a sanitiser build of the host tests and simulated meters built from recorded scans ([#230](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/230), part 1). `scripts/run-tests.ps1` now also compiles the ESPHome test configs and runs the linters.
+- **Testing**: mutation tests for the receive path, a sanitiser build of the host tests and simulated meters built from recorded scans, including sweeps of the maintainer's meters ([#230](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/230)). `scripts/run-tests.ps1` now also compiles the ESPHome test configs and runs the linters.
 - **CI**: one `CI passed` check that waits for all the others, a watch that tests each new ESPHome release and beta, the release workflow waiting for green CI, GitHub Actions moved to their Node 24 versions and CI that works on forks ([#167](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/167)).
 - **Docs**: `docs/README.md` indexes the guides, old reports moved to `docs/archive/`, reference material grouped by source with searchable Markdown copies, reviewed research notes in `research/`, `THIRD_PARTY_NOTICES.md` for the `radian_trx`-derived code and the line coding described correctly as NRZ.
 
@@ -84,5 +84,7 @@ The history JSON stays in the meter's own units. The gas section of `ESPHOME/doc
 - Update GitHub Actions to their current majors (#220) by @genestealer in [#229](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/229)
 - Test harness: mutation tests, sanitisers and simulated meters (#230, part 1) by @genestealer in [#232](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/232)
 - Clear the ESPHome Last Error sensor after a successful read by @genestealer in [#234](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/234)
+- Capture sweeps of M1 and M3 as fixtures (#230, part 2) by @genestealer in [#237](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/237)
+- Fix the docs findings from the v3.7.0 release review by @genestealer in [#239](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/239)
 
 **Full Changelog**: <https://github.com/genestealer/everblu-meters-esp8266-improved/compare/v3.6.0...v3.7.0>

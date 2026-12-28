@@ -271,7 +271,7 @@ Those earlier projects have no open-source licence. If you reuse code that came 
 
 ## Licence
 
-[MIT](LICENSE.md). See [Credits](#credits) for the earlier projects this one builds on, which have no licence of their own.
+[MIT](LICENSE.md) for this project's own code. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists what it does not cover, including the radian_trx-derived parts of `src/core/`. See [Credits](#credits) for the earlier projects this one builds on, which have no licence of their own.
 
 ## Legal notice
 
