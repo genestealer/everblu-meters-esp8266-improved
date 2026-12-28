@@ -55,7 +55,10 @@ struct FakeRadio
     // responses are ignored and the meter answers only while the radio is tuned
     // within carrierWidthMHz of the carrier, with a FREQEST proportional to how
     // far off centre it is. This models the response window that a frequency
-    // scan is trying to find.
+    // scan is trying to find. The shape is a convenient assumption, not a
+    // measurement: real meters answer over much wider bands, miss frames inside
+    // them and may report a constant FREQEST. Scenarios that need that realism
+    // use SimulatedMeter (simulated_meter.h), built from recorded scans.
     float carrierFrequency = 0.0f;
     float carrierWidthMHz = 0.010f;
 
