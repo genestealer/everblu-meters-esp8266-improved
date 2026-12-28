@@ -31,7 +31,7 @@ jobs:
     name: Static Analysis with cppcheck
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install cppcheck
         run: |
@@ -122,7 +122,7 @@ jobs:
     name: Code Formatting Check
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install clang-format
         run: |
@@ -176,7 +176,7 @@ jobs:
     name: Python Lint with ruff
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Python
         uses: actions/setup-python@v5
