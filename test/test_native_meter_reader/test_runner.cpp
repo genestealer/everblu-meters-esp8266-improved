@@ -114,6 +114,9 @@ void test_initial_read_waits_for_the_clock(void);
 void test_a_failed_confirmation_after_a_manual_scan_starts_no_recovery_scan(void);
 void test_a_failed_confirmation_after_a_recovery_scan_counts_one_failed_read(void);
 void test_a_failed_confirmation_read_leaves_the_held_up_scheduled_read_owed(void);
+void test_auto_align_east_of_utc_publishes_the_previous_utc_day(void);
+void test_auto_align_keeps_the_read_time_when_the_wake_window_is_empty(void);
+void test_a_scan_requested_while_retries_are_pending_is_ignored(void);
 
 // test_frequency_manager.cpp
 void test_freq_begin_without_callbacks_is_refused(void);
@@ -244,6 +247,9 @@ int main(int, char **)
     RUN_TEST(test_a_failed_confirmation_after_a_manual_scan_starts_no_recovery_scan);
     RUN_TEST(test_a_failed_confirmation_after_a_recovery_scan_counts_one_failed_read);
     RUN_TEST(test_a_failed_confirmation_read_leaves_the_held_up_scheduled_read_owed);
+    RUN_TEST(test_auto_align_east_of_utc_publishes_the_previous_utc_day);
+    RUN_TEST(test_auto_align_keeps_the_read_time_when_the_wake_window_is_empty);
+    RUN_TEST(test_a_scan_requested_while_retries_are_pending_is_ignored);
 
     // FrequencyManager
     RUN_TEST(test_freq_begin_without_callbacks_is_refused);
