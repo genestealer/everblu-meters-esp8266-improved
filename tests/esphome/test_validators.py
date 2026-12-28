@@ -137,6 +137,28 @@ def test_tx_stop_bits_invalid(value):
         comp.validate_tx_stop_bits(value)
 
 
+def _schema_default(key):
+    """Return the default the component schema gives an omitted option."""
+    validators = getattr(comp.CONFIG_SCHEMA, "validators", [comp.CONFIG_SCHEMA])
+    for validator in validators:
+        for marker in getattr(validator, "schema", {}):
+            if str(marker) == key and callable(getattr(marker, "default", None)):
+                return marker.default()
+    raise AssertionError(f"{key} not found in CONFIG_SCHEMA")
+
+
+def test_wake_up_options_default_to_todays_burst_and_stop_bits():
+    # to_code() always passes these to the radio, so the schema defaults are
+    # what keeps a config without the options sending the same bytes as before.
+    assert (
+        comp.validate_wakeup_duration(
+            _schema_default("wakeup_duration")
+        ).total_milliseconds
+        == 2000
+    )
+    assert comp.validate_tx_stop_bits(_schema_default("tx_stop_bits")) == 3
+
+
 # --- validate_pins -------------------------------------------------------
 
 
