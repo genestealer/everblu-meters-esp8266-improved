@@ -90,19 +90,34 @@ void test_simulated_meter_matches_its_capture(void)
         TEST_ASSERT_TRUE_MESSAGE(meter.decodeRate() > 0.0 && meter.decodeRate() <= 1.0, curve.name.c_str());
 
         // Replay the capture in order. Wherever the meter transmitted, the
-        // model must transmit too; wherever it stayed silent, the model's band
-        // or silence rule must explain it.
+        // model must transmit too. A silent in-band step the band and silence
+        // keys cannot explain is a request the meter missed; a few happen on
+        // air, but a model that has to call many of them chance is wrong.
+        int inBand = 0;
+        int unexplained = 0;
+        meter.setLastAnswered(curve.lastAnsweredBeforeMHz);
         for (size_t i = 0; i < curve.points.size(); i++)
         {
             const ScanCurvePoint &p = curve.points[i];
+            const bool transmitted = meter.transmittedIn(p);
+            const bool expected = meter.wouldTransmit(p.frequency);
+            if (p.frequency >= meter.bandLow() && p.frequency <= meter.bandHigh())
+                inBand++;
             char msg[128];
-            snprintf(msg, sizeof(msg), "%s: step %u at %.6f MHz %s in the capture but not in the model",
-                     curve.name.c_str(), (unsigned)(i + 1), p.frequency,
-                     meter.transmittedIn(p) ? "transmitted" : "was silent");
-            TEST_ASSERT_EQUAL_MESSAGE(meter.transmittedIn(p), meter.wouldTransmit(p.frequency), msg);
+            snprintf(msg, sizeof(msg), "%s: step %u at %.6f MHz transmitted in the capture but not in the model",
+                     curve.name.c_str(), (unsigned)(i + 1), p.frequency);
+            if (transmitted)
+                TEST_ASSERT_TRUE_MESSAGE(expected, msg);
+            else if (expected)
+                unexplained++;
             if (p.answered)
                 meter.setLastAnswered(p.frequency);
         }
+        char msg[128];
+        snprintf(msg, sizeof(msg), "%s: %d of %d in-band steps silent with no rule to explain them",
+                 curve.name.c_str(), unexplained, inBand);
+        TEST_MESSAGE(msg);
+        TEST_ASSERT_LESS_OR_EQUAL_INT_MESSAGE(inBand / 10, unexplained, msg);
     }
 }
 
@@ -115,6 +130,9 @@ void test_simulated_meter_deep_scan_finds_every_captured_meter(void)
         {
             SimulatedMeter meter(curve, (uint64_t)seed);
             startWith(meter, 0.0f);
+            // A real meter remembers where it last answered, which is what its
+            // silence rules work from: yesterday's read, in the band centre.
+            meter.setLastAnswered(meter.bandCentre());
 
             FrequencyManager::beginDeepFrequencyScan();
             runToEnd();

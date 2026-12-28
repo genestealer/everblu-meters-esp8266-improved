@@ -165,6 +165,9 @@ What to capture, roughly in order of value:
 2. **Reads at the edge of the band**: tune a few kHz inside each end of the
    band a scan found and read with `debug_cc1101` on. These give real marginal
    frames, the kind the decoder and CRC most need testing against.
+   The capture sweep on the temporary `agent/freq-sweep` branch does both
+   at once: it reads evenly across +/- 28.6 kHz in both directions and logs
+   the raw frame and the outcome of every read (see its `CAPTURE_SWEEP.md`).
 3. **Other meters**: gas meters, Cyble Basic, older firmware, meters that read
    only intermittently.
 4. **Ordinary reads at other times of day** and in other weather, from your own
