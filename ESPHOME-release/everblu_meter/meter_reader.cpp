@@ -511,6 +511,7 @@ void MeterReader::handleSuccessfulRead(const tmeter_data &data)
     // Update statistics
     m_successfulReads++;
     m_lastErrorMessage = "None";
+    m_publisher->publishError(m_lastErrorMessage);
 
     // Get timestamp
     char iso8601[32];
