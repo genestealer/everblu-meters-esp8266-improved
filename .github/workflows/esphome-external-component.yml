@@ -171,7 +171,9 @@ jobs:
           - id: esp8266-git
             config: .ci/esphome/everblu_meter/test.esp8266-git.yaml
 
-    name: ${{ matrix.id }}
+    # The prefix is what a pull request shows: the job is skipped there before
+    # the matrix expands, so GitHub prints the name without the matrix value.
+    name: Full integration (push only) ${{ matrix.id }}
     steps:
       - uses: actions/checkout@v7
 
