@@ -300,6 +300,8 @@ esp32:
 | `gas_volume_divisor` | int      | 100           | No       | Gas divisor (100/1000)                                                                                                                                                                                                                       |
 | `debug_cc1101`       | bool     | false         | No       | Enable hex dump for debugging                                                                                                                                                                                                                |
 | `rx_attenuation`     | int      | 0             | No       | Front-end LNA gain limit for close-mounted installations. Values: `0` (default, no limit), `6`, `12`, `18` (dB, approximate). Increase when `*** NEAR-FIELD SATURATION DETECTED ***` is logged and moving the device further is not practical. |
+| `wakeup_duration`    | duration | 2s            | No       | Wake-up burst sent before each request: `2s`, `2.5s` or `3s`. Set per meter, so meters on one radio can differ. Try a longer burst only for a meter that never answers. |
+| `tx_stop_bits`       | int      | 3             | No       | Stop bits between the bytes of the request: `3` or `2`. Set per meter. Try `2` only for a meter that never answers. |
 <!-- markdownlint-enable MD060 -->
 
 ### Schedule Options

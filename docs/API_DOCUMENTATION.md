@@ -181,7 +181,7 @@ Calculates CRC-16/KERMIT checksum used in RADIAN protocol for data integrity ver
 
 ---
 
-#### `int encode2serial_1_3(uint8_t *inputBuffer, int inputBufferLen, uint8_t *outputBuffer)`
+#### `int encode2serial_1_3(uint8_t *inputBuffer, int inputBufferLen, uint8_t *outputBuffer, uint8_t stopBits = 3)`
 
 Encode buffer using RADIAN 1:3 encoding scheme.
 
@@ -190,6 +190,7 @@ Encode buffer using RADIAN 1:3 encoding scheme.
 - `inputBuffer`: Pointer to input data buffer
 - `inputBufferLen`: Length of input buffer in bytes
 - `outputBuffer`: Pointer to output buffer (must be >= inputBufferLen * 3)
+- `stopBits`: Stop bits sent between bytes: 3 (default) or 2
 
 **Returns:**
 
@@ -200,7 +201,7 @@ Encodes input buffer using proprietary 1:3 encoding required by RADIAN protocol.
 
 ---
 
-#### `int Make_Radian_Master_req(uint8_t *outputBuffer, uint8_t year, uint32_t serial)`
+#### `int Make_Radian_Master_req(uint8_t *outputBuffer, uint8_t year, uint32_t serial, uint8_t stopBits = 3)`
 
 Create RADIAN protocol master request frame.
 
@@ -209,10 +210,11 @@ Create RADIAN protocol master request frame.
 - `outputBuffer`: Pointer to output buffer for request frame (must be sufficiently large)
 - `year`: Last 2 digits of meter manufacturing year (e.g., 15 for 2015)
 - `serial`: Meter serial number (32-bit value)
+- `stopBits`: Stop bits sent between bytes: 3 (default) or 2
 
 **Returns:**
 
-- Length of generated request frame in bytes
+- Length of generated request frame in bytes: 39 with 3 stop bits, 36 with 2
 
 **Purpose:**
 Constructs a complete RADIAN protocol request frame to query a water meter. Frame includes meter identification (year + serial) and proper encoding/CRC.
