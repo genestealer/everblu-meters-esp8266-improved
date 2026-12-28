@@ -713,6 +713,42 @@ void test_scheduled_read_survives_a_cooldown_that_outlasts_the_minute(void)
     TEST_ASSERT_EQUAL(2, (int)fakeRadio().calls.size());
 }
 
+void test_scheduled_read_survives_a_read_retrying_through_the_minute(void)
+{
+    // A manual read was still retrying when the scheduled minute came and went. The
+    // guard on a read in progress returned before the occurrence was remembered, so
+    // the day's scheduled read was lost.
+    g_config.schedule = "Monday-Friday";
+    g_config.readHourUTC = 10;
+    g_config.readMinuteUTC = 0;
+    g_config.maxRetries = 2;
+    fakeRadio().responses.push_back(FakeRadio::failure(ReadFailure::NoReply));
+    fakeRadio().responses.push_back(FakeRadio::success());
+
+    MeterReader reader = makeReader();
+    g_time.setUtc(2025, 6, 10, 9, 59, 58); // Tuesday
+    reader.triggerReading(false);
+    TEST_ASSERT_TRUE(reader.isReadingInProgress());
+
+    // The scheduled minute is sampled while the retry is pending.
+    g_time.setUtc(2025, 6, 10, 10, 0, 30);
+    advanceAndLoop(reader, 1000);
+    TEST_ASSERT_EQUAL(1, (int)fakeRadio().calls.size());
+
+    // The retry reads the meter once the minute has gone.
+    g_time.setUtc(2025, 6, 10, 10, 1, 5);
+    advanceAndLoop(reader, RETRY_DELAY_MS);
+    TEST_ASSERT_EQUAL(2, (int)fakeRadio().calls.size());
+    TEST_ASSERT_FALSE(reader.isReadingInProgress());
+
+    // The owed scheduled read still runs, and only once.
+    g_time.setUtc(2025, 6, 10, 10, 1, 6);
+    advanceAndLoop(reader, 1000);
+    TEST_ASSERT_EQUAL(3, (int)fakeRadio().calls.size());
+    advanceAndLoop(reader, 1000);
+    TEST_ASSERT_EQUAL(3, (int)fakeRadio().calls.size());
+}
+
 void test_scheduled_read_is_not_owed_after_the_day_rolls_over(void)
 {
     // An occurrence deferred by a scan belongs to the day it was due on. If the

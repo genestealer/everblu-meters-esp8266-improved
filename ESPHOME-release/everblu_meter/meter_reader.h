@@ -150,8 +150,10 @@ public:
     /**
      * @brief Check if CC1101 radio initialized successfully
      * @return true if radio is connected and initialized
+     *
+     * Every meter shares the one radio, so this is the latest result from any of them.
      */
-    bool isRadioConnected() const { return m_radioConnected; }
+    bool isRadioConnected() const { return s_radioConnected; }
 
     /**
      * @brief Scheduled read time currently in use, in UTC
@@ -173,8 +175,17 @@ public:
      */
     void setHAConnected(bool connected);
 
+    /**
+     * @brief Republish the radio state, status, error and Active Reading (ESPHome reconnect)
+     *
+     * A scan or a read can already be running when Home Assistant reconnects, so that
+     * is reported rather than Idle and Ready. A radio that failed keeps "unavailable".
+     */
+    void publishReconnectState();
+
 private:
     static MeterReader *s_active_reader;
+    static bool s_radioConnected; // CC1101 initialisation result, shared like the radio itself
 
     static bool radioInitCallback(float freq);
     static tmeter_data meterReadCallback();
@@ -240,7 +251,6 @@ private:
     bool m_readingInProgress;
     bool m_isScheduledRead;
     bool m_haConnected;
-    bool m_radioConnected;  // Tracks CC1101 radio initialization success
     bool m_scanInProgress;  // True while a non-blocking deep frequency scan is being stepped from loop()
 
     // Retry management

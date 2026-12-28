@@ -25,6 +25,10 @@ void test_esphome_read_publishes_the_corrected_wake_window(void);
 void test_esphome_read_without_esp_time_publishes_raw_window_only(void);
 void test_esphome_next_wake_and_sleep_roll_forward_once_passed(void);
 void test_esphome_scheduled_read_auto_aligns_to_the_corrected_window(void);
+void test_esphome_a_radio_one_meter_found_dead_is_dead_for_every_meter(void);
+void test_esphome_reconnect_when_idle_reports_ready(void);
+void test_esphome_reconnect_during_a_scan_reports_the_scan(void);
+void test_esphome_reconnect_during_retries_reports_the_read(void);
 
 void setUp(void) { esphomeReaderSetUp(); }
 
@@ -50,6 +54,11 @@ int main(int, char **)
     RUN_TEST(test_esphome_frequency_scan_publishes_the_new_offset);
     RUN_TEST(test_esphome_statistics_are_republished_periodically);
     RUN_TEST(test_esphome_calibration_is_per_meter_and_scan_is_exclusive);
+
+    RUN_TEST(test_esphome_a_radio_one_meter_found_dead_is_dead_for_every_meter);
+    RUN_TEST(test_esphome_reconnect_when_idle_reports_ready);
+    RUN_TEST(test_esphome_reconnect_during_a_scan_reports_the_scan);
+    RUN_TEST(test_esphome_reconnect_during_retries_reports_the_read);
 
     RUN_TEST(test_esphome_read_publishes_the_corrected_wake_window);
     RUN_TEST(test_esphome_read_without_esp_time_publishes_raw_window_only);
