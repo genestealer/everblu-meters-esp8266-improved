@@ -5,8 +5,8 @@ This guide explains how to use the EverBlu Cyble Enhanced meter reader with ESPH
 > **📖 Quick Navigation**:
 >
 >
-> - [Main Documentation](README.md) - Overview and links to all docs
-> - [Configuration Reference](README.md#configuration-reference) - Quick lookup for common tasks
+> - [Main Documentation](../README.md) - Overview and links to all docs
+> - [Configuration Reference](../README.md#configuration-reference) - Quick lookup for common tasks
 > - [Home Assistant Integration](ESPHOME_HOME_ASSISTANT_INTEGRATION.md) - Accessing meter data in Home Assistant
 > - [Developer Guide](DEVELOPER_GUIDE.md) - Technical architecture details
 
@@ -312,15 +312,15 @@ The component exposes sensors for monitoring your meter:
 
 ### Text Sensors
 
-| Sensor                                 | Description                                | Values                                  |
-| -------------------------------------- | ------------------------------------------ | --------------------------------------- |
-| `status`                               | Current meter status                       | `Idle`, `Reading`, `Success`, `Error`   |
-| `error`                                | Last error message                         | Error description or empty              |
-| `radio_state`                          | Current radio state                        | `Init`, `Scanning`, `Receiving`, `Idle` |
-| `timestamp`                            | Last successful reading timestamp          | ISO 8601 format                         |
-| `time_start` / `time_end`              | Wake/sleep hour on the meter's own clock   | `HH:MM`                                 |
-| `wake_time_local` / `sleep_time_local` | Wake/sleep time corrected to local time    | `HH:MM`                                 |
-| `next_wake_time` / `next_sleep_time`   | Next time the meter starts/stops answering | ISO 8601 format                         |
+| Sensor                                 | Description                                | Values                                                                                                                                                         |
+| -------------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `status`                               | Current meter status                       | `Ready`, `Reading successful`, `Retry scheduled`, `Failed after max retries`, `Reading stopped`, `Confirming new calibration`, scan progress messages, `Error` |
+| `error`                                | Last error message                         | Error description, or `None` after a successful read                                                                                                           |
+| `radio_state`                          | Current radio state                        | `Idle`, `Reading`, `Frequency Scanning`, `Error`, `unavailable`                                                                                                |
+| `timestamp`                            | Last successful reading timestamp          | ISO 8601 format                                                                                                                                                |
+| `time_start` / `time_end`              | Wake/sleep hour on the meter's own clock   | `HH:MM`                                                                                                                                                        |
+| `wake_time_local` / `sleep_time_local` | Wake/sleep time corrected to local time    | `HH:MM`                                                                                                                                                        |
+| `next_wake_time` / `next_sleep_time`   | Next time the meter starts/stops answering | ISO 8601 format                                                                                                                                                |
 
 ### Binary Sensors
 
@@ -368,7 +368,7 @@ everblu_meter:
     name: "Meter Status"
 ```
 
-See [example-water-meter.yaml](example-water-meter.yaml) for complete configuration.
+See [example-water-meter.yaml](../example-water-meter.yaml) for complete configuration.
 
 ### Example 2: Minimal Gas Meter
 
@@ -388,7 +388,7 @@ everblu_meter:
     state_class: total_increasing
 ```
 
-See [example-gas-meter-minimal.yaml](example-gas-meter-minimal.yaml) for complete configuration.
+See [example-gas-meter-minimal.yaml](../example-gas-meter-minimal.yaml) for complete configuration.
 
 ### Example 3: Advanced Monitoring
 
@@ -423,7 +423,7 @@ everblu_meter:
   # ... (more sensors)
 ```
 
-See [example-advanced.yaml](example-advanced.yaml) for complete configuration.
+See [example-advanced.yaml](../example-advanced.yaml) for complete configuration.
 
 ## Troubleshooting
 
@@ -735,4 +735,4 @@ For issues and questions:
 
 ## License
 
-This component is licensed under the MIT License. See [LICENSE.md](../LICENSE.md) for details.
+This component is under the MIT licence, see [LICENSE.md](../../LICENSE.md), except parts of the radio code that derive from radian_trx: see [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md).
