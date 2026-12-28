@@ -73,7 +73,7 @@ jobs:
             ${{ runner.os }}-pio-esp8266-
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
 

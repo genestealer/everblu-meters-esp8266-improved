@@ -45,7 +45,7 @@ jobs:
         with:
           sparse-checkout: .github/scripts
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
 
@@ -100,7 +100,7 @@ jobs:
             echo "test=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         if: steps.decide.outputs.test == 'true'
         with:
           python-version: "3.13"
