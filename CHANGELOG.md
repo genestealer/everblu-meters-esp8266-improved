@@ -14,6 +14,10 @@ Releases are created manually by tagging commits with version tags matching `v*.
 
 ## [Unreleased]
 
+### Added
+
+- **Read-only RADIAN protocol description** (`research/2026-11-30_radian-protocol-spec/RADIAN_READ_PROTOCOL.md`, [#194](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/194)): addressing, the read commands, frame layouts, field sizes, byte order and the meaning of `0xFF` and other "not available" values, each fact marked verified, observed or unconfirmed. Its sources, including the recovered 2016 recording of a real Itron handheld, are in a `SOURCES.md` beside it. `RADIO_LAYER.md` gains an editor's note: that recording shows the handheld sent `00 0A 40` and 3 stop bits, not `00 28`.
+
 ### Fixed
 
 - **ESPHome no longer loses a scheduled read to a read that is still retrying** ([#238](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/238)). When a manual or boot read was retrying through the whole scheduled minute, that day's scheduled read was dropped. It is now owed and runs once the retries end, as after a scan or a cooldown. The MQTT build already did this.
