@@ -28,6 +28,7 @@ Work through these in order:
 3. **Distance.** Move the device to within a few metres of the meter, with as few walls and as little metal in between as possible.
 4. **Frequency.** If the signal is fine but reads still fail, press **Frequency Scan**, or **Deep Frequency Scan** for a wider search. A scan can take several minutes. A CC1101 whose crystal is far off can need this, but most do not.
 5. **Wiring.** If none of the above helps, check GDO0 and GDO2 with the Diagnostic Report.
+6. **Wake-up and stop bits.** If everything above checks out and the meter still never answers, try a longer wake-up burst (`WAKEUP_DURATION_MS 3000` / `wakeup_duration: 3s`) or 2 stop bits in the request (`TX_STOP_BITS 2` / `tx_stop_bits: 2`), one at a time. Neither is known to help yet, so go back to the defaults if they make no difference.
 
 ## Reads fail with a very strong signal (near-field saturation)
 

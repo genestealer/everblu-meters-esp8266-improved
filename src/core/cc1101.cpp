@@ -75,7 +75,10 @@ static const uint8_t debug_out = (uint8_t)(DEBUG_CC1101);
 #define FALSE false
 #endif
 
-#define TX_LOOP_OUT 300
+// Transmit loop limit: see cc1101_tx_loop_limit(). The request is 39 bytes with 3
+// stop bits and 36 with 2; the limit allows for the longer one.
+#define TX_REQUEST_MAX_BYTES 39
+#define TX_LOOP_SPARE_PASSES 81
 /*---------------------------[CC1100 - R/W offsets]------------------------------*/
 #define WRITE_SINGLE_BYTE 0x00
 #define WRITE_BURST 0x40
@@ -330,6 +333,56 @@ static bool _gdo_pins_configured = false;
 uint32_t cc1101_get_gdo2_timeout_count(void)
 {
   return _gdo2_stuck_timeouts;
+}
+
+// Wake-up burst length and request stop bits (#200). The defaults are what every
+// release has sent. MQTT builds can change them with WAKEUP_DURATION_MS and
+// TX_STOP_BITS in private.h; ESPHome sets them per meter through the setters below.
+#ifndef WAKEUP_DURATION_MS
+#define WAKEUP_DURATION_MS 2000
+#endif
+#ifndef TX_STOP_BITS
+#define TX_STOP_BITS 3
+#endif
+
+static constexpr uint8_t wakeup_blocks_for_ms(uint16_t ms)
+{
+  return ms == 2000 ? 77 : ms == 2500 ? 94 : ms == 3000 ? 113 : 0;
+}
+
+static_assert(wakeup_blocks_for_ms(WAKEUP_DURATION_MS) != 0, "WAKEUP_DURATION_MS must be 2000, 2500 or 3000");
+static_assert(TX_STOP_BITS == 2 || TX_STOP_BITS == 3, "TX_STOP_BITS must be 2 or 3");
+
+static uint16_t _wakeup_duration_ms = WAKEUP_DURATION_MS;
+static uint8_t _tx_stop_bits = TX_STOP_BITS;
+
+uint8_t cc1101_wakeup_blocks_for_ms(uint16_t ms)
+{
+  return wakeup_blocks_for_ms(ms);
+}
+
+uint16_t cc1101_tx_loop_limit(uint8_t wakeup_blocks)
+{
+  // 2.4 kbps moves 3 bytes per 10 ms pass. Round up, then add the spare passes the
+  // old fixed limit of 300 left over the 2 s burst: (77 * 8 + 39) bytes take 219.
+  const uint16_t bytes = (uint16_t)(wakeup_blocks * 8 + TX_REQUEST_MAX_BYTES);
+  return (uint16_t)((bytes + 2) / 3 + TX_LOOP_SPARE_PASSES);
+}
+
+bool cc1101_set_wakeup_duration_ms(uint16_t ms)
+{
+  if (wakeup_blocks_for_ms(ms) == 0)
+    return false;
+  _wakeup_duration_ms = ms;
+  return true;
+}
+
+bool cc1101_set_tx_stop_bits(uint8_t stop_bits)
+{
+  if (stop_bits != 2 && stop_bits != 3)
+    return false;
+  _tx_stop_bits = stop_bits;
+  return true;
 }
 
 // Change these define according to your ESP8266 board
@@ -1924,7 +1977,8 @@ struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_s
   struct tmeter_data sdata;
   uint8_t marcstate = 0xFF;
   uint8_t wupbuffer[] = {0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55};
-  uint8_t wup2send = 77;
+  uint8_t wup2send = wakeup_blocks_for_ms(_wakeup_duration_ms);
+  const uint16_t tx_loop_limit = cc1101_tx_loop_limit(wup2send);
   uint16_t tmo = 0;
   static uint8_t rxBuffer[1500]; // Make static to avoid stack overflow
   int rxBuffer_size;
@@ -1936,10 +1990,10 @@ struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_s
   memset(meter_data, 0, sizeof(meter_data)); // Clear static buffer
 
   uint8_t txbuffer[100];
-  Make_Radian_Master_req(txbuffer, meter_year, meter_serial);
+  const int txlen = Make_Radian_Master_req(txbuffer, meter_year, meter_serial, _tx_stop_bits);
 
-  echo_debug(1, "[METER] Transmitting wake-up + interrogation (Year=%d, Serial=%lu)...\n",
-             meter_year, (unsigned long)meter_serial);
+  echo_debug(1, "[METER] Transmitting wake-up + interrogation (Year=%d, Serial=%lu, wake-up %u ms, %u stop bits)...\n",
+             meter_year, (unsigned long)meter_serial, (unsigned)_wakeup_duration_ms, (unsigned)_tx_stop_bits);
 
   // === Critical: Reset radio state before TX ===
   // If the radio is stuck in RXFIFO_OVERFLOW (0x11) or any non-IDLE state from
@@ -1991,7 +2045,7 @@ struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_s
   CC1101_CMD(STX);                          // sends the data store into transmit buffer over the air
   delay(10);                                // to give time for calibration
   marcstate = halRfReadReg(MARCSTATE_ADDR); // to  update 	CC1101_status_state
-  echo_debug(debug_out, "MARCSTATE : raw:0x%02X  0x%02X free_byte:0x%02X sts:0x%02X sending 2s WUP...\n", marcstate, marcstate & 0x1F, CC1101_status_FIFO_FreeByte, CC1101_status_state);
+  echo_debug(debug_out, "MARCSTATE : raw:0x%02X  0x%02X free_byte:0x%02X sts:0x%02X sending %u ms WUP...\n", marcstate, marcstate & 0x1F, CC1101_status_FIFO_FreeByte, CC1101_status_state, (unsigned)_wakeup_duration_ms);
   // Ensure we actually enter TX before starting the WUP/data feeding loop.
   // Sometimes after STX, the radio needs a brief extra moment to transition.
   if (CC1101_status_state != 0x02)
@@ -2005,7 +2059,7 @@ struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_s
       spin++;
     }
   }
-  while ((CC1101_status_state == 0x02) && (tmo < TX_LOOP_OUT)) // in TX
+  while ((CC1101_status_state == 0x02) && (tmo < tx_loop_limit)) // in TX
   {
     // Feed watchdog to prevent reset during long operations (every ~10ms in this loop)
     FEED_WDT();
@@ -2118,11 +2172,11 @@ struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_s
       }
       if (fifo_ready)
       {
-        SPIWriteBurstReg(TX_FIFO_ADDR, txbuffer, 39);
+        SPIWriteBurstReg(TX_FIFO_ADDR, txbuffer, txlen);
         if (debug_out && 0)
         {
           echo_debug(debug_out, "txbuffer:\n");
-          show_in_hex_array(&txbuffer[0], 39);
+          show_in_hex_array(&txbuffer[0], txlen);
         }
         wup2send = 0xFF;
       }

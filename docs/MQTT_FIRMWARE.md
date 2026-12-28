@@ -146,6 +146,8 @@ The meter reports its wake window on its own clock, which is often out by minute
 | `CLEAR_EEPROM_ON_BOOT`         | `0`           | `0`        | `1` erases the stored calibration at boot. Set it back to `0` after one boot.                                        |
 | `ADAPTIVE_THRESHOLD`           | `1`           | `1`        | Has no effect. Adaptive FREQEST tracking is turned off (#179). Kept so existing `private.h` files still build.       |
 | `RX_ATTENUATION_DB`            | `0`           | `0`        | `6`, `12` or `18` reduces receiver gain when mounted very close to the meter.                                        |
+| `WAKEUP_DURATION_MS`           | `2000`        | `2000`     | Wake-up burst before each request: `2000`, `2500` or `3000`. Try a longer one only if the meter never answers.       |
+| `TX_STOP_BITS`                 | `3`           | `3`        | Stop bits between the bytes of the request: `3` or `2`. Try `2` only if the meter never answers.                     |
 | `DEBUG_CC1101`                 | `0`           | `0`        | `1` logs verbose radio output and hex dumps.                                                                         |
 | `MAX_RETRIES`                  | `5`           | `5`        | Attempts per read, 5 seconds apart, before the one-hour cooldown.                                                    |
 

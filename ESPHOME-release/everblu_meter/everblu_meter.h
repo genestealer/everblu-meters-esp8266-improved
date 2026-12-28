@@ -111,6 +111,8 @@ class EverbluMeterComponent final : public PollingComponent,
   void set_gdo0_pin(InternalGPIOPin *pin) { this->gdo0_pin_ = pin; }
   void set_gdo2_pin(InternalGPIOPin *pin) { this->gdo2_pin_ = pin; }
   void set_rx_attenuation(int db) { this->rx_attenuation_db_ = db; }
+  void set_wakeup_duration(uint16_t ms) { this->wakeup_duration_ms_ = ms; }
+  void set_tx_stop_bits(uint8_t stop_bits) { this->tx_stop_bits_ = stop_bits; }
 
   // Sensor setters
   void set_volume_sensor(sensor::Sensor *sensor) { this->volume_sensor_ = sensor; }
@@ -180,6 +182,8 @@ class EverbluMeterComponent final : public PollingComponent,
   unsigned long retry_cooldown_ms_{3600000};
   int adaptive_threshold_{1};
   int rx_attenuation_db_{0};
+  uint16_t wakeup_duration_ms_{2000};
+  uint8_t tx_stop_bits_{3};
 
   // Internal state tracking
   void publish_boot_states();

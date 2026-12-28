@@ -516,6 +516,11 @@ void EverbluMeterComponent::apply_radio_context() {
   // Apply RX attenuation (0 = default, no LNA limiting; 6/12/18 = reduce LNA gain
   // to prevent front-end saturation when mounted close to the meter).
   cc1101_set_rx_attenuation(this->rx_attenuation_db_);
+
+  // Wake-up burst length and request stop bits are per meter, so they are applied here
+  // before every radio operation rather than once at boot.
+  cc1101_set_wakeup_duration_ms(this->wakeup_duration_ms_);
+  cc1101_set_tx_stop_bits(this->tx_stop_bits_);
 }
 
 void EverbluMeterComponent::update() {
@@ -572,9 +577,11 @@ void EverbluMeterComponent::dump_config() {
                 "  Max Retries: %d\n"
                 "  Retry Cooldown: %lu ms\n"
                 "  Initial Read On Boot: %s\n"
-                "  RX Attenuation: %d dB",
+                "  RX Attenuation: %d dB\n"
+                "  Wake-up Duration: %u ms\n"
+                "  TX Stop Bits: %u",
                 this->max_retries_, this->retry_cooldown_ms_, this->initial_read_on_boot_ ? "Enabled" : "Disabled",
-                this->rx_attenuation_db_);
+                this->rx_attenuation_db_, (unsigned) this->wakeup_duration_ms_, (unsigned) this->tx_stop_bits_);
   ESP_LOGCONFIG(TAG,
                 "  CS Pin: %s\n"
                 "  GDO0 Pin: %s\n"

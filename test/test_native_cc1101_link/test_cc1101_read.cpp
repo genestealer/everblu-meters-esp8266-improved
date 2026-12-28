@@ -262,6 +262,102 @@ void test_read_transmits_the_wake_up_burst_then_the_interrogation(void)
 }
 
 // ---------------------------------------------------------------------------
+// Wake-up length and stop bits (#200)
+// ---------------------------------------------------------------------------
+
+namespace
+{
+    /// Every byte a read should push into the TX FIFO: the 0x55 wake-up blocks, then the request.
+    std::vector<uint8_t> expectedTransmission(uint8_t wakeupBlocks, uint8_t stopBits)
+    {
+        std::vector<uint8_t> bytes((size_t)wakeupBlocks * 8, 0x55);
+        uint8_t frame[100] = {0};
+        const int len = Make_Radian_Master_req(frame, kFixtureMeterYear, kFixtureMeterSerial, stopBits);
+        bytes.insert(bytes.end(), frame, frame + len);
+        return bytes;
+    }
+
+    void assertTransmitted(const std::vector<uint8_t> &expected)
+    {
+        const NativeCC1101 &radio = nativeCC1101();
+        TEST_ASSERT_EQUAL_UINT32((uint32_t)expected.size(), (uint32_t)radio.txLog.size());
+        TEST_ASSERT_EQUAL_UINT8_ARRAY(expected.data(), radio.txLog.data(), expected.size());
+        // Everything written also went out on air: the TX loop waited for the FIFO
+        // to drain instead of giving up and flushing the end of the request.
+        TEST_ASSERT_EQUAL_UINT32((uint32_t)expected.size(), radio.txOnAir);
+    }
+}
+
+void test_wake_up_block_counts_match_each_duration(void)
+{
+    // 8-byte blocks of 0x55 at 2.4 kbps, 26.7 ms each.
+    TEST_ASSERT_EQUAL_UINT8(77, cc1101_wakeup_blocks_for_ms(2000));
+    TEST_ASSERT_EQUAL_UINT8(94, cc1101_wakeup_blocks_for_ms(2500));
+    TEST_ASSERT_EQUAL_UINT8(113, cc1101_wakeup_blocks_for_ms(3000));
+
+    TEST_ASSERT_EQUAL_UINT8(0, cc1101_wakeup_blocks_for_ms(0));
+    TEST_ASSERT_EQUAL_UINT8(0, cc1101_wakeup_blocks_for_ms(2200));
+    TEST_ASSERT_EQUAL_UINT8(0, cc1101_wakeup_blocks_for_ms(3500));
+}
+
+void test_tx_loop_limit_outlasts_a_three_second_wake_up(void)
+{
+    // The 2 s burst keeps the limit every release has used.
+    TEST_ASSERT_EQUAL_UINT16(300, cc1101_tx_loop_limit(77));
+
+    // 113 blocks and the 39-byte request are 943 bytes, 3143 ms on air. A pass of
+    // the TX loop takes at least 10 ms, so the old fixed 300 ran out first.
+    const uint16_t limit = cc1101_tx_loop_limit(cc1101_wakeup_blocks_for_ms(3000));
+    TEST_ASSERT_GREATER_THAN_UINT16(315, limit);
+}
+
+void test_read_sends_the_default_wake_up_and_request_unchanged(void)
+{
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+
+    readFixtureMeter();
+
+    assertTransmitted(expectedTransmission(77, 3));
+}
+
+void test_read_sends_a_three_second_wake_up_with_two_stop_bits(void)
+{
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    TEST_ASSERT_TRUE(cc1101_set_wakeup_duration_ms(3000));
+    TEST_ASSERT_TRUE(cc1101_set_tx_stop_bits(2));
+
+    readFixtureMeter();
+
+    assertTransmitted(expectedTransmission(113, 2));
+}
+
+void test_read_sends_a_two_and_a_half_second_wake_up(void)
+{
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    TEST_ASSERT_TRUE(cc1101_set_wakeup_duration_ms(2500));
+
+    readFixtureMeter();
+
+    assertTransmitted(expectedTransmission(94, 3));
+}
+
+void test_unsupported_tx_options_are_refused(void)
+{
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    TEST_ASSERT_FALSE(cc1101_set_wakeup_duration_ms(2200));
+    TEST_ASSERT_FALSE(cc1101_set_tx_stop_bits(1));
+    TEST_ASSERT_FALSE(cc1101_set_tx_stop_bits(4));
+
+    readFixtureMeter();
+
+    assertTransmitted(expectedTransmission(77, 3));
+}
+
+// ---------------------------------------------------------------------------
 // Failure modes
 // ---------------------------------------------------------------------------
 

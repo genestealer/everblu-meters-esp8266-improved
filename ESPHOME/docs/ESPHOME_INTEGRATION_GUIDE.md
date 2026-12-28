@@ -176,11 +176,13 @@ everblu_meter:
 
 #### Radio Configuration
 
-| Parameter              | Type  | Default  | Description                                                                                                                                            |
-| ---------------------- | ----- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `frequency`            | float | `433.82` | RF frequency in MHz (433.0-434.8)                                                                                                                      |
-| `auto_scan`            | bool  | `false`  | Automatically scan for optimal frequency                                                                                                               |
-| `auto_scan_on_failure` | bool  | `true`   | Automatically run a frequency scan (once) when reads keep failing and the component enters cooldown, to recover from carrier-frequency (crystal) drift |
+| Parameter              | Type     | Default  | Description                                                                                                                                            |
+| ---------------------- | -------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `frequency`            | float    | `433.82` | RF frequency in MHz (433.0-434.8)                                                                                                                      |
+| `auto_scan`            | bool     | `false`  | Automatically scan for optimal frequency                                                                                                               |
+| `auto_scan_on_failure` | bool     | `true`   | Automatically run a frequency scan (once) when reads keep failing and the component enters cooldown, to recover from carrier-frequency (crystal) drift |
+| `wakeup_duration`      | duration | `2s`     | Wake-up burst sent before each request: `2s`, `2.5s` or `3s`. Set per meter. Try a longer burst only for a meter that never answers                    |
+| `tx_stop_bits`         | int      | `3`      | Stop bits between the bytes of the request: `3` or `2`. Set per meter. Try `2` only for a meter that never answers                                     |
 
 #### Schedule Configuration
 
