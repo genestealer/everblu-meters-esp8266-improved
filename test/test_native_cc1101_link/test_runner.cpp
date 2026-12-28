@@ -6,6 +6,7 @@
 #include <unity.h>
 
 #include "native_cc1101_device.h"
+#include "core/cc1101.h"
 
 void test_cc1101_init_succeeds_on_a_healthy_bus(void);
 void test_cc1101_init_rejects_miso_stuck_at_0x0f(void);
@@ -48,6 +49,12 @@ void test_rssi_convert2dbm_does_not_wrap_below_int8_min(void);
 void test_read_decodes_a_captured_reply_into_a_reading(void);
 void test_read_reports_the_link_quality_it_measured(void);
 void test_read_transmits_the_wake_up_burst_then_the_interrogation(void);
+void test_wake_up_block_counts_match_each_duration(void);
+void test_tx_loop_limit_outlasts_a_three_second_wake_up(void);
+void test_read_sends_the_default_wake_up_and_request_unchanged(void);
+void test_read_sends_a_three_second_wake_up_with_two_stop_bits(void);
+void test_read_sends_a_two_and_a_half_second_wake_up(void);
+void test_unsupported_tx_options_are_refused(void);
 void test_read_reports_no_reply_when_the_meter_stays_silent(void);
 void test_read_reports_a_corrupted_frame_rather_than_a_reading(void);
 void test_read_blames_near_field_saturation_when_the_signal_is_too_strong(void);
@@ -64,6 +71,9 @@ void setUp(void)
 {
     nativePinReset();
     nativeCC1101Install();
+    // The transmit options are process-wide driver state; put back the defaults.
+    cc1101_set_wakeup_duration_ms(2000);
+    cc1101_set_tx_stop_bits(3);
 }
 
 void tearDown(void) {}
@@ -114,6 +124,12 @@ int main(int, char **)
     RUN_TEST(test_read_decodes_a_captured_reply_into_a_reading);
     RUN_TEST(test_read_reports_the_link_quality_it_measured);
     RUN_TEST(test_read_transmits_the_wake_up_burst_then_the_interrogation);
+    RUN_TEST(test_wake_up_block_counts_match_each_duration);
+    RUN_TEST(test_tx_loop_limit_outlasts_a_three_second_wake_up);
+    RUN_TEST(test_read_sends_the_default_wake_up_and_request_unchanged);
+    RUN_TEST(test_read_sends_a_three_second_wake_up_with_two_stop_bits);
+    RUN_TEST(test_read_sends_a_two_and_a_half_second_wake_up);
+    RUN_TEST(test_unsupported_tx_options_are_refused);
     RUN_TEST(test_read_reports_no_reply_when_the_meter_stays_silent);
     RUN_TEST(test_read_reports_a_corrupted_frame_rather_than_a_reading);
     RUN_TEST(test_read_blames_near_field_saturation_when_the_signal_is_too_strong);
