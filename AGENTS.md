@@ -57,7 +57,8 @@ Reads Itron/Actaris EverBlu Cyble water and gas meters through a CC1101 433 MHz 
 | --- | --- |
 | Run the host tests, ESPHome config tests and firmware builds (no hardware needed) | `pip install -r scripts/requirements-dev.txt` once, then `./scripts/run-tests.ps1 -Build`. Add `-Esphome` for `esphome compile` and `-Lint` for ruff, or use `-All` |
 | Build firmware | `pio run -e huzzah` (default, ESP8266) and `pio run -e esp32dev` |
-| Host unit tests (need a host GCC) | `pio test -e native`, `pio test -e native_esphome`, `pio test -e native_cc1101` |
+| Host unit tests (need a host GCC) | `pio test -e native`, `pio test -e native_esphome`, `pio test -e native_cc1101`; `pio test -e native_asan` runs the `native` suites under sanitisers (full ASan only on Linux) |
+| Fixture extractor tests | `pytest tests/scripts` |
 | ESPHome component tests | `pytest tests/esphome` |
 | Validate or build an ESPHome config | `esphome config <file>.yaml`, `esphome compile <file>.yaml` |
 | Lint and format | `pre-commit run --all-files` (ruff, yamllint, clang-format) |

@@ -16,6 +16,12 @@ ESPHome logger format (with component prefix):
 
 Collect ESPHome logs with: esphome logs your-device.yaml > logs_water_meter_logs.txt
 Collect MQTT logs with:    pio device monitor --baud 115200 | Tee-Object capture.log
+
+Frequency scans log one line per step, in both builds:
+  Scan 433.898407 MHz: reads=158 RSSI=-59 FREQEST=-1
+With --scan-output these become a scan-curve CSV (one row per step, in the
+order the scan asked) that the host tests replay as a simulated meter. See
+test/fixtures/scan_curves/README.md.
 """
 
 from __future__ import annotations
@@ -24,6 +30,7 @@ import argparse
 from dataclasses import dataclass
 import pathlib
 import re
+import sys
 
 # Matches hex dump offset lines in both formats:
 #   MQTT:     [000-015]: 7C 44 ...
@@ -40,6 +47,13 @@ RAW_BYTE_RE = re.compile(r"0x([0-9A-Fa-f]{2})")
 # ESPHome logger format: [timestamp][level][component:line]: message
 # Strip all leading [...][ groups to expose the bare message.
 _ESPHOME_PREFIX_RE = re.compile(r"^(?:\[[^\]]*\]\s*)+:\s*")
+
+# One frequency-scan step, logged by FrequencyManager::readAt().
+SCAN_STEP_RE = re.compile(
+    r"Scan (\d+\.\d+) MHz: reads=(\d+) RSSI=(-?\d+) FREQEST=(-?\d+)"
+)
+# ESPHome lines start with the time of day, e.g. [09:18:30.707]
+_TIME_OF_DAY_RE = re.compile(r"^\[(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?\]")
 
 
 def _strip_esphome_prefix(line: str) -> str:
@@ -124,18 +138,15 @@ def validate_crc(decoded: bytes) -> int:
     expected_len = decoded[0] or len(decoded)
 
     if expected_len > len(decoded):
-        missing = expected_len - len(decoded)
-        if missing == 2:
-            return 1
-        return 1
+        # The CRC trailer was never received, so the frame cannot be checked.
+        # radian_validate_crc() in the firmware rejects these, and so must the
+        # fixture, or the replay test expects a pass the firmware never gives.
+        return 0
 
     if expected_len < 4:
         return 0
 
     crc_offset = expected_len - 2
-    if crc_offset + 1 >= len(decoded):
-        return 1
-
     received = (decoded[crc_offset] << 8) | decoded[crc_offset + 1]
     # CRC-16/KERMIT covers bytes [0 .. expected_len-3], INCLUDING the length
     # byte, matching the RADIAN reference and radian_validate_crc() in the
@@ -282,6 +293,77 @@ def to_raw_fixture_line(frame: RawFrame) -> str:
     )
 
 
+@dataclass
+class ScanStep:
+    """One step of a frequency scan: where it asked and what came back."""
+
+    time_s: float | None
+    frequency_mhz: float
+    answered: int
+    rssi_dbm: int
+    freqest: int
+
+
+SCAN_CURVE_COLUMNS = "seq,time_s,frequency_mhz,answered,rssi_dbm,freqest"
+
+
+def collect_scan_steps(log_text: str) -> list[ScanStep]:
+    """Every scan step in the log, in the order the scan asked.
+
+    `answered` is 1 when a frame decoded (the log shows the meter's read
+    counter, which is 0 for no reply). A real reply whose counter has just
+    wrapped to 0 shows as unanswered: 1 read in 256, and the RSSI still shows
+    the meter transmitted. Times are seconds from the first step, and only
+    present when the line starts with a time of day (ESPHome always; MQTT once
+    NTP has set the clock, to the second).
+    """
+    steps: list[ScanStep] = []
+    first_time: float | None = None
+    for line in log_text.splitlines():
+        m = SCAN_STEP_RE.search(line)
+        if not m:
+            continue
+        time_s: float | None = None
+        t = _TIME_OF_DAY_RE.match(line.strip())
+        if t:
+            ms = int((t.group(4) or "0").ljust(3, "0"))
+            seconds = (
+                int(t.group(1)) * 3600 + int(t.group(2)) * 60 + int(t.group(3))
+            ) + ms / 1000.0
+            if first_time is None:
+                first_time = seconds
+            elapsed = seconds - first_time
+            if elapsed < 0:  # the log crossed midnight
+                elapsed += 24 * 3600
+            time_s = round(elapsed, 3)
+        steps.append(
+            ScanStep(
+                time_s=time_s,
+                frequency_mhz=float(m.group(1)),
+                answered=1 if int(m.group(2)) != 0 else 0,
+                rssi_dbm=int(m.group(3)),
+                freqest=int(m.group(4)),
+            )
+        )
+    return steps
+
+
+def to_scan_curve_csv(steps: list[ScanStep]) -> str:
+    lines = [
+        "# source: who the meter belongs to (GitHub handle), where the log was posted",
+        "# firmware: version or commit",
+        "# Note anything unusual, then see test/fixtures/scan_curves/README.md for",
+        "# the optional silent_below_last_khz / silent_above_last_khz keys.",
+        SCAN_CURVE_COLUMNS,
+    ]
+    for i, s in enumerate(steps, start=1):
+        time_s = "" if s.time_s is None else f"{s.time_s:.3f}"
+        lines.append(
+            f"{i},{time_s},{s.frequency_mhz:.6f},{s.answered},{s.rssi_dbm},{s.freqest}"
+        )
+    return "\n".join(lines) + "\n"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Extract meter fixtures from firmware logs"
@@ -311,6 +393,13 @@ def main() -> int:
         action="store_true",
         help="Append to existing fixture list instead of overwriting",
     )
+    parser.add_argument(
+        "--scan-output",
+        default=None,
+        help="Directory for a scan-curve CSV (<name-prefix>.csv) built from the "
+        "frequency-scan steps in the log, e.g. test/fixtures/scan_curves. Frame "
+        "dumps in the same log are only added to the fixture lists with --append",
+    )
     args = parser.parse_args()
 
     input_path = pathlib.Path(args.input)
@@ -327,8 +416,44 @@ def main() -> int:
 
     log_text = input_path.read_text(encoding="utf-8", errors="ignore")
     frames = collect_frames(log_text, args.name_prefix)
+    scan_steps = collect_scan_steps(log_text) if args.scan_output else []
+    if not frames and not scan_steps:
+        raise SystemExit(
+            "No decoded frame dumps found in input log"
+            + (" and no frequency-scan steps" if args.scan_output else "")
+        )
+
+    if scan_steps:
+        scan_path = pathlib.Path(args.scan_output) / f"{args.name_prefix}.csv"
+        if scan_path.exists():
+            raise SystemExit(
+                f"{scan_path} already exists; choose another --name-prefix"
+            )
+        scan_path.parent.mkdir(parents=True, exist_ok=True)
+        scan_path.write_text(to_scan_curve_csv(scan_steps), encoding="utf-8")
+        answered = sum(s.answered for s in scan_steps)
+        print(
+            f"Extracted {len(scan_steps)} scan step(s), {answered} answered, into {scan_path}"
+        )
+    elif args.scan_output:
+        print(
+            "WARNING: no frequency-scan steps ('Scan ... MHz: reads=...') in the log; "
+            "no scan curve written",
+            file=sys.stderr,
+        )
+
     if not frames:
-        raise SystemExit("No decoded frame dumps found in input log")
+        return 0
+
+    # A scan log taken with debug_cc1101 also holds the frames of ordinary
+    # reads. Writing those over the committed fixture lists would quietly
+    # replace them, so with --scan-output they are only ever appended.
+    if args.scan_output and not args.append:
+        print(
+            f"Found {len(frames)} decoded frame(s) as well; not written. "
+            "Run again with --append to add them to the fixture lists."
+        )
+        return 0
 
     out_path = pathlib.Path(args.output)
     out_path.parent.mkdir(parents=True, exist_ok=True)

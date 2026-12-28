@@ -19,6 +19,14 @@ End-to-end replay of real radio captures.
 - `test_transmit_frame.cpp` covers the other direction: the interrogation frame
   built by `Make_Radian_Master_req()` is pushed back through the receiver and
   checked to recover the original payload, identity and CRC.
+- `test_mutation.cpp` corrupts the captures the way a radio link does (bit
+  errors, bursts, wrong length bytes, sample slips, truncation, pure noise) with
+  a fixed-seed PRNG. Errors CRC-16 is guaranteed to catch must all be caught;
+  heavier damage may only pass at the CRC's chance rate; nothing may write
+  outside the decoder's buffer; and the decoder must keep recovering most
+  single-sample faults (floors at 90% and 95%, measured at 94% and 98%).
+  It enters through the public decode, CRC and parse functions only, so it
+  carries over to a rewritten decoder or parser.
 
 To add a fixture from a firmware log:
 
@@ -46,6 +54,9 @@ Behaviour of the two stateful services, driven against fake hardware.
   the manual stop path and the automatic scan after a failure streak
 - `test_frequency_manager.cpp` - deep scan lock and abort paths, the calibration
   quality guard, persistence round-trips and adaptive FREQEST tracking
+- `test_simulated_meter.cpp` - deep and recovery scans against meters modelled
+  on recorded scans (see [Simulated meters](#simulated-meters)), over 20 seeds
+  each, including band drift of up to 95 kHz between days
 
 ### `test_native_cc1101_link/`
 
@@ -109,6 +120,23 @@ The shim clock is virtual and starts at a fixed value. Tests move time with
 `nativeClockAdvance(ms)`, and `delay()` advances it too, so retry delays and
 cooldowns are exercised instantly and deterministically. Nothing ever sleeps.
 
+## Simulated meters
+
+The frequency-selective fake radio has an assumed shape: a 10 kHz window and a
+FREQEST that grows with the tuning error. Recorded scans look different. Meters
+answer over bands of 30 to 60 kHz, lose some frames inside them and may report
+the same FREQEST everywhere. Some stop answering when a request comes too far
+below (or above) the frequency they last answered on.
+
+`test/simulated_meter.h` builds a meter from a recorded scan in
+`test/fixtures/scan_curves/`: the band, the decode rate inside it, RSSI,
+FREQEST and the optional silence rules. A test replays each capture through the
+model step by step and checks it transmits exactly where the meter did.
+`test_simulated_meter.cpp` runs the
+real scans against every curve in that folder, so a new capture becomes a new
+scenario without any code. How to record and add a curve is in
+[`fixtures/scan_curves/README.md`](fixtures/scan_curves/README.md).
+
 ## Running
 
 ```powershell
@@ -135,6 +163,10 @@ pio test -e native_esphome
 
 # The CC1101 driver suite
 pio test -e native_cc1101
+
+# The [env:native] suites under sanitisers. Linux gets ASan and UBSan; Windows
+# gets UBSan only, as MinGW ships no ASan runtime (see scripts/native_sanitizers.py)
+pio test -e native_asan
 
 # One suite
 pio test -e native -f test_embedded_unit

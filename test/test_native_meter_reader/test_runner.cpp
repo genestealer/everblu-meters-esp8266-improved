@@ -66,6 +66,9 @@ void test_staged_scan_prefers_reliable_decodes_over_lower_error();
 void test_staged_scan_carries_on_through_a_quiet_spell();
 void test_follow_meter_scan_finds_a_meter_with_a_wide_band();
 void test_follow_meter_scan_finds_a_meter_whose_band_ends_at_the_first_hit();
+void test_simulated_meter_matches_its_capture(void);
+void test_simulated_meter_deep_scan_finds_every_captured_meter(void);
+void test_simulated_meter_recovery_scan_follows_the_band_between_days(void);
 void test_recovery_scan_asks_the_saved_tuning_first();
 void test_recovery_scan_follows_day_to_day_drift();
 void test_recovery_scan_stays_inside_the_range_at_its_edges();
@@ -114,6 +117,9 @@ void test_initial_read_waits_for_the_clock(void);
 void test_a_failed_confirmation_after_a_manual_scan_starts_no_recovery_scan(void);
 void test_a_failed_confirmation_after_a_recovery_scan_counts_one_failed_read(void);
 void test_a_failed_confirmation_read_leaves_the_held_up_scheduled_read_owed(void);
+void test_auto_align_east_of_utc_publishes_the_previous_utc_day(void);
+void test_auto_align_keeps_the_read_time_when_the_wake_window_is_empty(void);
+void test_a_scan_requested_while_retries_are_pending_is_ignored(void);
 
 // test_frequency_manager.cpp
 void test_freq_begin_without_callbacks_is_refused(void);
@@ -244,6 +250,9 @@ int main(int, char **)
     RUN_TEST(test_a_failed_confirmation_after_a_manual_scan_starts_no_recovery_scan);
     RUN_TEST(test_a_failed_confirmation_after_a_recovery_scan_counts_one_failed_read);
     RUN_TEST(test_a_failed_confirmation_read_leaves_the_held_up_scheduled_read_owed);
+    RUN_TEST(test_auto_align_east_of_utc_publishes_the_previous_utc_day);
+    RUN_TEST(test_auto_align_keeps_the_read_time_when_the_wake_window_is_empty);
+    RUN_TEST(test_a_scan_requested_while_retries_are_pending_is_ignored);
 
     // FrequencyManager
     RUN_TEST(test_freq_begin_without_callbacks_is_refused);
@@ -298,6 +307,9 @@ int main(int, char **)
     RUN_TEST(test_staged_scan_carries_on_through_a_quiet_spell);
     RUN_TEST(test_follow_meter_scan_finds_a_meter_with_a_wide_band);
     RUN_TEST(test_follow_meter_scan_finds_a_meter_whose_band_ends_at_the_first_hit);
+    RUN_TEST(test_simulated_meter_matches_its_capture);
+    RUN_TEST(test_simulated_meter_deep_scan_finds_every_captured_meter);
+    RUN_TEST(test_simulated_meter_recovery_scan_follows_the_band_between_days);
     RUN_TEST(test_recovery_scan_asks_the_saved_tuning_first);
     RUN_TEST(test_recovery_scan_follows_day_to_day_drift);
     RUN_TEST(test_recovery_scan_stays_inside_the_range_at_its_edges);

@@ -153,6 +153,17 @@ try {
     Invoke-Step "Host tests (native)" { pio test -e native }
     Invoke-Step "Host tests (native_esphome)" { pio test -e native_esphome }
     Invoke-Step "Host tests (native_cc1101)" { pio test -e native_cc1101 }
+    # The native suites again under sanitisers: ASan and UBSan on Linux, UBSan
+    # only on Windows, where MinGW has no ASan runtime.
+    Invoke-Step "Host tests (native_asan)" { pio test -e native_asan }
+
+    # Tests for the Python helper scripts (fixture extractor). pytest only.
+    if (-not (Test-PythonModule "pytest")) {
+        Write-SkippedStep "Script tests" "pytest is not available to '$((Get-Command python).Source)'. Please $installHint"
+    }
+    else {
+        Invoke-Step "Script tests" { python -m pytest tests/scripts -q }
+    }
 
     # ESPHome YAML schema validation. These import the real ESPHome validators,
     # so they need both esphome and pytest.

@@ -1786,3 +1786,66 @@ void test_a_failed_confirmation_read_leaves_the_held_up_scheduled_read_owed(void
     TEST_ASSERT_TRUE(g_publisher.sawStatus("Auto frequency scan after failed reads"));
     drainFrequencyScan(reader);
 }
+
+void test_auto_align_east_of_utc_publishes_the_previous_utc_day(void)
+{
+    // UTC+10: the meter's 08:00 local wake is 22:00 UTC the day before. The UTC
+    // minute comes out negative before it wraps, so a missing wrap shows as a
+    // read time of "-2:00".
+    g_config.schedule = "Monday-Friday";
+    g_config.readHourUTC = 22;
+    g_config.readMinuteUTC = 0;
+    g_config.timezoneOffsetMinutes = 600;
+    g_config.autoAlign = true;
+    fakeRadio().responses.push_back(FakeRadio::success());
+
+    MeterReader reader = makeReader();
+    g_time.setUtc(2025, 6, 10, 22, 0, 0);
+    nativeClockAdvance(1000);
+    reader.loop();
+
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readings.size());
+    TEST_ASSERT_FALSE(g_publisher.readingTimes.empty());
+    TEST_ASSERT_EQUAL_STRING("22:00", g_publisher.readingTimes.back().c_str());
+}
+
+void test_auto_align_keeps_the_read_time_when_the_wake_window_is_empty(void)
+{
+    // A frame whose wake and sleep hours match gives no window to align to.
+    // The reading still counts; the configured read time must stay as it is.
+    g_config.schedule = "Monday-Friday";
+    g_config.readHourUTC = 10;
+    g_config.readMinuteUTC = 0;
+    g_config.autoAlign = true;
+    tmeter_data reply = FakeRadio::success();
+    reply.time_start = 9;
+    reply.time_end = 9;
+    fakeRadio().responses.push_back(reply);
+
+    MeterReader reader = makeReader();
+    g_time.setUtc(2025, 6, 10, 10, 0, 0);
+    nativeClockAdvance(1000);
+    reader.loop();
+
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readings.size());
+    TEST_ASSERT_TRUE(g_publisher.readingTimes.empty());
+}
+
+void test_a_scan_requested_while_retries_are_pending_is_ignored(void)
+{
+    // A scan would retune the radio under the pending retries, so the request
+    // is dropped until the read has finished.
+    fakeRadio().responses.push_back(FakeRadio::failure(ReadFailure::NoReply));
+
+    MeterReader reader = makeReader();
+    reader.triggerReading(false);
+    TEST_ASSERT_TRUE(reader.isReadingInProgress());
+
+    const int before = (int)fakeRadio().calls.size();
+    reader.performFrequencyScan();
+
+    TEST_ASSERT_FALSE(FrequencyManager::isScanInProgress());
+    TEST_ASSERT_FALSE(reader.isScanInProgress());
+    TEST_ASSERT_FALSE(g_publisher.sawStatus("Deep frequency scan running"));
+    TEST_ASSERT_EQUAL(before, (int)fakeRadio().calls.size());
+}
