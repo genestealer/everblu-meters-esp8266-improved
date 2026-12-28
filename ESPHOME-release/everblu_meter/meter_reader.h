@@ -93,6 +93,13 @@ public:
     void triggerReading(bool isScheduled);
 
     /**
+     * @brief Ask for one manual reading as soon as the clock is set (initial_read_on_boot)
+     *
+     * Taken from loop(), so a scan holding the radio delays it rather than refusing it.
+     */
+    void requestInitialRead() { m_initialReadPending = true; }
+
+    /**
      * @brief Start a Deep frequency scan (window-map + zoom) to recalibrate the carrier offset
      *
      * Returns immediately: the scan is then stepped from loop(), so the host stays
@@ -145,6 +152,14 @@ public:
      * @return true if radio is connected and initialized
      */
     bool isRadioConnected() const { return m_radioConnected; }
+
+    /**
+     * @brief Scheduled read time currently in use, in UTC
+     *
+     * Differs from the configured time once auto-align has moved it into the
+     * meter's wake window.
+     */
+    void getReadingTimeUtc(int &hourUtc, int &minuteUtc) const;
 
     /**
      * @brief Get last error message
@@ -203,6 +218,16 @@ private:
      */
     void resetRetryState();
 
+    /**
+     * @brief Publish the cached wake window with freshly computed next instants
+     */
+    void publishWakeWindow();
+
+    /**
+     * @brief Move this reader's scheduled read time into the meter's wake window
+     */
+    void autoAlignToWakeWindow();
+
     // Dependencies (injected)
     IConfigProvider *m_config;
     ITimeProvider *m_timeProvider;
@@ -224,9 +249,10 @@ private:
     unsigned long m_lastFailedAttempt;
     unsigned long m_nextRetryTime;
     bool m_autoScanAfterFailureDone;  // Guards the failure-recovery frequency scan to once per failure streak
-    bool m_postScanReadPending = false;   // A scan stored new tuning; loop() owes one confirmation read
+    bool m_postScanReadPending = false;   // A scan verified a tuning and loop() owes one confirmation read
     bool m_postScanConfirmRead = false;   // The read in flight is that confirmation, so a miss is final
-    bool m_scanIsRecovery = false;        // The running scan follows a failed read, so it owes that reading
+    bool m_scanIsRecovery = false;        // The latest scan followed a failed read, so it owes that reading
+    bool m_initialReadPending = false;    // requestInitialRead() was called and loop() has not taken the read yet
     float m_offsetBeforeScan = 0.0f;      // Offset when the running scan started, to spot a real change
     ReadFailure m_retryFailureReason; // Most informative failure seen so far in the current retry sequence
 
@@ -247,6 +273,12 @@ private:
     int m_readMinuteLocal;
     int m_lastScheduledReadDateKey;  // ScheduleManager::dateKey() of the last serviced scheduled read; -1 = none yet
     int m_pendingScheduledReadDateKey; // Occurrence owed but deferred by a scan or cooldown; -1 = none owed
+
+    // Wake window from the last successful read, corrected for the meter's clock
+    MeterWakeWindow m_wakeWindow;
+    bool m_haveWakeWindow = false;
+    time_t m_nextWakeUtc = 0;
+    time_t m_nextSleepUtc = 0;
 };
 
 #endif // METER_READER_H

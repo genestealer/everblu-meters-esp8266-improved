@@ -47,6 +47,8 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     name: Collect and Upload Coverage
+    env:
+      CODECOV_ENABLED: ${{ secrets.CODECOV_TOKEN != '' }}
 
     steps:
       - uses: actions/checkout@v4
@@ -102,6 +104,7 @@ jobs:
             --filter src/core/utils.cpp \
             --filter src/adapters/implementations/esphome_data_publisher.cpp \
             --filter src/services/frequency_manager.cpp \
+            --filter src/services/meter_clock.cpp \
             --filter src/services/meter_history.cpp \
             --filter src/services/meter_reader.cpp \
             --filter src/services/schedule_manager.cpp \
@@ -110,7 +113,7 @@ jobs:
             --print-summary
 
       - name: Upload to Codecov
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        if: env.CODECOV_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: codecov/codecov-action@v5
         with:
           files: coverage.xml

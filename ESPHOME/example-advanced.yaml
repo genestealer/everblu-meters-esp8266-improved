@@ -216,6 +216,17 @@ everblu_meter:
     name: "Meter Clock"
   meter_model_sensor:
     name: "Meter Type"
+  # Wake window corrected for the meter's own clock error (diagnostic)
+  wake_time_local:
+    name: "Wake Time (Local)"
+  sleep_time_local:
+    name: "Sleep Time (Local)"
+  next_wake_time:
+    name: "Next Wake"
+  next_sleep_time:
+    name: "Next Sleep"
+  meter_clock_offset:
+    name: "Meter Clock Offset"
   reading_schedule_sensor:
     name: "Reading Schedule"
   reading_time_utc_sensor:

@@ -53,6 +53,18 @@ void test_reading_time_is_clamped(void);
 void test_auto_align_uses_window_midpoint(void);
 void test_auto_align_rejects_zero_length_window(void);
 
+// --- test_meter_clock.cpp ---
+void test_meter_clock_behind_shifts_window_later(void);
+void test_meter_clock_drift_is_rounded_to_the_nearest_minute(void);
+void test_meter_clock_correction_wraps_past_midnight(void);
+void test_meter_clock_wrong_date_keeps_the_time_of_day(void);
+void test_meter_clock_invalid_meter_clock_falls_back_to_raw_hours(void);
+void test_meter_clock_unset_esp_time_falls_back_to_raw_hours(void);
+void test_meter_clock_next_occurrence_today_or_tomorrow(void);
+void test_meter_clock_next_occurrence_honours_the_timezone(void);
+void test_meter_clock_formatting(void);
+void test_aligned_read_minute_uses_the_corrected_window(void);
+
 // --- test_utils.cpp ---
 void test_crc_known_data(void);
 void test_crc_empty_data(void);
@@ -98,6 +110,14 @@ void test_hex_dump_handles_an_oversized_buffer(void);
 void test_hex_dump_handles_empty_and_null(void);
 void test_hex_dump_handles_exact_line_boundaries(void);
 void test_binary_dump_handles_a_full_radian_frame(void);
+
+// --- test_delayed_calls.cpp ---
+void test_delayed_call_fires_after_the_delay_not_before(void);
+void test_delayed_call_across_the_wrap_waits_for_the_delay(void);
+void test_delayed_call_due_before_the_wrap_fires_after_a_stall_across_it(void);
+void test_delayed_call_can_queue_itself_again(void);
+void test_delayed_calls_run_in_queue_order_and_once_each(void);
+void test_delayed_calls_report_a_full_queue(void);
 
 void setUp(void) {}
 
@@ -150,6 +170,17 @@ int main(int argc, char **argv)
     RUN_TEST(test_auto_align_uses_window_midpoint);
     RUN_TEST(test_auto_align_rejects_zero_length_window);
 
+    RUN_TEST(test_meter_clock_behind_shifts_window_later);
+    RUN_TEST(test_meter_clock_drift_is_rounded_to_the_nearest_minute);
+    RUN_TEST(test_meter_clock_correction_wraps_past_midnight);
+    RUN_TEST(test_meter_clock_wrong_date_keeps_the_time_of_day);
+    RUN_TEST(test_meter_clock_invalid_meter_clock_falls_back_to_raw_hours);
+    RUN_TEST(test_meter_clock_unset_esp_time_falls_back_to_raw_hours);
+    RUN_TEST(test_meter_clock_next_occurrence_today_or_tomorrow);
+    RUN_TEST(test_meter_clock_next_occurrence_honours_the_timezone);
+    RUN_TEST(test_meter_clock_formatting);
+    RUN_TEST(test_aligned_read_minute_uses_the_corrected_window);
+
     RUN_TEST(test_crc_known_data);
     RUN_TEST(test_crc_empty_data);
     RUN_TEST(test_crc_different_data);
@@ -192,6 +223,13 @@ int main(int argc, char **argv)
     RUN_TEST(test_hex_dump_handles_empty_and_null);
     RUN_TEST(test_hex_dump_handles_exact_line_boundaries);
     RUN_TEST(test_binary_dump_handles_a_full_radian_frame);
+
+    RUN_TEST(test_delayed_call_fires_after_the_delay_not_before);
+    RUN_TEST(test_delayed_call_across_the_wrap_waits_for_the_delay);
+    RUN_TEST(test_delayed_call_due_before_the_wrap_fires_after_a_stall_across_it);
+    RUN_TEST(test_delayed_call_can_queue_itself_again);
+    RUN_TEST(test_delayed_calls_run_in_queue_order_and_once_each);
+    RUN_TEST(test_delayed_calls_report_a_full_queue);
 
     return UNITY_END();
 }

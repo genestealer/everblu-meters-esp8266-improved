@@ -34,6 +34,7 @@ Pure logic tests for the platform-neutral parts of the firmware.
 - `test_schedule_manager.cpp` - reading days, UTC/local conversion, clamping, auto-alignment to the meter wake window
 - `test_utils.cpp` - CRC-16/KERMIT correctness, determinism and bit-flip detection
 - `test_meter_history.cpp` - monthly usage maths, meter-reset handling, the history JSON payload
+- `test_delayed_calls.cpp` - the MQTT build's delayed call queue: firing on time across the `millis()` wrap, order, calls that queue themselves again
 - `test_runner.cpp` - the single Unity entry point; every test case is registered here
 
 ### `test_native_meter_reader/`
@@ -111,13 +112,15 @@ cooldowns are exercised instantly and deterministically. Nothing ever sleeps.
 ## Running
 
 ```powershell
-# One-off: install the tooling (platformio, pytest, esphome, gcovr)
+# One-off: install the tooling (platformio, pytest, esphome, gcovr, ruff)
 pip install -r scripts/requirements-dev.txt
 
-# Everything CI runs, in the same order
+# Most of what CI runs
 ./scripts/run-tests.ps1            # host suites only (a few seconds)
 ./scripts/run-tests.ps1 -Build     # also compile both firmware targets
-./scripts/run-tests.ps1 -All       # also collect coverage
+./scripts/run-tests.ps1 -Esphome   # also regenerate ESPHOME-release/ and esphome compile it (minutes)
+./scripts/run-tests.ps1 -Lint      # also run ruff
+./scripts/run-tests.ps1 -All       # all of the above, plus coverage
 ./scripts/run-tests.ps1 -Serial    # show the firmware log output
 ```
 

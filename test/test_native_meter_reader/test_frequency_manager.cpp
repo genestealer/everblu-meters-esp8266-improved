@@ -169,6 +169,33 @@ void test_freq_offset_with_a_wrong_magic_is_discarded(void)
     TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.0f, FrequencyManager::getOffset());
 }
 
+// Ported from v3.5.3 (#158): values outside the stored range are refused.
+void test_freq_offset_outside_the_limit_is_not_saved(void)
+{
+    beginManager();
+    FrequencyManager::saveFrequencyOffset(0.120f);
+
+    FrequencyManager::saveFrequencyOffset(0.250f);
+    FrequencyManager::saveFrequencyOffset(-0.250f);
+    FrequencyManager::saveFrequencyOffset(NAN);
+
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.120f, FrequencyManager::getOffset());
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.120f,
+                             StorageAbstraction::loadFloat("freq_offset", 99.0f, 0xABCD));
+}
+
+void test_freq_offset_at_the_limit_is_saved(void)
+{
+    // Loading and the scan range both accept +-0.200 MHz, so saving must as well.
+    beginManager();
+
+    FrequencyManager::saveFrequencyOffset(0.200f);
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.200f, FrequencyManager::loadFrequencyOffset());
+
+    FrequencyManager::saveFrequencyOffset(-0.200f);
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, -0.200f, FrequencyManager::loadFrequencyOffset());
+}
+
 // v3.5.x kept one offset for the whole radio under "freq_offset". Without carrying it
 // over, every upgrade would start uncalibrated on the configured frequency (#179).
 void test_freq_meter_calibration_carries_over_the_legacy_radio_offset(void)
@@ -243,6 +270,45 @@ void test_freq_reset_reports_a_refused_legacy_erase(void)
     TEST_ASSERT_FALSE(FrequencyManager::clearCalibration());
     TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.140717f, FrequencyManager::getOffset());
     TEST_ASSERT_NOT_NULL(fakeStorage().find("freq_offset"));
+}
+
+// ESP8266 ESPHome hands out preference slots in first-use order. Reading the legacy key only
+// when a meter had no offset of its own shifted the slots once every meter was calibrated.
+void test_freq_meter_calibrations_survive_a_reboot_on_esp8266_preferences(void)
+{
+    fakeStorage().slotsInUseOrder = true;
+    {
+        FrequencyManager::Calibration first, second;
+        FrequencyManager::initialiseCalibration(first, BASE_FREQ, "freq_20_0257750");
+        FrequencyManager::initialiseCalibration(second, BASE_FREQ, "freq_20_0259301");
+        TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(first));
+        FrequencyManager::saveFrequencyOffset(0.010f);
+        TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(second));
+        FrequencyManager::saveFrequencyOffset(-0.020f);
+    }
+    fakeStorage().reboot();
+
+    FrequencyManager::Calibration first, second;
+    FrequencyManager::initialiseCalibration(first, BASE_FREQ, "freq_20_0257750");
+    FrequencyManager::initialiseCalibration(second, BASE_FREQ, "freq_20_0259301");
+    TEST_ASSERT_TRUE(first.hasStored);
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.010f, first.offset);
+    TEST_ASSERT_TRUE(second.hasStored);
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, -0.020f, second.offset);
+}
+
+// v3.5.x's only preference was the radio offset, so it sits in the first slot. The upgrade
+// must read it from there before any meter's own key takes that slot.
+void test_freq_legacy_offset_is_adopted_on_esp8266_preferences(void)
+{
+    fakeStorage().slotsInUseOrder = true;
+    StorageAbstraction::saveFloat("freq_offset", 0.140717f, 0xABCD);
+    fakeStorage().reboot();
+
+    FrequencyManager::Calibration upgraded;
+    FrequencyManager::initialiseCalibration(upgraded, BASE_FREQ, "freq_20_0257750");
+    TEST_ASSERT_TRUE(upgraded.hasStored);
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.140717f, upgraded.offset);
 }
 
 void test_freq_auto_scan_is_requested_only_while_uncalibrated(void)
@@ -564,11 +630,13 @@ void test_freq_scan_saves_nothing_when_the_refinement_cannot_retune(void)
     placeCarrier(20.0f, 6.0f);
     failRadioInitWhenRefinementStarts();
 
-    FrequencyManager::performDeepFrequencyScan(0.050f, 0.0025f);
+    FrequencyManager::performDeepFrequencyScan(0.050f, 0.0025f, recordScanStatus);
 
     TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.0f, FrequencyManager::getOffset());
     TEST_ASSERT_EQUAL(0, fakeStorage().saveCalls);
     TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Aborted);
+    // Unlike a Stop, a radio that cannot retune is a fault the user has to see.
+    TEST_ASSERT_EQUAL_STRING("Error", g_scanStates.back().c_str());
 }
 
 // ---------------------------------------------------------------------------

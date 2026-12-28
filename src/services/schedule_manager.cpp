@@ -170,31 +170,44 @@ bool ScheduleManager::autoAlignToMeterWindow(int meterTimeStartHour, int meterTi
 {
     int timeStart = constrain(meterTimeStartHour, 0, 23);
     int timeEnd = constrain(meterTimeEndHour, 0, 23);
-    int window = (timeEnd - timeStart + 24) % 24;
 
-    if (window == 0)
+    const int aligned = alignedReadMinuteOfDay(timeStart * 60, timeEnd * 60, s_readMinuteLocal, useMidpoint);
+    if (aligned < 0)
     {
         TS_PRINTLN("[SCHEDULE] [WARN] Cannot auto-align: meter window is invalid (0 hours)");
         return false;
     }
 
-    int alignedHourLocal;
-    if (useMidpoint)
-    {
-        alignedHourLocal = (timeStart + (window / 2)) % 24;
-    }
-    else
-    {
-        alignedHourLocal = timeStart;
-    }
-
-    setReadingTimeFromLocal(alignedHourLocal, s_readMinuteLocal);
+    setReadingTimeFromLocal(aligned / 60, aligned % 60);
 
     LOG_I("everblu_meter", "Auto-aligned reading time to %02d:%02d local-offset (%02d:%02d UTC) "
                            "(meter window %02d-%02d local)",
           s_readHourLocal, s_readMinuteLocal, s_readHourUtc, s_readMinuteUtc, timeStart, timeEnd);
 
     return true;
+}
+
+int ScheduleManager::alignedReadMinuteOfDay(int windowStartMinute, int windowEndMinute, int readMinute,
+                                            bool useMidpoint)
+{
+    const int day = 24 * 60;
+    const int start = ((windowStartMinute % day) + day) % day;
+    const int end = ((windowEndMinute % day) + day) % day;
+    const int window = (end - start + day) % day;
+
+    if (window == 0)
+    {
+        return -1;
+    }
+
+    int aligned = start;
+    if (useMidpoint)
+    {
+        aligned += ((window / 60) / 2) * 60;
+    }
+    aligned += constrain(readMinute, 0, 59);
+
+    return aligned % day;
 }
 
 int ScheduleManager::getTimezoneOffsetMinutes()

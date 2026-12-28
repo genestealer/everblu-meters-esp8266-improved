@@ -1599,7 +1599,7 @@ uint8_t decode_4bitpbit_serial(uint8_t *rxBuffer, int l_total_byte, uint8_t *dec
    Test result: FAILED - Sync detected but frame reception timed out on all 5 attempts.
 
    Conclusion: 4x oversampling is NOT redundant optimization-it is essential.
-   See docs/DREDZIK_IMPROVEMENTS_TEST_RESULTS.md for complete test details.
+   See docs/archive/DREDZIK_IMPROVEMENTS_TEST_RESULTS.md for complete test details.
 
    Technical Details:
    - MDMCFG4 register controls both RX bandwidth (58 kHz) and effective data rate
@@ -1616,8 +1616,8 @@ uint8_t decode_4bitpbit_serial(uint8_t *rxBuffer, int l_total_byte, uint8_t *dec
    - Sync: 0x5550 (stage 1) → 0xFFF0 (stage 2)
 
    References:
-   - Datasheet: docs/datasheets/water_counter_wiki_maison_simon.md
-   - Test Results: docs/DREDZIK_IMPROVEMENTS_TEST_RESULTS.md (Improvement #4)
+   - Datasheet: docs/datasheets/maison-simon/water-counter-wiki-summary.md
+   - Test Results: docs/archive/DREDZIK_IMPROVEMENTS_TEST_RESULTS.md (Improvement #4)
 
    Parameters:
    - size_byte: Expected size of the decoded frame (before serial encoding)
@@ -1743,7 +1743,7 @@ int receive_radian_frame(int size_byte, int rx_tmo_ms, uint8_t *rxBuffer, int rx
   // - Adaptive frequency tracking (already implemented)
   // - Multiple consecutive reads with voting
   //
-  // See: docs/DREDZIK_IMPROVEMENTS_TEST_RESULTS.md for full details
+  // See: docs/archive/DREDZIK_IMPROVEMENTS_TEST_RESULTS.md for full details
   // =================================================================
 
   halRfWriteReg(SYNC1, SYNC1_PATTERN_FF);              // Sync word MSB: 0xFF

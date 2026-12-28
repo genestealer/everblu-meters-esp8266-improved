@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "powershell": "node scripts/agents/claim.ts hook",
+        "bash": "node scripts/agents/claim.ts hook",
+        "timeoutSec": 10
+      }
+    ]
+  }
+}

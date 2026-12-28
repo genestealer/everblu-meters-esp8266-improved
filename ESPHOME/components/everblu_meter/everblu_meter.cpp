@@ -4,6 +4,7 @@
  */
 
 #include "everblu_meter.h"
+#include "esphome/core/version.h"
 #ifndef __INTELLISENSE__
 #include "esphome/core/log.h"
 #endif
@@ -108,7 +109,7 @@ void EverbluMeterComponent::setup() {
   }
 
   // Create data publisher and link all sensors
-  this->data_publisher_ = new ESPHomeDataPublisher();
+  this->data_publisher_ = new ESPHomeDataPublisher(*this->config_provider_);
   this->data_publisher_->set_volume_sensor(this->volume_sensor_);
   this->data_publisher_->set_battery_sensor(this->battery_sensor_);
   this->data_publisher_->set_counter_sensor(this->counter_sensor_);
@@ -134,6 +135,11 @@ void EverbluMeterComponent::setup() {
   this->data_publisher_->set_meter_year_sensor(this->meter_year_sensor_);
   this->data_publisher_->set_meter_clock_sensor(this->meter_clock_sensor_);
   this->data_publisher_->set_meter_model_sensor(this->meter_model_sensor_);
+  this->data_publisher_->set_wake_time_local_sensor(this->wake_time_local_sensor_);
+  this->data_publisher_->set_sleep_time_local_sensor(this->sleep_time_local_sensor_);
+  this->data_publisher_->set_next_wake_time_sensor(this->next_wake_time_sensor_);
+  this->data_publisher_->set_next_sleep_time_sensor(this->next_sleep_time_sensor_);
+  this->data_publisher_->set_meter_clock_offset_sensor(this->meter_clock_offset_sensor_);
   this->data_publisher_->set_reading_schedule_sensor(this->reading_schedule_sensor_);
   this->data_publisher_->set_reading_time_utc_sensor(this->reading_time_utc_sensor_);
   this->data_publisher_->set_active_reading_sensor(this->active_reading_sensor_);
@@ -148,17 +154,18 @@ void EverbluMeterComponent::setup() {
   numeric += (this->rssi_percentage_sensor_ != nullptr);
   numeric += (this->lqi_sensor_ != nullptr);
   numeric += (this->lqi_percentage_sensor_ != nullptr);
-  numeric += (this->time_start_sensor_ != nullptr);
-  numeric += (this->time_end_sensor_ != nullptr);
   numeric += (this->total_attempts_sensor_ != nullptr);
   numeric += (this->successful_reads_sensor_ != nullptr);
   numeric += (this->failed_reads_sensor_ != nullptr);
   numeric += (this->frequency_offset_sensor_ != nullptr);
+  numeric += (this->meter_clock_offset_sensor_ != nullptr);
 
   int texts = 0;
   texts += (this->status_sensor_ != nullptr);
   texts += (this->error_sensor_ != nullptr);
   texts += (this->radio_state_sensor_ != nullptr);
+  texts += (this->time_start_sensor_ != nullptr);
+  texts += (this->time_end_sensor_ != nullptr);
   texts += (this->timestamp_sensor_ != nullptr);
   texts += (this->history_sensor_ != nullptr);
   texts += (this->version_sensor_ != nullptr);
@@ -166,6 +173,10 @@ void EverbluMeterComponent::setup() {
   texts += (this->meter_year_sensor_ != nullptr);
   texts += (this->reading_schedule_sensor_ != nullptr);
   texts += (this->reading_time_utc_sensor_ != nullptr);
+  texts += (this->wake_time_local_sensor_ != nullptr);
+  texts += (this->sleep_time_local_sensor_ != nullptr);
+  texts += (this->next_wake_time_sensor_ != nullptr);
+  texts += (this->next_sleep_time_sensor_ != nullptr);
 
   int binaries = 0;
   binaries += (this->active_reading_sensor_ != nullptr);
@@ -236,36 +247,44 @@ void EverbluMeterComponent::republish_initial_states() {
   // Publish static configuration values that are known at boot
   // These never change and should always be available
   if (this->data_publisher_) {
-    // Publish meter configuration (serial, year, schedule, reading time)
+    // Publish meter configuration (serial, year, schedule, reading time). The
+    // reading time comes from the reader, which may have auto-aligned it.
+    int reading_hour = this->read_hour_;
+    int reading_minute = this->read_minute_;
+    this->meter_reader_->getReadingTimeUtc(reading_hour, reading_minute);
     char reading_time_buf[6];
-    snprintf(reading_time_buf, sizeof(reading_time_buf), "%02d:%02d", this->read_hour_, this->read_minute_);
+    snprintf(reading_time_buf, sizeof(reading_time_buf), "%02d:%02d", reading_hour, reading_minute);
     this->data_publisher_->publishMeterSettings(this->meter_year_, this->meter_serial_, this->reading_schedule_.c_str(),
                                                 reading_time_buf, this->frequency_);
 
-    // Publish initial status states
+    // Publish initial status states. A scan or a read can already be running when
+    // Home Assistant reconnects, so report that rather than Idle and Ready.
     // Preserve radio state after init failure - don't overwrite "unavailable" with "Idle"
+    const bool scanning = FrequencyManager::isScanInProgress();
+    const bool reading = this->meter_reader_->isReadingInProgress();
     if (this->meter_reader_->isRadioConnected()) {
-      ESP_LOGD(TAG, "Publishing: radio state=Idle");
-      this->data_publisher_->publishRadioState("Idle");
+      const char *radio_state = scanning ? "Frequency Scanning" : (reading ? "Reading" : "Idle");
+      ESP_LOGD(TAG, "Publishing: radio state=%s", radio_state);
+      this->data_publisher_->publishRadioState(radio_state);
     } else {
       ESP_LOGD(TAG, "Skipping radio state publish - radio init failed, preserving 'unavailable' state");
     }
 
-    if (this->meter_reader_->isRadioConnected()) {
+    if (this->meter_reader_->isRadioConnected() && !scanning && !reading) {
       ESP_LOGD(TAG, "Publishing: status=Ready");
       this->data_publisher_->publishStatusMessage("Ready");
 
       ESP_LOGD(TAG, "Publishing: error=None");
       this->data_publisher_->publishError("None");
     } else {
-      ESP_LOGD(TAG, "Skipping Ready/None publish - preserving radio init error state");
+      ESP_LOGD(TAG, "Skipping Ready/None publish - radio busy or init failed");
     }
 
     ESP_LOGD(TAG, "Publishing: firmware version=%s", EVERBLU_FW_VERSION);
     this->data_publisher_->publishFirmwareVersion(EVERBLU_FW_VERSION);
 
-    ESP_LOGD(TAG, "Publishing: active_reading=false");
-    this->data_publisher_->publishActiveReading(false);
+    ESP_LOGD(TAG, "Publishing: active_reading=%s", reading ? "true" : "false");
+    this->data_publisher_->publishActiveReading(reading);
 
     ESP_LOGD(TAG, "Republish complete - meter readings will be available after first successful read");
   } else {
@@ -291,8 +310,12 @@ void EverbluMeterComponent::loop() {
     // Initialize meter reader when Home Assistant connects (ensures safe boot sequence)
     // This is better than WiFi-only check because API connection is more stable
     if (esphome::api::global_api_server != nullptr) {
-      // Use is_connected_with_state_subscription() to check for state subscription (HA is actively monitoring)
+      // ESPHome 2026.3 split the state-subscription query into a dedicated method.
+#if ESPHOME_VERSION_CODE >= VERSION_CODE(2026, 3, 0)
       bool is_ha_connected = esphome::api::global_api_server->is_connected_with_state_subscription();
+#else
+      bool is_ha_connected = esphome::api::global_api_server->is_connected(true);
+#endif
 
       // Initialize meter reader if not already done
       if (!this->meter_initialized_ && is_ha_connected && !FrequencyManager::isScanInProgress()) {
@@ -325,16 +348,18 @@ void EverbluMeterComponent::loop() {
       {
         ESP_LOGI(TAG, "No native API configured, initializing meter reader");
         this->initialize_meter_reader_();
+        // Scheduled reads wait for this gate, which only an API connection opened before.
+        this->meter_reader_->setHAConnected(true);
       }
     }
 #endif
 
     // Optionally kick off a first read once time is synced so users see data without waiting
     // Controlled by initial_read_on_boot_ (default: disabled to avoid boot-time blocking when meter is absent)
-    if (this->initial_read_on_boot_ && !this->initial_read_triggered_ && this->time_provider_ != nullptr &&
-        this->time_provider_->isTimeSynced()) {
+    // The reader takes it once the clock is set and no scan holds the radio (#209).
+    if (this->initial_read_on_boot_ && !this->initial_read_triggered_ && this->meter_initialized_) {
       this->initial_read_triggered_ = true;
-      this->meter_reader_->triggerReading(false);
+      this->meter_reader_->requestInitialRead();
     }
 
     // Measure how long the radio read path blocks the ESPHome main loop. An active
@@ -399,6 +424,12 @@ void EverbluMeterComponent::request_scan() {
     ESP_LOGW(TAG, "Scan ignored: meter reader not ready");
     return;
   }
+  if (FrequencyManager::isScanInProgress() || this->meter_reader_->isReadingInProgress()) {
+    ESP_LOGW(TAG, "Scan ignored: radio operation in progress");
+    return;
+  }
+
+  ESP_LOGI(TAG, "Scan requested via button");
   this->apply_radio_context();
   this->meter_reader_->performFrequencyScan(false);
 }
@@ -567,6 +598,11 @@ void EverbluMeterComponent::dump_config() {
   LOG_SENSOR("    ", "LQI Percentage", this->lqi_percentage_sensor_);
   LOG_TEXT_SENSOR("    ", "Time Start", this->time_start_sensor_);
   LOG_TEXT_SENSOR("    ", "Time End", this->time_end_sensor_);
+  LOG_TEXT_SENSOR("    ", "Wake Time (Local)", this->wake_time_local_sensor_);
+  LOG_TEXT_SENSOR("    ", "Sleep Time (Local)", this->sleep_time_local_sensor_);
+  LOG_TEXT_SENSOR("    ", "Next Wake", this->next_wake_time_sensor_);
+  LOG_TEXT_SENSOR("    ", "Next Sleep", this->next_sleep_time_sensor_);
+  LOG_SENSOR("    ", "Meter Clock Offset", this->meter_clock_offset_sensor_);
   LOG_SENSOR("    ", "Total Attempts", this->total_attempts_sensor_);
   LOG_SENSOR("    ", "Successful Reads", this->successful_reads_sensor_);
   LOG_SENSOR("    ", "Failed Reads", this->failed_reads_sensor_);

@@ -174,6 +174,26 @@ public:
     static bool autoAlignToMeterWindow(int meterTimeStartHour, int meterTimeEndHour, bool useMidpoint = false);
 
     /**
+     * @brief Pick a read time inside a wake window given to the minute
+     *
+     * Stateless, so callers that keep their own per-meter schedule (MeterReader)
+     * can use it without touching the shared static schedule.
+     *
+     * The result is the window start, or the start plus half the window rounded
+     * down to whole hours when @p useMidpoint is set, plus @p readMinute. Pass the
+     * configured read minute, not a previously aligned one, so repeated alignment
+     * does not keep adding the offset.
+     *
+     * @param windowStartMinute Window start, minute of the day (local time)
+     * @param windowEndMinute Window end, minute of the day (local time)
+     * @param readMinute Configured local read minute within the hour (0-59)
+     * @param useMidpoint Align to the window midpoint instead of its start
+     * @return Aligned local minute of the day (0-1439), or -1 for an empty window
+     */
+    static int alignedReadMinuteOfDay(int windowStartMinute, int windowEndMinute, int readMinute,
+                                      bool useMidpoint);
+
+    /**
      * @brief Get timezone offset in minutes
      * @return Offset from UTC in minutes
      */

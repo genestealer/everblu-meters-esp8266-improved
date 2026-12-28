@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "type": "command",
+        "matcher": "bash|powershell|run_in_terminal|send_to_terminal",
+        "powershell": "node scripts/agents/git-guard.ts",
+        "bash": "node scripts/agents/git-guard.ts",
+        "timeoutSec": 10
+      }
+    ]
+  }
+}

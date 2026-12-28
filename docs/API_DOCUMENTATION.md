@@ -34,7 +34,7 @@ Water/gas meter data structure containing current readings and metadata.
 | `rssi`              | `int`        | Radio Signal Strength Indicator (raw value)                                   |
 | `rssi_dbm`          | `int`        | RSSI converted to dBm                                                         |
 | `lqi`               | `int`        | Link Quality Indicator (0-127; CRC_OK bit 7 masked off, lower is better)      |
-| `freqest`           | `int8_t`     | Frequency offset estimate from CC1101 for adaptive tracking                   |
+| `freqest`           | `int8_t`     | Frequency error estimate from CC1101, published as a diagnostic               |
 | `history[13]`       | `uint32_t[]` | Monthly historical readings (13 months), index 0 = oldest, 12 = most recent   |
 | `history_available` | `bool`       | True if historical data was successfully extracted                            |
 
@@ -351,6 +351,8 @@ Performs comprehensive frequency scan over wider range (±0.030 MHz) with coarse
 
 Adaptive frequency tracking using FREQEST.
 
+> **Not called since v3.6.0 (#179).** Read at frame sync, FREQEST shows -1 or 0 at any tuning, so it cannot follow drift. Neither build calls this function after a read, and `ADAPTIVE_THRESHOLD` / `adaptive_threshold` have no effect. The description below is kept for reference.
+
 **Parameters:**
 
 - `freqest`: Frequency offset estimate from CC1101 FREQEST register (-128 to +127)
@@ -629,9 +631,6 @@ Serial.printf("Loaded offset: %.6f MHz\n", offset);
 // Initialize with offset
 cc1101_init(FREQUENCY + offset);
 
-// After successful read, apply adaptive tracking
-adaptiveFrequencyTracking(data.freqest);
-
 // Manually trigger frequency scan
 performFrequencyScan();
 
@@ -671,5 +670,4 @@ void loop() {
 
 - [CC1101 Datasheet](https://www.ti.com/product/CC1101)
 - [RADIAN Protocol Implementation Notes](../README.md)
-- [Frequency Calibration Guide](../FREQUENCY_CALIBRATION_CHANGES.md)
-- [Adaptive Frequency Features](../ADAPTIVE_FREQUENCY_FEATURES.md)
+- [Frequency calibration system](FREQUENCY_CALIBRATION_SYSTEM.md)

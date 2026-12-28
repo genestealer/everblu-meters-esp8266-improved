@@ -131,6 +131,8 @@ All settings go in `include/private.h`. "Example value" is what `private.example
 
 The firmware keeps its clock in UTC. The resolved read time is published to `everblu/cyble/<serial>/reading_time`, and the boot log prints the UTC time, your offset and the resulting local time.
 
+The meter reports its wake window on its own clock, which is often out by minutes or hours. Auto-align corrects for that using the meter clock decoded from each reading, so the read lands inside the window in your local time. The corrected window is published as diagnostic sensors; see [Meter clock and the local wake window](MQTT_TOPICS.md#meter-clock-and-the-local-wake-window).
+
 ### Radio and frequency
 
 | Setting                        | Example value | If omitted | Purpose                                                                                                              |
@@ -140,19 +142,18 @@ The firmware keeps its clock in UTC. The resolved read time is published to `eve
 | `DISABLE_GDO2_FIFO_MANAGEMENT` | not defined   | -          | Define it to skip GDO2 and use SPI polling.                                                                          |
 | `FREQUENCY`                    | commented out | `433.82`   | Base frequency in MHz. Leave it alone unless you have measured the meter.                                            |
 | `AUTO_SCAN_ENABLED`            | `0`           | `1`        | `1` runs a Deep scan at boot when no calibration is stored.                                                          |
-| `AUTO_SCAN_ON_FAILURE_ENABLED` | `0`           | `0`        | `1` runs one scan when a read sequence fails `MAX_RETRIES` times. Re-armed after the next good read.                 |
+| `AUTO_SCAN_ON_FAILURE_ENABLED` | `0`           | `0`        | `1` runs one scan when a read sequence fails `MAX_RETRIES` times. Re-armed by the next good read or scheduled reading.                 |
 | `CLEAR_EEPROM_ON_BOOT`         | `0`           | `0`        | `1` erases the stored calibration at boot. Set it back to `0` after one boot.                                        |
-| `ADAPTIVE_THRESHOLD`           | `1`           | `1`        | Number of good reads averaged before the offset is nudged. Only errors over 2 kHz are corrected, by half.            |
+| `ADAPTIVE_THRESHOLD`           | `1`           | `1`        | Has no effect. Adaptive FREQEST tracking is turned off (#179). Kept so existing `private.h` files still build.       |
 | `RX_ATTENUATION_DB`            | `0`           | `0`        | `6`, `12` or `18` reduces receiver gain when mounted very close to the meter.                                        |
 | `DEBUG_CC1101`                 | `0`           | `0`        | `1` logs verbose radio output and hex dumps.                                                                         |
 | `MAX_RETRIES`                  | `5`           | `5`        | Attempts per read, 5 seconds apart, before the one-hour cooldown.                                                    |
 
 ## Frequency
 
-The meter transmits around 433.82 MHz, but cheap CC1101 modules have crystal errors that shift the actual frequency. The firmware handles this in three ways:
+The meter transmits around 433.82 MHz, but cheap CC1101 modules have crystal errors that shift the actual frequency. The firmware handles this in two ways:
 
-- **Frequency offset compensation** in the CC1101 absorbs small errors on every read.
-- **Adaptive tracking** reads the CC1101 frequency estimate after each good read and slowly corrects the stored offset.
+- **Frequency offset compensation** in the CC1101 absorbs small errors on every read. The frequency estimate is published after each good read but no longer changes the stored offset.
 - **Scans** search for the meter when it cannot be heard at all:
   - **Frequency Scan** searches near the saved tuning first and widens if nothing answers.
   - **Deep Frequency Scan** starts with a coarse sweep across ±150 kHz.
@@ -164,4 +165,4 @@ The stored offset is kept in EEPROM (ESP8266) or Preferences (ESP32). Clear it w
 
 If you have an RTL-SDR, you can also measure the meter's frequency directly while it is answering a read, and set `FREQUENCY` to match. The startup log prints the frequency in use, for example `Frequency (effective): 433.820000 MHz`.
 
-More detail: [FREQUENCY_CALIBRATION_SYSTEM.md](FREQUENCY_CALIBRATION_SYSTEM.md) and [ADAPTIVE_FREQUENCY_FEATURES.md](ADAPTIVE_FREQUENCY_FEATURES.md).
+More detail: [FREQUENCY_CALIBRATION_SYSTEM.md](FREQUENCY_CALIBRATION_SYSTEM.md).

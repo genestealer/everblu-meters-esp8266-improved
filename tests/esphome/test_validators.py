@@ -178,3 +178,30 @@ def test_esp8266_arduino_ok():
     _set_target(PLATFORM_ESP8266, "arduino")
     config = {}
     assert comp.validate_esp32_framework(config) is config
+
+
+# --- volume_sensor_defaults ------------------------------------------------
+
+
+def test_volume_defaults_water():
+    cfg = comp.volume_sensor_defaults({}, comp.METER_TYPE_WATER)
+    assert cfg["unit_of_measurement"] == "L"
+    assert cfg["device_class"] == "water"
+    assert cfg["icon"] == "mdi:water"
+    assert cfg["accuracy_decimals"] == 0
+
+
+def test_volume_defaults_gas_keep_three_decimals():
+    cfg = comp.volume_sensor_defaults({}, comp.METER_TYPE_GAS)
+    assert cfg["unit_of_measurement"] == "m³"
+    assert cfg["device_class"] == "gas"
+    assert cfg["icon"] == "mdi:gas-cylinder"
+    assert cfg["accuracy_decimals"] == 3
+
+
+def test_volume_defaults_keep_user_settings():
+    user = {"accuracy_decimals": 2, "unit_of_measurement": "ft³"}
+    cfg = comp.volume_sensor_defaults(user, comp.METER_TYPE_GAS)
+    assert cfg["accuracy_decimals"] == 2
+    assert cfg["unit_of_measurement"] == "ft³"
+    assert "device_class" not in user

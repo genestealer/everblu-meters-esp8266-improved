@@ -1,0 +1,53 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this category for questions, such as setup help or whether your meter or utility is supported.
+
+        **If something isn't working** (no readings, errors, a scan that never finds the meter), please
+        open a [Bug report](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/new?template=bug_report.yml)
+        instead. It asks for the logs and diagnostic report needed to help, and problems posted here
+        will be sent there.
+
+  - type: checkboxes
+    id: not_a_bug
+    attributes:
+      label: Question or problem?
+      options:
+        - label: This is a question, not a report of something that isn't working
+          required: true
+
+  - type: dropdown
+    id: integration
+    attributes:
+      label: Integration type
+      options:
+        - ESPHome
+        - MQTT
+        - Not set up yet
+    validations:
+      required: true
+
+  - type: input
+    id: firmware_version
+    attributes:
+      label: Firmware version
+      description: Leave blank if you haven't set it up yet.
+      placeholder: e.g. v3.5.2
+    validations:
+      required: false
+
+  - type: input
+    id: hardware
+    attributes:
+      label: Board, radio module and meter model
+      placeholder: e.g. WeMos D1 Mini, CC1101 with wire antenna, EverBlu Cyble Enhanced
+    validations:
+      required: false
+
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+    validations:
+      required: true

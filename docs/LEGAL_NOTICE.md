@@ -23,6 +23,18 @@
 - Even if you're decoding your own meter, the communication is technically between the meter and utility.
 - Legal enforcement is rare for personal use, but you do so **at your own risk**.
 
+## Protocol research in this repository
+
+The notes in [research/](../research/README.md) describe how the meter's read-only radio protocol works. They are written in this project's own words from three kinds of evidence:
+
+- radio captures from meters that this project's contributors are responsible for;
+- public sources, listed in each research folder's `SOURCES.md`;
+- a study of how Itron's meter-reading apps use the protocol.
+
+No code, text or files from those apps are in this repository: not the apps, not their decompiled output and not notes that quote them. The notes cover reading only. Commands that write to a meter, change its settings or unlock it are deliberately left out.
+
+Each note marks how well supported its statements are. The notes explain how the protocol works; they do not give permission to read a meter you are not responsible for (see above). If you hold rights in any of this material and have a concern, please open an issue.
+
 ## Summary
 
 ✅ **No radio license needed** for 433 MHz low-power use  

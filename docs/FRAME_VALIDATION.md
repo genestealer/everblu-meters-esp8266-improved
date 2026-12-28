@@ -22,7 +22,7 @@ After the CRC passes, the main fields are checked:
 
 - The volume must not be `0` or `0xFFFFFFFF`, and must not exceed 1,000,000,000 litres. Larger values come from misaligned decoding, not a real meter.
 - The wake window hours (Time Start and Time End) must be between 0 and 23.
-- The battery and read-counter bytes must not be `0xFF`.
+- The battery and read-counter bytes are not checked: valid frames can carry `0xFF` in either. The read counter also wraps through `0`.
 - The meter type string is dropped if it contains non-printable characters.
 
 Source: `radian_parse_primary_data()` in `src/core/radian_parser.cpp`.
@@ -45,6 +45,5 @@ Source: `radian_reading_within_history_bounds()` in `src/core/radian_parser.cpp`
 
 ## Related
 
-- [TROUBLESHOOTING_CORRUPTED_READINGS.md](TROUBLESHOOTING_CORRUPTED_READINGS.md): what to do when values still look wrong.
-- [PAYLOAD_ANALYSIS.md](PAYLOAD_ANALYSIS.md): byte offsets in the decoded frame.
+- [TROUBLESHOOTING.md](TROUBLESHOOTING.md#volume-readings-are-wrong): what to do when values still look wrong.
 - [METER_CAPTURE_AND_CI_TESTING.md](METER_CAPTURE_AND_CI_TESTING.md): how real captured frames are used in CI.

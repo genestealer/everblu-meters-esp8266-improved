@@ -16,6 +16,7 @@
 #include <cstring>
 #include <ctime>
 
+#include "core/utils.h"
 #include "services/frequency_manager.h"
 #include "services/storage_abstraction.h"
 
@@ -170,6 +171,21 @@ void FakeStorage::clear()
     saveCalls = 0;
     failSaves = false;
     failClears = false;
+    slotsInUseOrder = false;
+    slotOrder.clear();
+    slots.clear();
+}
+
+FakeStorage::Entry *FakeStorage::slotFor(const char *key)
+{
+    size_t index = 0;
+    while (index < slotOrder.size() && slotOrder[index] != key)
+        index++;
+    if (index == slotOrder.size())
+        slotOrder.push_back(key);
+    if (index >= slots.size())
+        slots.resize(index + 1, Entry{"", NAN, 0});
+    return &slots[index];
 }
 
 const FakeStorage::Entry *FakeStorage::find(const char *key) const
@@ -198,6 +214,11 @@ bool StorageAbstraction::saveFloat(const char *key, float value, uint16_t magic)
     {
         return false;
     }
+    if (storage.slotsInUseOrder)
+    {
+        *storage.slotFor(key) = {key, value, magic};
+        return true;
+    }
     for (FakeStorage::Entry &entry : storage.entries)
     {
         if (entry.key == key)
@@ -215,6 +236,12 @@ float StorageAbstraction::loadFloat(const char *key, float defaultValue, uint16_
                                     float minValue, float maxValue)
 {
     const FakeStorage::Entry *entry = fakeStorage().find(key);
+    if (fakeStorage().slotsInUseOrder)
+    {
+        entry = fakeStorage().slotFor(key);
+        if (entry->key != key)
+            entry = nullptr;
+    }
     if (!entry || entry->magic != magic)
     {
         return defaultValue;
@@ -358,6 +385,8 @@ void RecordingPublisher::reset()
     historyPublishes = 0;
     historyAvailableFlags.clear();
     settingsPublishes = 0;
+    readingTimes.clear();
+    wakeWindows.clear();
     discoveryPublishes = 0;
 }
 
@@ -393,9 +422,15 @@ void RecordingPublisher::publishHistory(const uint32_t *, bool historyAvailable)
 
 void RecordingPublisher::publishWiFiDetails(const char *, int, int, const char *, const char *, const char *) {}
 
-void RecordingPublisher::publishMeterSettings(int, unsigned long, const char *, const char *, float)
+void RecordingPublisher::publishMeterSettings(int, unsigned long, const char *, const char *readingTime, float)
 {
     settingsPublishes++;
+    readingTimes.push_back(readingTime ? readingTime : "");
+}
+
+void RecordingPublisher::publishWakeWindow(const MeterWakeWindow &window, time_t nextWakeUtc, time_t nextSleepUtc)
+{
+    wakeWindows.push_back({window, nextWakeUtc, nextSleepUtc});
 }
 
 void RecordingPublisher::publishStatusMessage(const char *message)
@@ -443,16 +478,30 @@ void RecordingPublisher::publishDiscovery() { discoveryPublishes++; }
 // Shared reset
 // ---------------------------------------------------------------------------
 
+// Declared a friend in frequency_manager.h so the reset can reach its static state.
+struct FrequencyManagerTestAccess
+{
+    // Drop the running scan and the active calibration without touching either. A
+    // failed Unity assertion longjmps out of the test case, so the destructors of its
+    // stack objects never run: the active calibration (and the reader that owns it) may
+    // then sit in a dead stack frame. Ending the scan the normal way writes through those
+    // pointers into the frames the next case is using, which crashed the rest of the run.
+    static void forget()
+    {
+        if (FrequencyManager::isScanInProgress())
+        {
+            g_echo_debug_quiet = FrequencyManager::s_scan.quietPrevious;
+            FrequencyManager::s_lastScanOutcome = FrequencyManager::ScanOutcome::Aborted;
+        }
+        FrequencyManager::s_scan = FrequencyManager::ScanState{};
+        FrequencyManager::s_scanCancelRequested = false;
+        FrequencyManager::s_calibration = &FrequencyManager::s_defaultCalibration;
+    }
+};
+
 void resetAllFakes()
 {
-    // A case may leave a non-blocking deep scan part-way through. Step it to
-    // completion while its callbacks are still valid, so neither the scan state
-    // nor a dangling callback leaks into the next test.
-    if (FrequencyManager::isScanInProgress())
-    {
-        FrequencyManager::requestScanCancel();
-        FrequencyManager::loopScan();
-    }
+    FrequencyManagerTestAccess::forget();
 
     // Start at a plausible uptime rather than zero: several timers in the
     // firmware use "0" as their "never happened" sentinel, so a test running at

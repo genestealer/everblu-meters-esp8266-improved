@@ -974,7 +974,8 @@ void test_auto_scan_on_failure_does_not_escalate_after_a_cancel(void)
     reader.stopReading();
     drainFrequencyScan(reader);
 
-    TEST_ASSERT_FALSE(g_publisher.sawStatus("Auto frequency scan (full sweep)"));
+    // A recovery scan only reports a wide acquisition once its local sweep comes back empty.
+    TEST_ASSERT_FALSE(g_publisher.sawStatus("Wide acquisition"));
     TEST_ASSERT_FALSE(FrequencyManager::isScanInProgress());
 }
 
@@ -1008,6 +1009,31 @@ void test_a_scan_that_stores_a_new_offset_takes_one_confirmation_read(void)
     TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found);
     TEST_ASSERT_TRUE(g_publisher.sawStatus("Confirming new calibration"));
     TEST_ASSERT_EQUAL(1, (int)g_publisher.readings.size());
+}
+
+void test_stop_cancels_a_queued_confirmation_read(void)
+{
+    // The confirmation read waits for the publisher. Stop pressed in that gap must
+    // cancel it rather than let it fire once the publisher comes back.
+    g_config.maxRetries = 1;
+    g_config.autoScanOnFailure = true;
+    g_config.retryCooldownMs = 60000;
+    g_config.frequency = 433.82f;
+    fakeRadio().carrierFrequency = 433.88f;
+
+    MeterReader reader = makeReader();
+    reader.triggerReading(false);
+    g_publisher.ready = false;
+    drainFrequencyScan(reader);
+    TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found);
+
+    reader.stopReading();
+    g_publisher.ready = true;
+    reader.loop();
+
+    TEST_ASSERT_TRUE(g_publisher.sawStatus("Reading stopped"));
+    TEST_ASSERT_FALSE(g_publisher.sawStatus("Confirming new calibration"));
+    TEST_ASSERT_EQUAL(0, (int)g_publisher.readings.size());
 }
 
 void test_a_scan_that_keeps_the_existing_offset_takes_no_extra_read(void)
@@ -1349,6 +1375,8 @@ void test_stop_reading_cancels_a_scan_with_no_read_in_progress(void)
 
     drainFrequencyScan(reader);
     TEST_ASSERT_FALSE(FrequencyManager::isScanInProgress());
+    // A cancel is not a radio fault, so the scan must not leave "Error" behind.
+    TEST_ASSERT_EQUAL_STRING("Idle", g_publisher.lastRadioState().c_str());
 }
 
 void test_boot_scan_runs_once_when_the_meter_has_no_stored_calibration(void)
@@ -1399,6 +1427,7 @@ void test_a_recovery_scan_stays_local_and_reports_itself_as_such(void)
     TEST_ASSERT_TRUE(reader.isScanInProgress());
     TEST_ASSERT_EQUAL_STRING("Frequency Scanning", g_publisher.lastRadioState().c_str());
     TEST_ASSERT_EQUAL_STRING("Frequency scan running", g_publisher.lastStatus().c_str());
+    TEST_ASSERT_FALSE(g_publisher.sawStatus("Wide acquisition"));
 
     drainFrequencyScan(reader);
 
@@ -1426,4 +1455,332 @@ void test_a_radio_fault_fails_the_read_before_the_meter_is_contacted(void)
     TEST_ASSERT_EQUAL(before, (int)fakeRadio().calls.size());
     TEST_ASSERT_EQUAL(0, (int)g_publisher.readings.size());
     TEST_ASSERT_TRUE(g_publisher.sawStatus("Retry scheduled"));
+    TEST_ASSERT_EQUAL_STRING("unavailable", g_publisher.lastRadioState().c_str());
+}
+
+void test_a_radio_fault_that_starts_a_recovery_scan_shows_the_scan(void)
+{
+    // The last retry hands over to a recovery scan, whose own state must not be
+    // replaced by "unavailable" while it runs.
+    g_config.maxRetries = 1;
+    g_config.autoScanOnFailure = true;
+    MeterReader reader = makeReader();
+    fakeRadio().initSucceeds = false;
+
+    reader.triggerReading(false);
+
+    TEST_ASSERT_TRUE(reader.isScanInProgress());
+    TEST_ASSERT_EQUAL_STRING("Frequency Scanning", g_publisher.lastRadioState().c_str());
+
+    fakeRadio().initSucceeds = true;
+    drainFrequencyScan(reader);
+}
+
+void test_a_recovery_scan_that_cannot_retune_reports_the_radio_unavailable(void)
+{
+    // The radio stays dead through the scan that follows the failed reads. Radio
+    // Connected only reads off for "unavailable", so ending on "Error" left it on.
+    g_config.maxRetries = 1;
+    g_config.autoScanOnFailure = true;
+    MeterReader reader = makeReader();
+    fakeRadio().initSucceeds = false;
+
+    reader.triggerReading(false);
+    drainFrequencyScan(reader);
+
+    TEST_ASSERT_FALSE(reader.isScanInProgress());
+    TEST_ASSERT_FALSE(reader.isRadioConnected());
+    TEST_ASSERT_EQUAL_STRING("unavailable", g_publisher.lastRadioState().c_str());
+}
+
+void test_a_recovery_scan_that_retunes_the_radio_marks_it_connected_again(void)
+{
+    // The read's own retune failed and the radio came back during the scan. The reader
+    // went on reporting it disconnected until the next good read, so a Home Assistant
+    // reconnect in between skipped republishing Idle and Ready.
+    g_config.maxRetries = 1;
+    g_config.autoScanOnFailure = true;
+    MeterReader reader = makeReader();
+    fakeRadio().initSucceeds = false;
+
+    reader.triggerReading(false);
+    TEST_ASSERT_FALSE(reader.isRadioConnected());
+
+    fakeRadio().initSucceeds = true;
+    drainFrequencyScan(reader);
+
+    TEST_ASSERT_TRUE(reader.isRadioConnected());
+    TEST_ASSERT_EQUAL_STRING("Idle", g_publisher.lastRadioState().c_str());
+}
+
+void test_stop_during_another_meters_scan_still_cancels_this_meters_retries(void)
+{
+    // Only the meter that started a scan can cancel it, but Stop on any other meter
+    // must still stop that meter's own retries instead of leaving them to fire once
+    // the scan ends.
+    g_config.frequency = 433.82f;
+    fakeRadio().responses.push_back(FakeRadio::failure(ReadFailure::NoReply));
+
+    MeterReader reader = makeReader();
+    MeterReader scanOwner = makeReader();
+
+    reader.triggerReading(false);
+    TEST_ASSERT_TRUE(reader.isReadingInProgress());
+    scanOwner.performFrequencyScan();
+    TEST_ASSERT_TRUE(FrequencyManager::isScanInProgress());
+
+    reader.stopReading();
+
+    TEST_ASSERT_FALSE(reader.isReadingInProgress());
+    TEST_ASSERT_TRUE(FrequencyManager::isScanInProgress());
+    TEST_ASSERT_TRUE(g_publisher.lastError().find("Scan belongs to meter") == 0);
+    // This meter's own read is reported as stopped.
+    TEST_ASSERT_FALSE(g_publisher.activeReadingFlags.back());
+    TEST_ASSERT_EQUAL_STRING("Reading stopped", g_publisher.lastStatus().c_str());
+    // The scan still owns the radio state.
+    TEST_ASSERT_EQUAL_STRING("Frequency Scanning", g_publisher.lastRadioState().c_str());
+
+    FrequencyManager::requestScanCancel();
+    drainFrequencyScan(scanOwner);
+
+    const int before = (int)fakeRadio().calls.size();
+    advanceAndLoop(reader, RETRY_DELAY_MS * 2);
+    TEST_ASSERT_EQUAL(before, (int)fakeRadio().calls.size());
+}
+
+void test_a_confirmation_read_stands_in_for_the_scheduled_read_it_held_up(void)
+{
+    // The day's read fell due while a recovery scan held the radio. The scan queued a
+    // confirmation read. Once that had read the meter the deferred occurrence fired
+    // as well: two reads a second apart.
+    g_config.schedule = "Monday-Friday";
+    g_config.readHourUTC = 10;
+    g_config.readMinuteUTC = 0;
+    g_config.maxRetries = 1;
+    g_config.autoScanOnFailure = true;
+    g_config.retryCooldownMs = 3600000;
+    g_config.frequency = 433.82f;
+    g_config.autoAlign = true;
+    fakeRadio().carrierFrequency = 433.88f; // Off the configured base, so only the scan reaches it
+
+    MeterReader reader = makeReader();
+    g_time.setUtc(2025, 6, 10, 9, 58, 0);
+    reader.triggerReading(false);
+    TEST_ASSERT_TRUE(reader.isScanInProgress());
+
+    // The scheduled minute comes round while the scan holds the radio.
+    g_time.setUtc(2025, 6, 10, 10, 0, 10);
+    nativeClockAdvance(1000);
+    reader.loop();
+
+    drainFrequencyScan(reader);
+    TEST_ASSERT_TRUE(g_publisher.sawStatus("Confirming new calibration"));
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readings.size());
+    // It counts as the scheduled read, so auto-align moves the read time to the start
+    // of the meter's 08:00-18:00 wake window.
+    TEST_ASSERT_FALSE(g_publisher.readingTimes.empty());
+    TEST_ASSERT_EQUAL_STRING("08:00", g_publisher.readingTimes.back().c_str());
+
+    for (int i = 0; i < 10; i++)
+    {
+        advanceAndLoop(reader, 1000);
+    }
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readings.size());
+}
+
+void test_manual_reads_rearm_the_recovery_scan_when_scheduled_readings_are_off(void)
+{
+    // Each scheduled reading arms one fresh recovery scan. With scheduled readings
+    // disabled there are none, so one empty scan turned recovery off until a read
+    // happened to succeed. A manual read arms it instead.
+    g_config.scheduledReadingsDisabled = true;
+    g_config.maxRetries = 1;
+    g_config.autoScanOnFailure = true;
+    g_config.retryCooldownMs = 1;
+    fakeRadio().responses.push_back(FakeRadio::failure(ReadFailure::NoReply));
+
+    MeterReader reader = makeReader();
+    reader.triggerReading(false);
+    TEST_ASSERT_TRUE(g_publisher.sawStatus("Auto frequency scan after failed reads"));
+    drainFrequencyScan(reader);
+
+    g_publisher.reset();
+    reader.triggerReading(false);
+    TEST_ASSERT_TRUE(g_publisher.sawStatus("Auto frequency scan after failed reads"));
+    drainFrequencyScan(reader);
+}
+
+void test_initial_read_waits_while_another_meters_scan_holds_the_radio(void)
+{
+    // initial_read_on_boot asks for one read once the clock is set. Another meter's
+    // scan refuses it, so the request must stay pending until the scan has finished
+    // rather than be used up (#209).
+    g_config.frequency = 433.82f;
+    MeterReader reader = makeReader();
+    MeterReader scanOwner = makeReader();
+    scanOwner.performFrequencyScan();
+    TEST_ASSERT_TRUE(FrequencyManager::isScanInProgress());
+
+    reader.requestInitialRead();
+    int before = (int)fakeRadio().calls.size();
+    reader.loop();
+    TEST_ASSERT_EQUAL(before, (int)fakeRadio().calls.size());
+    TEST_ASSERT_FALSE(reader.isReadingInProgress());
+
+    FrequencyManager::requestScanCancel();
+    drainFrequencyScan(scanOwner);
+
+    fakeRadio().responses.push_back(FakeRadio::success());
+    before = (int)fakeRadio().calls.size();
+    reader.loop();
+    TEST_ASSERT_EQUAL(before + 1, (int)fakeRadio().calls.size());
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readings.size());
+
+    // One read per request.
+    nativeClockAdvance(1000);
+    reader.loop();
+    TEST_ASSERT_EQUAL(before + 1, (int)fakeRadio().calls.size());
+}
+
+void test_initial_read_waits_for_the_clock(void)
+{
+    g_time.synced = false;
+    fakeRadio().responses.push_back(FakeRadio::success());
+    MeterReader reader = makeReader();
+
+    reader.requestInitialRead();
+    reader.loop();
+    TEST_ASSERT_EQUAL(0, (int)fakeRadio().calls.size());
+
+    g_time.synced = true;
+    reader.loop();
+    TEST_ASSERT_EQUAL(1, (int)fakeRadio().calls.size());
+}
+
+void test_a_failed_confirmation_after_a_manual_scan_starts_no_recovery_scan(void)
+{
+    // The confirmation read is a single attempt. Missing it must not start a recovery
+    // scan, even though no failure streak has used up this meter's one recovery scan:
+    // the scan that queued the read has only just finished.
+    g_config.autoScanOnFailure = true;
+    g_config.frequency = 433.82f;
+    fakeRadio().carrierFrequency = 433.88f;
+
+    MeterReader reader = makeReader();
+    reader.performFrequencyScan();
+    int guard = 0;
+    while (guard++ < 5000 && FrequencyManager::isScanInProgress())
+    {
+        reader.loop();
+    }
+    TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found);
+
+    fakeRadio().carrierFrequency = 0.0f;
+    fakeRadio().responses.push_back(FakeRadio::failure(ReadFailure::NoReply));
+    g_publisher.reset();
+    reader.loop();
+
+    TEST_ASSERT_TRUE(g_publisher.sawStatus("Confirming new calibration"));
+    TEST_ASSERT_FALSE(reader.isScanInProgress());
+    TEST_ASSERT_FALSE(g_publisher.sawStatus("Auto frequency scan after failed reads"));
+
+    // No failure streak came before a scan the user asked for, so this miss is the one
+    // failed read.
+    unsigned long attempts = 0, successes = 0, failures = 0;
+    reader.getStatistics(attempts, successes, failures);
+    TEST_ASSERT_EQUAL_UINT32(1, failures);
+}
+
+void test_a_failed_confirmation_after_a_recovery_scan_counts_one_failed_read(void)
+{
+    // The confirmation read ends the failure streak that provoked the scan. That
+    // streak has already been counted.
+    g_config.maxRetries = 1;
+    g_config.autoScanOnFailure = true;
+    g_config.retryCooldownMs = 60000;
+    g_config.frequency = 433.82f;
+    fakeRadio().carrierFrequency = 433.88f;
+
+    MeterReader reader = makeReader();
+    reader.triggerReading(false);
+    int guard = 0;
+    while (guard++ < 5000 && FrequencyManager::isScanInProgress())
+    {
+        reader.loop();
+    }
+    TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found);
+
+    fakeRadio().carrierFrequency = 0.0f;
+    fakeRadio().responses.push_back(FakeRadio::failure(ReadFailure::NoReply));
+    reader.loop();
+    TEST_ASSERT_TRUE(g_publisher.sawStatus("Confirming new calibration"));
+
+    unsigned long attempts = 0, successes = 0, failures = 0;
+    reader.getStatistics(attempts, successes, failures);
+    TEST_ASSERT_EQUAL_UINT32(1, failures);
+
+    // A later failure streak is a new one and is counted.
+    reader.triggerReading(false);
+    reader.getStatistics(attempts, successes, failures);
+    TEST_ASSERT_EQUAL_UINT32(2, failures);
+}
+
+void test_a_failed_confirmation_read_leaves_the_held_up_scheduled_read_owed(void)
+{
+    // The confirmation read is a single attempt. When it misses, the scheduled read
+    // the scan held up must still run once the cooldown is over, with its own retries
+    // and recovery scan, rather than be used up by that one attempt.
+    g_config.schedule = "Monday-Friday";
+    g_config.readHourUTC = 10;
+    g_config.readMinuteUTC = 0;
+    g_config.maxRetries = 2;
+    g_config.autoScanOnFailure = true;
+    g_config.retryCooldownMs = 60000;
+    g_config.frequency = 433.82f;
+    fakeRadio().carrierFrequency = 433.88f; // Off the configured base, so only the scan reaches it
+
+    MeterReader reader = makeReader();
+    g_time.setUtc(2025, 6, 10, 9, 58, 0);
+    reader.triggerReading(false);
+    int guard = 0;
+    while (guard++ < 5000 && !reader.isScanInProgress())
+    {
+        advanceAndLoop(reader, RETRY_DELAY_MS);
+    }
+    TEST_ASSERT_TRUE(reader.isScanInProgress());
+
+    // The scheduled minute comes round while the scan holds the radio.
+    g_time.setUtc(2025, 6, 10, 10, 0, 10);
+    nativeClockAdvance(1000);
+    reader.loop();
+    while (guard++ < 5000 && FrequencyManager::isScanInProgress())
+    {
+        reader.loop();
+    }
+    TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found);
+
+    // The meter goes quiet again, so the confirmation read misses.
+    fakeRadio().carrierFrequency = 0.0f;
+    g_publisher.reset();
+    reader.loop();
+    TEST_ASSERT_TRUE(g_publisher.sawStatus("Confirming new calibration"));
+    TEST_ASSERT_EQUAL_STRING("Failed after max retries", g_publisher.lastStatus().c_str());
+
+    // Still inside the cooldown: nothing yet.
+    const int before = (int)fakeRadio().calls.size();
+    g_time.setUtc(2025, 6, 10, 10, 1, 0);
+    nativeClockAdvance(1000);
+    reader.loop();
+    TEST_ASSERT_EQUAL(before, (int)fakeRadio().calls.size());
+
+    // Cooldown over: the owed read runs with its retries, then its recovery scan.
+    g_publisher.reset();
+    g_time.setUtc(2025, 6, 10, 10, 5, 0);
+    nativeClockAdvance(g_config.retryCooldownMs);
+    reader.loop();
+    TEST_ASSERT_EQUAL(before + 1, (int)fakeRadio().calls.size());
+    advanceAndLoop(reader, RETRY_DELAY_MS);
+    TEST_ASSERT_EQUAL(before + 2, (int)fakeRadio().calls.size());
+    TEST_ASSERT_TRUE(g_publisher.sawStatus("Auto frequency scan after failed reads"));
+    drainFrequencyScan(reader);
 }

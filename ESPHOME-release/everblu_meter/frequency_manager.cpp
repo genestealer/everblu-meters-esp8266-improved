@@ -72,17 +72,19 @@ void FrequencyManager::initialiseCalibration(Calibration &calibration, float bas
     calibration.baseFrequency = baseFrequency;
     snprintf(calibration.storageKey, sizeof(calibration.storageKey), "%s", storageKey);
     StorageAbstraction::begin();
+    // Read the legacy key first on every boot: ESP8266 ESPHome assigns preference slots in
+    // first-use order, so touching it only when a meter's own key is missing shifts the slots.
+    const bool usesLegacyKey = strcmp(calibration.storageKey, LEGACY_STORAGE_KEY) == 0;
+    const float legacy = usesLegacyKey ? NAN
+                                       : StorageAbstraction::loadFloat(LEGACY_STORAGE_KEY, NAN, STORAGE_MAGIC, MIN_OFFSET, MAX_OFFSET);
     float loaded = StorageAbstraction::loadFloat(calibration.storageKey, NAN, STORAGE_MAGIC, MIN_OFFSET, MAX_OFFSET);
     // v3.5.x stored one offset for the whole radio under the legacy key; adopt it on upgrade.
-    if (!std::isfinite(loaded) && strcmp(calibration.storageKey, LEGACY_STORAGE_KEY) != 0)
+    if (!std::isfinite(loaded) && std::isfinite(legacy))
     {
-        loaded = StorageAbstraction::loadFloat(LEGACY_STORAGE_KEY, NAN, STORAGE_MAGIC, MIN_OFFSET, MAX_OFFSET);
-        if (std::isfinite(loaded))
-        {
-            StorageAbstraction::saveFloat(calibration.storageKey, loaded, STORAGE_MAGIC);
-            LOG_I("everblu_meter", "Calibration %s: carried over %.3f kHz from %s", calibration.storageKey,
-                  loaded * 1000.0f, LEGACY_STORAGE_KEY);
-        }
+        loaded = legacy;
+        StorageAbstraction::saveFloat(calibration.storageKey, loaded, STORAGE_MAGIC);
+        LOG_I("everblu_meter", "Calibration %s: carried over %.3f kHz from %s", calibration.storageKey,
+              loaded * 1000.0f, LEGACY_STORAGE_KEY);
     }
     calibration.hasStored = std::isfinite(loaded);
     calibration.offset = calibration.hasStored ? loaded : 0.0f;
@@ -179,12 +181,20 @@ void FrequencyManager::startSweep(float centre, float range, float step)
 
 void FrequencyManager::beginDeepFrequencyScan(float range, float step, StatusCallback callback)
 {
-    if (isScanInProgress()) return;
+    if (!prepareScan(range, step, callback)) return;
+    startSweep(getBaseFrequency(), range, step);
+    reportPhase("Wide acquisition");
+}
+
+// Shared set-up for every scan; the caller chooses the first sweep and reports it.
+bool FrequencyManager::prepareScan(float range, float step, StatusCallback callback)
+{
+    if (isScanInProgress()) return false;
     s_lastScanOutcome = ScanOutcome::None;
     if (!validateCallbacks() || !std::isfinite(range) || !std::isfinite(step) || range <= 0 || step <= 0)
     {
         s_lastScanOutcome = ScanOutcome::Aborted;
-        return;
+        return false;
     }
     s_scan = ScanState{};
     s_scan.statusCallback = callback;
@@ -201,8 +211,7 @@ void FrequencyManager::beginDeepFrequencyScan(float range, float step, StatusCal
     // retry. Starting fine already means there is nothing finer to fall back to.
     s_scan.finerFallback = step > 0.0025f;
     resetAdaptiveTracking();
-    startSweep(getBaseFrequency(), range, step);
-    reportPhase("Wide acquisition");
+    return true;
 }
 
 // Recovery starts where the meter was last heard rather than at the configured base,
@@ -210,9 +219,7 @@ void FrequencyManager::beginDeepFrequencyScan(float range, float step, StatusCal
 // local window is empty, so larger drift still recovers without manual intervention.
 void FrequencyManager::beginRecoveryScan(StatusCallback callback)
 {
-    if (isScanInProgress()) return;
-    beginDeepFrequencyScan(0.020f, 0.001f, callback);
-    if (!isScanInProgress()) return;
+    if (!prepareScan(0.020f, 0.001f, callback)) return;
     s_scan.expandOnMiss = true;
     startSweep(getTunedFrequency(), 0.020f, 0.001f);
     // Ask where the meter last answered first, then step outward, alternating sides.
@@ -256,6 +263,8 @@ void FrequencyManager::requestScanCancel() { s_scanCancelRequested = true; }
 // faulted scan never leaves the meter tuned somewhere it was only experimenting.
 void FrequencyManager::finishScan(ScanOutcome outcome, const char *message)
 {
+    // A Stop also ends the scan as Aborted, but the radio is fine, so it reports Idle.
+    bool radioFault = outcome == ScanOutcome::Aborted && !s_scanCancelRequested;
     if (outcome != ScanOutcome::Found)
     {
         s_calibration->offset = s_scan.previousOffset;
@@ -263,6 +272,7 @@ void FrequencyManager::finishScan(ScanOutcome outcome, const char *message)
         {
             outcome = ScanOutcome::Aborted;
             message = "Radio fault while restoring tuning";
+            radioFault = true;
         }
     }
     g_echo_debug_quiet = s_scan.quietPrevious;
@@ -271,7 +281,7 @@ void FrequencyManager::finishScan(ScanOutcome outcome, const char *message)
     s_lastScanOutcome = outcome;
     LOG_I("everblu_meter", "%s: %s, tuning %.6f MHz", s_calibration->storageKey, message, getTunedFrequency());
     if (s_scan.statusCallback)
-        s_scan.statusCallback(outcome == ScanOutcome::Aborted ? "Error" : "Idle", message);
+        s_scan.statusCallback(radioFault ? "Error" : "Idle", message);
 }
 
 // One radio transaction. A failed retune is a hardware fault rather than an RF miss,
@@ -369,7 +379,7 @@ void FrequencyManager::stepAcquire()
 // over a band far wider than a scan can usefully resolve, and a missed reply usually
 // means the meter was not transmitting rather than that the tuning is wrong: it answers
 // on its own schedule. A field scan therefore mapped a 171 kHz "window" whose edges were
-// where the meter happened to fall silent, spent 25 minutes sweeping it, and excluded
+// where the meter happened to fall silent, spent 25 minutes sweeping it and excluded
 // the frequency that was known to work.
 void FrequencyManager::stepRefine()
 {

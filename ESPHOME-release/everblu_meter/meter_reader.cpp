@@ -62,7 +62,10 @@ bool MeterReader::radioInitCallback(float freq)
     {
         return false;
     }
-    return cc1101_init(freq);
+    // Scans retune through here as well, so a radio that comes back or drops out
+    // during a scan is reflected straight away rather than at the next read.
+    s_active_reader->m_radioConnected = cc1101_init(freq);
+    return s_active_reader->m_radioConnected;
 }
 
 tmeter_data MeterReader::meterReadCallback()
@@ -237,8 +240,28 @@ void MeterReader::loop()
         m_postScanReadPending = false;
         m_postScanConfirmRead = true;
         m_readingInProgress = true;
+        // A scheduled read the scan held up is served by this one if it succeeds,
+        // rather than firing straight afterwards for a second read of the meter. A miss
+        // leaves it owed, so it still runs with its own retries after the cooldown.
+        const int heldUpDateKey = m_pendingScheduledReadDateKey;
+        if (heldUpDateKey != -1) m_isScheduledRead = true;
+        const unsigned long successesBefore = m_successfulReads;
         m_publisher->publishStatusMessage("Confirming new calibration");
         performReading();
+        if (heldUpDateKey != -1 && m_successfulReads != successesBefore)
+        {
+            m_lastScheduledReadDateKey = heldUpDateKey;
+            m_pendingScheduledReadDateKey = -1;
+        }
+        return;
+    }
+
+    // initial_read_on_boot: one read once the clock is set. A scan holding the radio
+    // returns above, so the request waits for it rather than being refused (#209).
+    if (m_initialReadPending && !m_readingInProgress && m_timeProvider->isTimeSynced())
+    {
+        m_initialReadPending = false;
+        triggerReading(false);
         return;
     }
 
@@ -271,6 +294,19 @@ void MeterReader::loop()
         if (shouldPerformScheduledRead())
         {
             triggerReading(true);
+        }
+
+        // Roll Next Wake / Next Sleep forward once they pass, so they do not go
+        // stale while the device waits days for its next read. Only a window
+        // worked out against a set clock has next instants to refresh.
+        if (m_haveWakeWindow && m_wakeWindow.espTimeValid && m_timeProvider->isTimeSynced() &&
+            m_publisher != nullptr && m_publisher->isReady())
+        {
+            const time_t utcNow = m_timeProvider->getCurrentTime();
+            if (utcNow >= m_nextWakeUtc || utcNow >= m_nextSleepUtc)
+            {
+                publishWakeWindow();
+            }
         }
     }
 
@@ -402,6 +438,10 @@ void MeterReader::triggerReading(bool isScheduled)
     m_isScheduledRead = isScheduled;
     m_readingInProgress = true;
 
+    // Each scheduled reading arms one fresh recovery scan. With scheduled readings
+    // disabled there are none, so a manual read arms it instead.
+    if (m_config->areScheduledReadingsDisabled()) m_autoScanAfterFailureDone = false;
+
     LOG_I("everblu_meter", "Triggering %s reading...", isScheduled ? "scheduled" : "manual");
 
     performReading();
@@ -438,6 +478,9 @@ void MeterReader::performReading()
     {
         m_radioConnected = false;
         handleFailedRead(ReadFailure::NotAttempted);
+        // handleFailedRead() leaves the state as Reading or Idle, which reads as connected.
+        // A recovery scan it started publishes its own state, which must stay visible.
+        if (!m_scanInProgress) m_publisher->publishRadioState("unavailable");
         return;
     }
     m_radioConnected = true;
@@ -480,6 +523,32 @@ void MeterReader::handleSuccessfulRead(const tmeter_data &data)
     // Publish meter data
     m_publisher->publishMeterReading(data, iso8601);
 
+    // Wake window in real local time. An unset ESP clock is passed as 0 so the
+    // helper falls back to the raw hours and leaves the offset unknown.
+    const time_t utcForWindow = m_timeProvider->isTimeSynced() ? now : 0;
+    m_wakeWindow = MeterClock::compute(data.meter_time, data.time_start, data.time_end,
+                                       utcForWindow, m_config->getTimezoneOffsetMinutes());
+    m_haveWakeWindow = true;
+    if (m_wakeWindow.offsetKnown())
+    {
+        LOG_I("everblu_meter", "Meter clock offset %ld min; wake window %02d:%02d-%02d:%02d local",
+              (long)m_wakeWindow.clockOffsetMinutes,
+              m_wakeWindow.wakeLocalMinute / 60, m_wakeWindow.wakeLocalMinute % 60,
+              m_wakeWindow.sleepLocalMinute / 60, m_wakeWindow.sleepLocalMinute % 60);
+    }
+    else
+    {
+        LOG_I("everblu_meter", "Meter clock offset unknown (%s); using raw wake window %02d:00-%02d:00",
+              m_wakeWindow.espTimeValid ? "no meter clock in frame" : "ESP time not set",
+              data.time_start, data.time_end);
+    }
+    publishWakeWindow();
+
+    if (m_isScheduledRead && m_config->isAutoAlignReadingTime())
+    {
+        autoAlignToWakeWindow();
+    }
+
     // Published unconditionally: a reading that decoded no history must clear the
     // sensor rather than leave the previous reading's JSON in place.
     m_publisher->publishHistory(data.history, data.history_available);
@@ -497,6 +566,68 @@ void MeterReader::handleSuccessfulRead(const tmeter_data &data)
     m_readingInProgress = false;
 
     LOG_I("everblu_meter", "Data published successfully");
+}
+
+void MeterReader::publishWakeWindow()
+{
+    if (!m_haveWakeWindow || m_publisher == nullptr)
+        return;
+
+    m_nextWakeUtc = 0;
+    m_nextSleepUtc = 0;
+    if (m_wakeWindow.espTimeValid && m_timeProvider->isTimeSynced())
+    {
+        const time_t now = m_timeProvider->getCurrentTime();
+        const int tz = m_config->getTimezoneOffsetMinutes();
+        m_nextWakeUtc = MeterClock::nextOccurrenceUtc(m_wakeWindow.wakeLocalMinute, now, tz);
+        m_nextSleepUtc = MeterClock::nextOccurrenceUtc(m_wakeWindow.sleepLocalMinute, now, tz);
+    }
+
+    m_publisher->publishWakeWindow(m_wakeWindow, m_nextWakeUtc, m_nextSleepUtc);
+}
+
+void MeterReader::getReadingTimeUtc(int &hourUtc, int &minuteUtc) const
+{
+    int utcMinute = (m_readHourLocal * 60 + m_readMinuteLocal - m_config->getTimezoneOffsetMinutes()) % (24 * 60);
+    if (utcMinute < 0)
+        utcMinute += 24 * 60;
+    hourUtc = utcMinute / 60;
+    minuteUtc = utcMinute % 60;
+}
+
+void MeterReader::autoAlignToWakeWindow()
+{
+    // Start from the configured read minute every time so repeated alignment
+    // cannot keep adding the clock offset to the minute.
+    int configuredHourLocal = 0;
+    int configuredMinuteLocal = 0;
+    const int tz = m_config->getTimezoneOffsetMinutes();
+    ScheduleManager::localReadingTime(m_config->getReadHourUTC(), m_config->getReadMinuteUTC(), tz,
+                                      configuredHourLocal, configuredMinuteLocal);
+
+    const int aligned = ScheduleManager::alignedReadMinuteOfDay(
+        m_wakeWindow.wakeLocalMinute, m_wakeWindow.sleepLocalMinute, configuredMinuteLocal,
+        m_config->useAutoAlignMidpoint());
+    if (aligned < 0)
+    {
+        LOG_W("everblu_meter", "Cannot auto-align: meter wake window is empty");
+        return;
+    }
+
+    m_readHourLocal = aligned / 60;
+    m_readMinuteLocal = aligned % 60;
+
+    int utcHour = 0;
+    int utcMinute = 0;
+    getReadingTimeUtc(utcHour, utcMinute);
+
+    char utcBuf[8];
+    snprintf(utcBuf, sizeof(utcBuf), "%02d:%02d", utcHour, utcMinute);
+    LOG_I("everblu_meter", "Auto-aligned reading time to %02d:%02d local (%s UTC)",
+          m_readHourLocal, m_readMinuteLocal, utcBuf);
+
+    m_publisher->publishMeterSettings(m_config->getMeterYear(), m_config->getMeterSerial(),
+                                      m_config->getReadingSchedule(), utcBuf, m_config->getFrequency());
 }
 
 void MeterReader::handleFailedRead(ReadFailure reason)
@@ -545,8 +676,9 @@ void MeterReader::handleFailedRead(ReadFailure reason)
     }
     else
     {
-        // Max retries reached
-        m_failedReads++;
+        // Max retries reached. A recovery scan's confirmation read ends a streak that
+        // was already counted when the scan started.
+        if (!(finalAttempt && m_scanIsRecovery)) m_failedReads++;
         m_inCooldown = true;
         m_lastFailedAttempt = millis();
         m_lastErrorMessage = read_failure_message(
@@ -568,9 +700,10 @@ void MeterReader::handleFailedRead(ReadFailure reason)
         // When the meter cannot be reached after all retries, a drifted carrier
         // frequency (crystal offset) is a common cause. Automatically run a
         // frequency scan once per failure streak so users who never trigger a
-        // manual scan still get recalibrated. The guard is reset on the next
-        // successful read so we don't burn power scanning on every cooldown
-        // when the meter is genuinely unreachable (e.g. dead battery).
+        // manual scan still get recalibrated. The guard is reset by the next
+        // successful read and by each scheduled reading (or each manual read while
+        // scheduled readings are disabled), so we don't burn power scanning on every
+        // cooldown when the meter is genuinely unreachable (e.g. dead battery).
         //
         // In multi-meter setups this always scans against THIS meter (the one
         // that just exhausted its retries) - activateCallbackContext() was set
@@ -604,9 +737,20 @@ void MeterReader::resetRetryState()
 
 void MeterReader::stopReading()
 {
+    // A blocking RF transfer already in flight cannot be aborted mid-transaction;
+    // this cancels any pending retry sequence and returns the reader to idle so
+    // it stops retrying and won't start the next queued read.
+    const bool wasActive = m_readingInProgress || m_retryCount > 0 || m_nextRetryTime > 0 || m_scanInProgress ||
+                           m_postScanReadPending;
+
+    resetRetryState();
+    m_readingInProgress = false;
+    m_postScanReadPending = false;
+
     // One CC1101 is shared, but each meter has its own Stop button. Only the meter
     // that started a scan can cancel it, so tell the user which button to press
-    // instead of appearing to do nothing.
+    // instead of appearing to do nothing. This meter's own retries are still stopped;
+    // the radio state is left to the scan.
     if (FrequencyManager::isScanInProgress() && !m_scanInProgress)
     {
         char message[96];
@@ -617,17 +761,18 @@ void MeterReader::stopReading()
         else
             snprintf(message, sizeof(message), "Scan belongs to another meter - use that meter's Stop button");
         LOG_W("everblu_meter", "%s", message);
-        if (m_publisher) m_publisher->publishError(message);
+        if (m_publisher)
+        {
+            if (wasActive)
+            {
+                m_publisher->publishActiveReading(false);
+                m_publisher->publishStatusMessage("Reading stopped");
+                LOG_I("everblu_meter", "Reading stopped by user; pending retries cancelled");
+            }
+            m_publisher->publishError(message);
+        }
         return;
     }
-
-    // A blocking RF transfer already in flight cannot be aborted mid-transaction;
-    // this cancels any pending retry sequence and returns the reader to idle so
-    // it stops retrying and won't start the next queued read.
-    const bool wasActive = m_readingInProgress || m_retryCount > 0 || m_nextRetryTime > 0 || m_scanInProgress;
-
-    resetRetryState();
-    m_readingInProgress = false;
 
     // Also ask any in-progress deep frequency scan to bail at its next step
     // boundary (it cannot be interrupted within a single blocking step).
@@ -648,9 +793,19 @@ void MeterReader::stopReading()
 
 void MeterReader::performFrequencyScan(bool deep)
 {
-    if (FrequencyManager::isScanInProgress() || m_readingInProgress || !m_initialized)
+    if (!m_initialized)
+    {
+        LOG_W("everblu_meter", "Frequency scan ignored: meter reader not initialised");
+        return;
+    }
+    if (FrequencyManager::isScanInProgress())
     {
         LOG_W("everblu_meter", "Frequency scan already running - ignoring request");
+        return;
+    }
+    if (m_readingInProgress)
+    {
+        LOG_W("everblu_meter", "Frequency scan ignored: reading in progress");
         return;
     }
 
@@ -724,12 +879,16 @@ void MeterReader::scanStatusCallback(const char *state, const char *message)
 void MeterReader::finishFrequencyScan()
 {
     m_scanInProgress = false;
+    // m_scanIsRecovery is kept: a failed confirmation read checks it.
     const bool recovery = m_scanIsRecovery;
-    m_scanIsRecovery = false;
     if (!m_publisher) return;
     const float offset = getFrequencyOffset();
     m_publisher->publishFrequencyOffset(offset);
     m_publisher->publishTunedFrequency(getTunedFrequency());
+
+    // The scan reports a radio fault as "Error", but a radio that no longer retunes is
+    // unavailable, which is the only state Radio Connected reads as off.
+    if (!m_radioConnected) m_publisher->publishRadioState("unavailable");
 
     // Found means a candidate was verified against repeat decodes, so the meter answered.
     // A recovery scan still owes the read that provoked it, even when the tuning it
