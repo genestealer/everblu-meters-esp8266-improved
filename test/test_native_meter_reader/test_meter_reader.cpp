@@ -325,6 +325,8 @@ void test_success_after_failures_clears_the_error(void)
     advanceAndLoop(reader, RETRY_DELAY_MS);
 
     TEST_ASSERT_EQUAL_STRING("None", reader.getLastError());
+    // The Last Error sensor must be cleared too, not only the reader's copy.
+    TEST_ASSERT_EQUAL_STRING("None", g_publisher.lastError().c_str());
 
     // The retry counter must be clear, so the next failure starts from attempt 1.
     fakeRadio().responses.clear();
