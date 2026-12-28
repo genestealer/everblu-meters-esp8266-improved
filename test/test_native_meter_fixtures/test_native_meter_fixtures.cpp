@@ -14,19 +14,7 @@
 #include "core/radian_parser.h"
 #include "core/radian_decoder.h"
 #include "core/cc1101.h" // ReadFailure classification helpers
-
-struct Fixture
-{
-    std::string name;
-    std::vector<uint8_t> decoded;
-    uint32_t expected_volume;
-    uint32_t expected_battery;
-    uint32_t expected_counter;
-    uint32_t expected_time_start;
-    uint32_t expected_time_end;
-    bool expected_history_available;
-    bool expected_crc_valid;
-};
+#include "fixture_files.h"
 
 static std::string trim(const std::string &s)
 {
@@ -122,15 +110,7 @@ static std::ifstream open_fixture_list()
     return std::ifstream();
 }
 
-struct FixtureLoadResult
-{
-    std::vector<Fixture> fixtures;
-    bool fixture_file_found;
-    size_t data_line_count;
-    size_t parse_error_count;
-};
-
-static FixtureLoadResult load_fixtures()
+FixtureLoadResult load_fixtures()
 {
     FixtureLoadResult result{};
     std::ifstream in = open_fixture_list();
@@ -194,27 +174,6 @@ static FixtureLoadResult load_fixtures()
 // software decode. Replaying these through radian_decode_4bitpbit() exercises
 // the decoder itself against real RF, then CRC + parse, all offline.
 // ---------------------------------------------------------------------------
-struct RawFixture
-{
-    std::string name;
-    std::vector<uint8_t> raw;
-    uint32_t expected_volume;
-    uint32_t expected_battery;
-    uint32_t expected_counter;
-    uint32_t expected_time_start;
-    uint32_t expected_time_end;
-    bool expected_history_available;
-    bool expected_crc_valid;
-};
-
-struct RawFixtureLoadResult
-{
-    std::vector<RawFixture> fixtures;
-    bool fixture_file_found;
-    size_t data_line_count;
-    size_t parse_error_count;
-};
-
 static std::ifstream open_raw_fixture_list()
 {
     const char *candidates[] = {
@@ -236,7 +195,7 @@ static std::ifstream open_raw_fixture_list()
     return std::ifstream();
 }
 
-static RawFixtureLoadResult load_raw_fixtures()
+RawFixtureLoadResult load_raw_fixtures()
 {
     RawFixtureLoadResult result{};
     std::ifstream in = open_raw_fixture_list();
@@ -1228,6 +1187,14 @@ void test_two_stop_bit_request_round_trips_through_the_receiver(void);
 void test_serial_encoding_round_trips_arbitrary_payloads(void);
 void test_serial_encoding_round_trips_all_byte_values(void);
 
+void test_mutation_errors_crc16_must_catch_are_all_caught(void);
+void test_mutation_any_wrong_length_byte_is_rejected(void);
+void test_mutation_heavy_frame_damage_rarely_passes(void);
+void test_mutation_truncated_captures_never_give_a_wrong_reading(void);
+void test_mutation_sample_damage_never_gives_a_wrong_reading(void);
+void test_mutation_noise_is_never_a_reading(void);
+void test_mutation_parser_output_is_always_in_range(void);
+
 int main(int argc, char **argv)
 {
     (void)argc;
@@ -1270,5 +1237,14 @@ int main(int argc, char **argv)
     RUN_TEST(test_two_stop_bit_request_round_trips_through_the_receiver);
     RUN_TEST(test_serial_encoding_round_trips_arbitrary_payloads);
     RUN_TEST(test_serial_encoding_round_trips_all_byte_values);
+
+    // Seeded mutation of the receive path (test_mutation.cpp)
+    RUN_TEST(test_mutation_errors_crc16_must_catch_are_all_caught);
+    RUN_TEST(test_mutation_any_wrong_length_byte_is_rejected);
+    RUN_TEST(test_mutation_heavy_frame_damage_rarely_passes);
+    RUN_TEST(test_mutation_truncated_captures_never_give_a_wrong_reading);
+    RUN_TEST(test_mutation_sample_damage_never_gives_a_wrong_reading);
+    RUN_TEST(test_mutation_noise_is_never_a_reading);
+    RUN_TEST(test_mutation_parser_output_is_always_in_range);
     return UNITY_END();
 }
