@@ -6,5 +6,5 @@
  */
 
 #ifndef EVERBLU_FW_VERSION
-#define EVERBLU_FW_VERSION "3.6.0"
+#define EVERBLU_FW_VERSION "3.7.0"
 #endif
