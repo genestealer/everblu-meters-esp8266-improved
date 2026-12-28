@@ -208,3 +208,28 @@ void test_simulated_meter_recovery_scan_follows_the_band_between_days(void)
         TEST_MESSAGE(msg);
     }
 }
+
+// When a curve records each read's outcome, that record decides whether the
+// meter transmitted; RSSI is only a guess for curves that lack it.
+void test_simulated_meter_trusts_recorded_outcomes_over_rssi(void)
+{
+    ScanCurve curve;
+    curve.name = "synthetic";
+    curve.points = {
+        {433.800f, true, false, -60, 0},  // decoded
+        {433.805f, false, false, -60, 0}, // silent, but loud
+        {433.810f, true, false, -60, 0},  // decoded
+        {433.900f, false, false, -100, 0}, // noise floor, out of band
+    };
+
+    curve.outcomesRecorded = false;
+    SimulatedMeter guessed(curve, 1);
+    TEST_ASSERT_TRUE(guessed.transmittedIn(curve.points[1]));
+
+    curve.outcomesRecorded = true;
+    SimulatedMeter recorded(curve, 1);
+    TEST_ASSERT_FALSE(recorded.transmittedIn(curve.points[1]));
+    // The silent step is then a missed request, not a lost frame.
+    TEST_ASSERT_FLOAT_WITHIN(1e-6f, 1.0f, (float)recorded.decodeRate());
+    TEST_ASSERT_FLOAT_WITHIN(1e-6f, 2.0f / 3.0f, (float)recorded.transmitRate());
+}

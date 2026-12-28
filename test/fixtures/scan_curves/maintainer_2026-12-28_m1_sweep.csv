@@ -5,9 +5,9 @@
 # time of day (captured with esphome_ctl.py), so time_s is empty.
 # The meter answered from the bottom of the sweep (-28.6 kHz, still decoding,
 # LQI 50 to 60) to +12.7 kHz, and never above +14.3 kHz on either pass. The
-# band therefore extends below this curve. RSSI and FREQEST carry no signal
-# here (RSSI -85 to -88 dBm and FREQEST 0 or -1 whether or not it answered),
-# so the outcome of each read is recorded instead. Several lost frames filled
+# band therefore extends below this curve. RSSI is -98 to -103 dBm where it
+# stayed silent and -85 to -88 dBm wherever a frame arrived, decoded or not,
+# so the outcome of each read is recorded as well. Several lost frames filled
 # the 200-byte decode buffer. The read just before the sweep was at the centre:
 # last_answered_before_mhz: 433.882935
 # outcomes: recorded

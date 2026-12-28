@@ -11,8 +11,8 @@
 # answered, which was the read at the centre just before the sweep:
 # last_answered_before_mhz: 433.818665
 # silent_above_last_khz: 16.5
-# RSSI and FREQEST carry no signal here, so the outcome of each read is
-# recorded instead.
+# RSSI is -98 to -103 dBm where it stayed silent and -85 to -88 dBm wherever a
+# frame arrived; the outcome of each read is recorded as well.
 # outcomes: recorded
 seq,time_s,frequency_mhz,answered,rssi_dbm,freqest
 1,,433.847229,0,-100,0
