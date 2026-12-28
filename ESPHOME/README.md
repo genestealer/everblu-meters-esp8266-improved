@@ -98,12 +98,6 @@ Native ESPHome external component for reading EverBlu Cyble Enhanced water and g
   - How to extend the component
   - Advanced customisation
 
-- **[Component README](components/everblu_meter/README.md)** - Component structure and development
-  - Component file structure
-  - Architecture diagram
-  - Build process
-  - Development guidelines
-
 - **[Build Notes](docs/ESPHOME_BUILD_NOTES.md)** - Advanced build configuration
   - Source file access strategies
   - Distribution preparation
@@ -300,6 +294,8 @@ esp32:
 | `gas_volume_divisor` | int      | 100           | No       | Gas divisor (100/1000)                                                                                                                                                                                                                       |
 | `debug_cc1101`       | bool     | false         | No       | Enable hex dump for debugging                                                                                                                                                                                                                |
 | `rx_attenuation`     | int      | 0             | No       | Front-end LNA gain limit for close-mounted installations. Values: `0` (default, no limit), `6`, `12`, `18` (dB, approximate). Increase when `*** NEAR-FIELD SATURATION DETECTED ***` is logged and moving the device further is not practical. |
+| `wakeup_duration`    | duration | 2s            | No       | Wake-up burst sent before each request: `2s`, `2.5s` or `3s`. Set per meter, so meters on one radio can differ. Try a longer burst only for a meter that never answers. |
+| `tx_stop_bits`       | int      | 3             | No       | Stop bits between the bytes of the request: `3` or `2`. Set per meter. Try `2` only for a meter that never answers. |
 <!-- markdownlint-enable MD060 -->
 
 ### Schedule Options
@@ -506,7 +502,8 @@ The ESPHome component exposes a **history text sensor** containing up to 13 mont
 >
 > If you had a template reading `history.history[-1]` (the newest cumulative
 > snapshot), derive it instead from the `volume` sensor:
-> `volume - current_month_usage`. See
+> `volume - current_month_usage` (for gas,
+> `volume - current_month_usage / gas_volume_divisor`). See
 > [ESPHOME_HOME_ASSISTANT_INTEGRATION.md](docs/ESPHOME_HOME_ASSISTANT_INTEGRATION.md)
 > for the updated templates. The full cumulative series is still published in the
 > MQTT (standalone) build, where history is an attribute and has no length limit.
@@ -573,7 +570,7 @@ EverbluMeterComponent (ESPHome)
 
 - **volume** - Current meter reading (L or m³)
 - **battery** - Estimated battery life (months)
-- **counter** - Alternative volume counter
+- **counter** - Meter's read counter (wraps from 255 to 0)
 - **rssi** / **rssi_percentage** - Radio signal strength. `rssi_percentage` maps -120 to -40 dBm onto 0-100%; the scale is an arbitrary display convenience so Home Assistant can show a signal bar, not a calibrated measurement. Judge link quality from the dBm and LQI values instead.
 - **lqi** / **lqi_percentage** - Link quality indicator (raw `lqi` is 0-127 where *lower is better*; `lqi_percentage` inverts this so higher % = better link)
 - **meter_clock_offset** - Minutes the meter's clock is ahead (+) or behind (-) real local time (diagnostic). Not published until a read has both a meter clock and a set ESPHome time
@@ -659,7 +656,7 @@ takes minutes, but the cost after the first response is fixed. Stop is handled
 between complete radio transactions. The phase and meter identity appear in the log.
 
 `auto_scan_on_failure` uses the Scan policy at most once per failure streak, re-armed by
-the next successful read or scheduled reading. `auto_scan`
+the next successful read or scheduled reading or, with scheduled readings disabled, each manual read. `auto_scan`
 starts a Deep Scan once after time synchronises when that meter has no saved
 calibration. A stored zero offset is a valid calibration, not a request to scan again.
 
@@ -748,7 +745,7 @@ This will output detailed hex dumps of the decoded frame, helping identify:
 - Regional/manufacturing differences in data layout
 - Specific bytes causing parsing errors
 
-**Complete troubleshooting guide:** [../docs/TROUBLESHOOTING_CORRUPTED_READINGS.md](../docs/TROUBLESHOOTING_CORRUPTED_READINGS.md)
+**Complete troubleshooting guide:** [../docs/TROUBLESHOOTING.md](../docs/TROUBLESHOOTING.md#volume-readings-are-wrong)
 
 ### No Meter Response
 
@@ -810,7 +807,7 @@ For detailed troubleshooting, see the [Integration Guide](docs/ESPHOME_INTEGRATI
 
 ## License
 
-MIT License - See [LICENSE.md](../LICENSE.md)
+MIT, see [LICENSE.md](../LICENSE.md). Parts of the radio code derive from radian_trx and are not covered by the MIT licence: see [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
 ## Credits
 

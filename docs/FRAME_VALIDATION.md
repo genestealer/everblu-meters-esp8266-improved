@@ -4,7 +4,7 @@ How the firmware checks each RADIAN frame before publishing anything. The same c
 
 ## 1. Serial decoding
 
-The meter sends each data bit four times (logical 1 is `0xF0` on air, logical 0 is `0x0F`), and frames every byte as 1 start bit, 8 data bits (LSB first) and 3 stop bits. This is a custom serial format, not Manchester, so the CC1101 cannot decode it in hardware. The decoder counts runs of same-polarity samples, divides by four to recover the bits, tolerates single-sample glitches, strips the start and stop bits and counts framing errors.
+The meter sends plain NRZ at 2.4 kbps and frames every byte as 1 start bit, 8 data bits (LSB first) and 2 stop bits plus a short idle. This is an asynchronous serial format, not Manchester, so the CC1101 cannot decode it in hardware. The receiver samples at 9.6 kbps, so each bit arrives as about four equal samples. The decoder counts runs of same-polarity samples, divides by four to recover the bits, tolerates single-sample glitches, strips the start and stop bits and counts framing errors.
 
 Source: `src/core/radian_decoder.cpp`.
 
@@ -45,6 +45,5 @@ Source: `radian_reading_within_history_bounds()` in `src/core/radian_parser.cpp`
 
 ## Related
 
-- [TROUBLESHOOTING_CORRUPTED_READINGS.md](TROUBLESHOOTING_CORRUPTED_READINGS.md): what to do when values still look wrong.
-- [PAYLOAD_ANALYSIS.md](PAYLOAD_ANALYSIS.md): byte offsets in the decoded frame.
+- [TROUBLESHOOTING.md](TROUBLESHOOTING.md#volume-readings-are-wrong): what to do when values still look wrong.
 - [METER_CAPTURE_AND_CI_TESTING.md](METER_CAPTURE_AND_CI_TESTING.md): how real captured frames are used in CI.

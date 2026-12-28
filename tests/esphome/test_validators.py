@@ -109,6 +109,56 @@ def test_reading_schedule_invalid(value):
         comp.validate_reading_schedule(value)
 
 
+# --- wakeup_duration and tx_stop_bits ------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("value", "expected_ms"),
+    [("2s", 2000), ("2.5s", 2500), ("3s", 3000), ("2500ms", 2500)],
+)
+def test_wakeup_duration_valid(value, expected_ms):
+    assert comp.validate_wakeup_duration(value).total_milliseconds == expected_ms
+
+
+@pytest.mark.parametrize("value", ["1s", "2.2s", "3.5s", "4s", "0ms", 2, "abc"])
+def test_wakeup_duration_invalid(value):
+    with pytest.raises(cv.Invalid):
+        comp.validate_wakeup_duration(value)
+
+
+@pytest.mark.parametrize(("value", "expected"), [(2, 2), (3, 3), ("2", 2)])
+def test_tx_stop_bits_valid(value, expected):
+    assert comp.validate_tx_stop_bits(value) == expected
+
+
+@pytest.mark.parametrize("value", [0, 1, 4, "x"])
+def test_tx_stop_bits_invalid(value):
+    with pytest.raises(cv.Invalid):
+        comp.validate_tx_stop_bits(value)
+
+
+def _schema_default(key):
+    """Return the default the component schema gives an omitted option."""
+    validators = getattr(comp.CONFIG_SCHEMA, "validators", [comp.CONFIG_SCHEMA])
+    for validator in validators:
+        for marker in getattr(validator, "schema", {}):
+            if str(marker) == key and callable(getattr(marker, "default", None)):
+                return marker.default()
+    raise AssertionError(f"{key} not found in CONFIG_SCHEMA")
+
+
+def test_wake_up_options_default_to_todays_burst_and_stop_bits():
+    # to_code() always passes these to the radio, so the schema defaults are
+    # what keeps a config without the options sending the same bytes as before.
+    assert (
+        comp.validate_wakeup_duration(
+            _schema_default("wakeup_duration")
+        ).total_milliseconds
+        == 2000
+    )
+    assert comp.validate_tx_stop_bits(_schema_default("tx_stop_bits")) == 3
+
+
 # --- validate_pins -------------------------------------------------------
 
 
@@ -178,3 +228,30 @@ def test_esp8266_arduino_ok():
     _set_target(PLATFORM_ESP8266, "arduino")
     config = {}
     assert comp.validate_esp32_framework(config) is config
+
+
+# --- volume_sensor_defaults ------------------------------------------------
+
+
+def test_volume_defaults_water():
+    cfg = comp.volume_sensor_defaults({}, comp.METER_TYPE_WATER)
+    assert cfg["unit_of_measurement"] == "L"
+    assert cfg["device_class"] == "water"
+    assert cfg["icon"] == "mdi:water"
+    assert cfg["accuracy_decimals"] == 0
+
+
+def test_volume_defaults_gas_keep_three_decimals():
+    cfg = comp.volume_sensor_defaults({}, comp.METER_TYPE_GAS)
+    assert cfg["unit_of_measurement"] == "m³"
+    assert cfg["device_class"] == "gas"
+    assert cfg["icon"] == "mdi:gas-cylinder"
+    assert cfg["accuracy_decimals"] == 3
+
+
+def test_volume_defaults_keep_user_settings():
+    user = {"accuracy_decimals": 2, "unit_of_measurement": "ft³"}
+    cfg = comp.volume_sensor_defaults(user, comp.METER_TYPE_GAS)
+    assert cfg["accuracy_decimals"] == 2
+    assert cfg["unit_of_measurement"] == "ft³"
+    assert "device_class" not in user

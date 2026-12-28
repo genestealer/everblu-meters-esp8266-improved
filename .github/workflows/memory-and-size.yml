@@ -23,7 +23,6 @@ concurrency:
 
 permissions:
   contents: read
-  pull-requests: write
 
 jobs:
   analyze-memory:
@@ -57,10 +56,10 @@ jobs:
     name: Memory Analysis - ${{ matrix.environment.board }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Cache PlatformIO
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.platformio
           key: ${{ runner.os }}-pio-${{ matrix.environment.platform }}-${{ hashFiles('**/platformio.ini') }}
@@ -68,7 +67,7 @@ jobs:
             ${{ runner.os }}-pio-${{ matrix.environment.platform }}-
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
 
@@ -238,7 +237,7 @@ jobs:
           cat memory-full-report.md >> $GITHUB_STEP_SUMMARY
 
       - name: Upload memory report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: memory-report-${{ matrix.environment.name }}
@@ -256,7 +255,7 @@ jobs:
 
     steps:
       - name: Download all memory reports
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: memory-reports
 

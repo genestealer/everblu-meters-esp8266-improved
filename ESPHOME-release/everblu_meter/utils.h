@@ -106,9 +106,11 @@ void print_time(void);
  * @param inputBuffer Pointer to input data buffer
  * @param inputBufferLen Length of input buffer in bytes
  * @param outputBuffer Pointer to output buffer (must be >= inputBufferLen * 3)
+ * @param stopBits Stop bits sent between bytes: 3 (default, what every release
+ *        has sent) or 2
  * @return Length of encoded output in bytes
  */
-int encode2serial_1_3(uint8_t *inputBuffer, int inputBufferLen, uint8_t *outputBuffer);
+int encode2serial_1_3(uint8_t *inputBuffer, int inputBufferLen, uint8_t *outputBuffer, uint8_t stopBits = 3);
 
 /**
  * @brief Create RADIAN protocol master request frame
@@ -119,9 +121,10 @@ int encode2serial_1_3(uint8_t *inputBuffer, int inputBufferLen, uint8_t *outputB
  * @param outputBuffer Pointer to output buffer for request frame (must be sufficiently large)
  * @param year Last 2 digits of meter manufacturing year (e.g., 15 for 2015)
  * @param serial Meter serial number (32-bit value)
- * @return Length of generated request frame in bytes
+ * @param stopBits Stop bits sent between bytes: 3 (default) or 2
+ * @return Length of generated request frame in bytes: 39 with 3 stop bits, 36 with 2
  */
-int Make_Radian_Master_req(uint8_t *outputBuffer, uint8_t year, uint32_t serial);
+int Make_Radian_Master_req(uint8_t *outputBuffer, uint8_t year, uint32_t serial, uint8_t stopBits = 3);
 
 /**
  * @brief Convert 433 MHz meter RSSI to percentage

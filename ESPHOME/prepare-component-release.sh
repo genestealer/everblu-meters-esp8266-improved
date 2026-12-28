@@ -51,6 +51,7 @@ cp -r "$SRC_DIR"/* "$RELEASE_DIR/"
 echo "Removing standalone-only files..."
 rm -f "$RELEASE_DIR/main.cpp"
 rm -f "$RELEASE_DIR/adapters/implementations/define_config_provider.h"
+rm -f "$RELEASE_DIR/core/delayed_calls.h"
 
 # Flatten headers and sources into a single folder for ESPHome
 echo "Flattening sources into a single folder..."
@@ -71,7 +72,10 @@ find "$RELEASE_DIR" -type f \( -name "*.h" -o -name "*.cpp" \) -print0 | while I
     # \s is a GNU-sed extension that BSD/macOS sed treats as a literal 's', so it
     # would silently no-op there and leave broken include paths. Use the portable
     # POSIX class [[:space:]] instead.
-    sed -i.bak -E 's|#include[[:space:]]+"(esphome/[^\"]+)"|#include "\1"|; t; s|#include[[:space:]]+"([^"]*/)+([^"/]+)"|#include "\2"|g' "$file" && rm -f "$file.bak"
+    # Keep branch expressions separate for BSD sed.
+    sed -i.bak -E -e '/#include[[:space:]]+"esphome\//b' \
+        -e 's|#include[[:space:]]+"([^"/]+/)+([^"/]+)"|#include "\2"|g' "$file"
+    rm -f "$file.bak"
 done
 
 # Add explicit WARNING and DO_NOT_EDIT markers, then mark files read-only

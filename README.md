@@ -3,7 +3,6 @@
 [![ESP8266 build](https://github.com/genestealer/everblu-meters-esp8266-improved/actions/workflows/build-esp8266.yml/badge.svg?branch=main)](https://github.com/genestealer/everblu-meters-esp8266-improved/actions/workflows/build-esp8266.yml)
 [![ESP32 build](https://github.com/genestealer/everblu-meters-esp8266-improved/actions/workflows/build-esp32.yml/badge.svg?branch=main)](https://github.com/genestealer/everblu-meters-esp8266-improved/actions/workflows/build-esp32.yml)
 [![ESPHome component](https://github.com/genestealer/everblu-meters-esp8266-improved/actions/workflows/esphome-external-component.yml/badge.svg?branch=main)](https://github.com/genestealer/everblu-meters-esp8266-improved/actions/workflows/esphome-external-component.yml)
-[![Meter fixture tests](https://github.com/genestealer/everblu-meters-esp8266-improved/actions/workflows/meter-fixture-tests.yml/badge.svg?branch=main)](https://github.com/genestealer/everblu-meters-esp8266-improved/actions/workflows/meter-fixture-tests.yml)
 [![codecov](https://codecov.io/gh/genestealer/everblu-meters-esp8266-improved/branch/main/graph/badge.svg)](https://codecov.io/gh/genestealer/everblu-meters-esp8266-improved)
 [![Release](https://img.shields.io/github/v/release/genestealer/everblu-meters-esp8266-improved?sort=semver)](https://github.com/genestealer/everblu-meters-esp8266-improved/releases)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-yellow.svg)](LICENSE.md)
@@ -236,6 +235,7 @@ Details for each: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 | Page                                                                         | Contents                                                       |
 | ---------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| [docs/README.md](docs/README.md)                                             | Index of every guide, the reference datasheets and the archive |
 | [ESPHOME/README.md](ESPHOME/README.md)                                       | ESPHome options, sensors, buttons and several-meter setups     |
 | [ESPHome integration guide](ESPHOME/docs/ESPHOME_INTEGRATION_GUIDE.md)       | ESPHome installation, step by step                             |
 | [MQTT_FIRMWARE.md](docs/MQTT_FIRMWARE.md)                                    | Standalone firmware: build, flash, OTA, every setting          |
@@ -263,7 +263,7 @@ Bug reports, meter compatibility reports and pull requests are welcome. Please r
 
 This project builds on reverse engineering of the RADIAN protocol by:
 
-- La Maison Simon, whose wiki first documented it. The site is offline; an [archived copy](docs/datasheets/maison2_%20water_counter_water_counter%20%5BThe%20WIKI%20of%20Maison%20Simon%5D.mhtml) is kept in this repository.
+- La Maison Simon, whose wiki first documented it. The site is offline; an [archived copy](docs/datasheets/maison-simon/SOURCE.md) is kept in this repository.
 - [@neutrinus](https://github.com/neutrinus), who published the code as [everblu-meters](https://github.com/neutrinus/everblu-meters).
 - [@psykokwak](https://github.com/psykokwak-com), whose [ESP8266 port](https://github.com/psykokwak-com/everblu-meters-esp8266) this repository was forked from.
 
@@ -271,7 +271,7 @@ Those earlier projects have no open-source licence. If you reuse code that came 
 
 ## Licence
 
-[MIT](LICENSE.md). See [Credits](#credits) for the earlier projects this one builds on, which have no licence of their own.
+[MIT](LICENSE.md) for this project's own code. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists what it does not cover, including the radian_trx-derived parts of `src/core/`. See [Credits](#credits) for the earlier projects this one builds on, which have no licence of their own.
 
 ## Legal notice
 

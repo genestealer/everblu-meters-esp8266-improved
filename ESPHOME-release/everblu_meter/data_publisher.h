@@ -51,7 +51,7 @@ public:
      * @brief Publish the meter's wake window corrected to real local time
      *
      * Implementations always publish the local wake/sleep times, publish the
-     * next wake/sleep instants only when window.espTimeValid, and publish the
+     * next wake/sleep instants only when window.espTimeValid and publish the
      * clock offset only when window.offsetKnown(). Default is a no-op so
      * publishers without these sensors need not implement it.
      *

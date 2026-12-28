@@ -230,6 +230,18 @@
 // At normal installation distance (−60 to −85 dBm) keep this at 0.
 #define RX_ATTENUATION_DB 0
 
+// Wake-up burst length (ms) sent before each request
+// Values: 2000 (default), 2500, 3000
+// Leave at 2000 unless the meter never answers. A longer burst gives a meter that is
+// slow to wake more time; it also keeps the radio busy for longer on each read.
+#define WAKEUP_DURATION_MS 2000
+
+// Stop bits sent between the bytes of the request
+// Values: 3 (default), 2
+// Leave at 3 unless the meter never answers. Only the request changes; reading the
+// meter's reply is unaffected.
+#define TX_STOP_BITS 3
+
 // ============================================================================
 // READING RETRY CONFIGURATION
 // ============================================================================

@@ -96,20 +96,92 @@ The replay tests validate each captured frame for:
 `test_replay_meter_fixtures` starts from decoded bytes; `test_replay_raw_meter_fixtures`
 starts from the raw oversampled buffer and runs decode + CRC + parse.
 
+`test_mutation.cpp` then corrupts every capture thousands of times (bit errors,
+bursts, sample slips, truncation, noise). Errors CRC-16 is guaranteed to catch
+must all be caught and heavier damage may only pass at the CRC's chance rate.
+Each new capture widens that net too.
+
+### Scan curves (frequency behaviour)
+
+A deep scan logs one line per step, with or without `debug_cc1101`:
+
+```text
+Scan 433.898407 MHz: reads=158 RSSI=-59 FREQEST=-1
+```
+
+Add `--scan-output` to turn those into a scan-curve CSV:
+
+```powershell
+python scripts/extract-meter-fixture.py --input scan.log --scan-output test/fixtures/scan_curves --name-prefix home_2026-12-28_deep_scan
+```
+
+The host tests build a simulated meter from every curve in that folder and run
+the firmware's deep and recovery scans against it, including a meter that has
+drifted up to 95 kHz since its last read. A band that drifts out of reach of
+both the local sweep (20 kHz either side of the last tuning) and the wide one
+(base +/- 150 kHz) is not found; the test checks the scan then says so and
+keeps the old tuning. If the log also holds decoded frames, the extractor only
+adds them with `--append`. See
+[test/fixtures/scan_curves/README.md](../test/fixtures/scan_curves/README.md).
+
 ## 4) Automatic GitHub testing
 
 Workflow:
 
-- .github/workflows/meter-fixture-tests.yml
+- .github/workflows/coverage.yml
 
 This runs on push, pull_request, and manual dispatch, using:
 
 ```bash
 pio test -e native -v
+pio test -e native_esphome -v
+pio test -e native_cc1101 -v
 ```
+
+(plus the `native_cc1101_debug` and `native_cc1101_legacy` variants, for coverage).
+
+A second job in the same workflow runs `pio test -e native_asan -v`: the
+`native` suites under AddressSanitizer and UBSan. The extractor's own tests
+(`tests/scripts/`) run in `.github/workflows/ci-scripts.yml`.
 
 ## Notes
 
 - No meter hardware is required in CI.
 - Add more captures over time to protect against parser regressions.
 - Keep only non-sensitive data in committed logs/fixtures.
+
+## Capture campaign
+
+The fixtures come from three meters on good days, so the most useful new
+captures are the ones that look different. Raw frames and scan curves are
+physical-layer data: they stay valid through the planned rewrites of the parser
+and decoder, which is when they matter most.
+
+What to capture, roughly in order of value:
+
+1. **Deep scans** on any meter, as scan curves. Each one shows a real band, how
+   often frames are lost inside it and how the meter reacts to the scan's
+   order of requests.
+2. **Reads at the edge of the band**: tune a few kHz inside each end of the
+   band a scan found and read with `debug_cc1101` on. These give real marginal
+   frames, the kind the decoder and CRC most need testing against.
+   The capture sweep on the temporary `agent/freq-sweep` branch does both
+   at once: it reads evenly across +/- 28.6 kHz in both directions and logs
+   the raw frame and the outcome of every read (see its `CAPTURE_SWEEP.md`).
+3. **Other meters**: gas meters, Cyble Basic, older firmware, meters that read
+   only intermittently.
+4. **Ordinary reads at other times of day** and in other weather, from your own
+   meters.
+
+Every read wakes the meter and uses some of its battery, so keep captures to
+the scans and reads you need, inside the meter's wake window.
+
+Before committing a capture from someone else:
+
+- Check that they posted the log publicly or agreed to its use. Credit them
+  by GitHub handle in the fixture's comment.
+- Remove serial numbers, addresses and anything else that identifies the meter
+  or its owner from the comments you add. Scan curves hold no identity. Raw and
+  decoded frames are the meter's own reply and can carry its identity, so
+  commit them only with the owner's agreement.
+- Note the firmware version and anything unusual about the log.

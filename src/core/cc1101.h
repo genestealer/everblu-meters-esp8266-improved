@@ -4,7 +4,7 @@
  *
  * This header defines the interface for communicating with Everblu Cyble
  * water and gas meters using the CC1101 sub-GHz radio transceiver and the RADIAN protocol.
- * Supports adaptive frequency tracking and historical data extraction.
+ * Supports frequency calibration and historical data extraction.
  */
 
 #ifndef __CC1101_H__
@@ -82,6 +82,50 @@ void cc1101_set_rx_attenuation(int db);
  * @return Cumulative count since boot. Always 0 when GDO2 is not configured.
  */
 uint32_t cc1101_get_gdo2_timeout_count(void);
+
+/**
+ * @brief Number of 8-byte wake-up blocks sent for a wake-up burst of @p ms.
+ *
+ * Each block of 0x55 takes 26.7 ms at 2.4 kbps. 77 blocks is the 2 s burst every
+ * release has sent; the longer bursts are rounded up.
+ *
+ * @param ms Burst length: 2000 (default), 2500 or 3000.
+ * @return 77, 94 or 113, or 0 when @p ms is not one of the supported lengths.
+ */
+uint8_t cc1101_wakeup_blocks_for_ms(uint16_t ms);
+
+/**
+ * @brief Pass limit for the transmit loop, worked out from the wake-up length.
+ *
+ * Each pass takes at least 10 ms, so the limit has to outlast the burst plus the
+ * request on air, or a long wake-up gives up before the TX FIFO drains. A 2 s burst
+ * keeps the historical limit of 300.
+ *
+ * @param wakeup_blocks Wake-up blocks, as returned by cc1101_wakeup_blocks_for_ms().
+ * @return Maximum number of passes of the TX loop.
+ */
+uint16_t cc1101_tx_loop_limit(uint8_t wakeup_blocks);
+
+/**
+ * @brief Set the wake-up burst length used by the following reads.
+ *
+ * Defaults to WAKEUP_DURATION_MS from private.h (2000 when not set). ESPHome sets it
+ * per meter before each radio operation, so meters sharing a radio can differ.
+ *
+ * @param ms 2000, 2500 or 3000.
+ * @return false, leaving the setting unchanged, for any other value.
+ */
+bool cc1101_set_wakeup_duration_ms(uint16_t ms);
+
+/**
+ * @brief Set the stop bits sent between bytes of the request frame.
+ *
+ * Defaults to TX_STOP_BITS from private.h (3 when not set). Reception is unaffected.
+ *
+ * @param stop_bits 3 or 2.
+ * @return false, leaving the setting unchanged, for any other value.
+ */
+bool cc1101_set_tx_stop_bits(uint8_t stop_bits);
 
 /**
  * @brief Probe the SPI link to the CC1101 without configuring the radio.
@@ -326,7 +370,7 @@ struct tmeter_data
   int rssi;               // Radio Signal Strength Indicator (raw value)
   int rssi_dbm;           // RSSI converted to dBm
   int lqi;                // Link Quality Indicator (0-127, lower is better; CRC_OK bit masked)
-  int8_t freqest;         // Frequency offset estimate from CC1101 for adaptive tracking
+  int8_t freqest;         // Frequency offset estimate from CC1101 at frame sync (diagnostic only)
   uint32_t history[13];   // Monthly historical readings (13 months), index 0 = oldest, 12 = most recent
   bool history_available; // True if historical data was successfully extracted
   char meter_time[32];    // Meter real-time clock "YYYY-MM-DD HH:MM:SS" (empty if not decoded)
@@ -338,8 +382,8 @@ struct tmeter_data
  * @brief Set the CC1101 radio frequency in MHz
  *
  * Configures the CC1101 transceiver to operate at the specified frequency.
- * Used for fine-tuning frequency to match meter transmissions or for
- * adaptive frequency tracking.
+ * Used for fine-tuning frequency to match meter transmissions, for example
+ * during a frequency scan.
  *
  * @param mhz Frequency in MHz (typically around 433.82 MHz for Cyble meters)
  */

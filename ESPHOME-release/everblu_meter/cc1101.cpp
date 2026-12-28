@@ -75,7 +75,10 @@ static const uint8_t debug_out = (uint8_t)(DEBUG_CC1101);
 #define FALSE false
 #endif
 
-#define TX_LOOP_OUT 300
+// Transmit loop limit: see cc1101_tx_loop_limit(). The request is 39 bytes with 3
+// stop bits and 36 with 2; the limit allows for the longer one.
+#define TX_REQUEST_MAX_BYTES 39
+#define TX_LOOP_SPARE_PASSES 81
 /*---------------------------[CC1100 - R/W offsets]------------------------------*/
 #define WRITE_SINGLE_BYTE 0x00
 #define WRITE_BURST 0x40
@@ -330,6 +333,56 @@ static bool _gdo_pins_configured = false;
 uint32_t cc1101_get_gdo2_timeout_count(void)
 {
   return _gdo2_stuck_timeouts;
+}
+
+// Wake-up burst length and request stop bits (#200). The defaults are what every
+// release has sent. MQTT builds can change them with WAKEUP_DURATION_MS and
+// TX_STOP_BITS in private.h; ESPHome sets them per meter through the setters below.
+#ifndef WAKEUP_DURATION_MS
+#define WAKEUP_DURATION_MS 2000
+#endif
+#ifndef TX_STOP_BITS
+#define TX_STOP_BITS 3
+#endif
+
+static constexpr uint8_t wakeup_blocks_for_ms(uint16_t ms)
+{
+  return ms == 2000 ? 77 : ms == 2500 ? 94 : ms == 3000 ? 113 : 0;
+}
+
+static_assert(wakeup_blocks_for_ms(WAKEUP_DURATION_MS) != 0, "WAKEUP_DURATION_MS must be 2000, 2500 or 3000");
+static_assert(TX_STOP_BITS == 2 || TX_STOP_BITS == 3, "TX_STOP_BITS must be 2 or 3");
+
+static uint16_t _wakeup_duration_ms = WAKEUP_DURATION_MS;
+static uint8_t _tx_stop_bits = TX_STOP_BITS;
+
+uint8_t cc1101_wakeup_blocks_for_ms(uint16_t ms)
+{
+  return wakeup_blocks_for_ms(ms);
+}
+
+uint16_t cc1101_tx_loop_limit(uint8_t wakeup_blocks)
+{
+  // 2.4 kbps moves 3 bytes per 10 ms pass. Round up, then add the spare passes the
+  // old fixed limit of 300 left over the 2 s burst: (77 * 8 + 39) bytes take 219.
+  const uint16_t bytes = (uint16_t)(wakeup_blocks * 8 + TX_REQUEST_MAX_BYTES);
+  return (uint16_t)((bytes + 2) / 3 + TX_LOOP_SPARE_PASSES);
+}
+
+bool cc1101_set_wakeup_duration_ms(uint16_t ms)
+{
+  if (wakeup_blocks_for_ms(ms) == 0)
+    return false;
+  _wakeup_duration_ms = ms;
+  return true;
+}
+
+bool cc1101_set_tx_stop_bits(uint8_t stop_bits)
+{
+  if (stop_bits != 2 && stop_bits != 3)
+    return false;
+  _tx_stop_bits = stop_bits;
+  return true;
 }
 
 // Change these define according to your ESP8266 board
@@ -1480,26 +1533,17 @@ struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size)
 }
 
 // Function: decode_4bitpbit_serial
-// Description: Decodes RADIAN protocol's 4-bit-per-bit serial encoding to extract raw data bytes.
+// Description: Decodes the 4x-oversampled RADIAN receive stream to extract raw data bytes.
 //
 // RADIAN Protocol Serial Encoding:
 // ---------------------------------
-// Each data byte is transmitted with:
+// Plain NRZ at 2.4 kbps (no Manchester). Each data byte is transmitted with:
 // - 1 start bit (0)
 // - 8 data bits (LSB first)
-// - 3 stop bits (111)
+// - stop bits (1): the meter sends 2 plus a short idle; we send 3
 //
-// Additionally, each bit is oversampled 4x for noise immunity:
-// - Logical '1' → transmitted as 0xF0 (1111 0000 in binary)
-// - Logical '0' → transmitted as 0x0F (0000 1111 in binary)
-//
-// Example: Byte 0xA5 (10100101) would be transmitted as:
-// Start bit 0 → 0x0F
-// Bit 0 (1)   → 0xF0
-// Bit 1 (0)   → 0x0F
-// Bit 2 (1)   → 0xF0
-// ...and so on
-// Stop bits 111 → 0xF0 0xF0 0xF0
+// The receiver samples at 9.6 kbps, so each bit on air arrives as about four
+// equal samples. The oversampling is ours, not part of the signal.
 //
 // This function:
 // 1. Detects bit polarity changes to identify logical bits
@@ -1507,7 +1551,7 @@ struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size)
 // 3. Extracts data bits and discards start/stop bits
 // 4. Reverses bit order (LSB first → MSB first for normal byte representation)
 //
-// Remove the start- and stop-bits in the bitstream, also decode oversampled bit 0xF0 => 1,0
+// Remove the start- and stop-bits in the bitstream (each bit is ~4 samples)
 // 01234567 ###01234 567###01 234567## #0123456 (# -> Start/Stop bit)
 // is decoded to:
 // 76543210 76543210 76543210 76543210
@@ -1608,7 +1652,7 @@ uint8_t decode_4bitpbit_serial(uint8_t *rxBuffer, int l_total_byte, uint8_t *dec
    Test result: FAILED - Sync detected but frame reception timed out on all 5 attempts.
 
    Conclusion: 4x oversampling is NOT redundant optimization-it is essential.
-   See docs/DREDZIK_IMPROVEMENTS_TEST_RESULTS.md for complete test details.
+   See docs/archive/DREDZIK_IMPROVEMENTS_TEST_RESULTS.md for complete test details.
 
    Technical Details:
    - MDMCFG4 register controls both RX bandwidth (58 kHz) and effective data rate
@@ -1625,8 +1669,8 @@ uint8_t decode_4bitpbit_serial(uint8_t *rxBuffer, int l_total_byte, uint8_t *dec
    - Sync: 0x5550 (stage 1) → 0xFFF0 (stage 2)
 
    References:
-   - Datasheet: docs/datasheets/water_counter_wiki_maison_simon.md
-   - Test Results: docs/DREDZIK_IMPROVEMENTS_TEST_RESULTS.md (Improvement #4)
+   - Datasheet: docs/datasheets/maison-simon/water-counter-wiki-summary.md
+   - Test Results: docs/archive/DREDZIK_IMPROVEMENTS_TEST_RESULTS.md (Improvement #4)
 
    Parameters:
    - size_byte: Expected size of the decoded frame (before serial encoding)
@@ -1645,11 +1689,13 @@ int receive_radian_frame(int size_byte, int rx_tmo_ms, uint8_t *rxBuffer, int rx
 {
   uint8_t l_byte_in_rx = 0;
   uint16_t l_total_byte = 0;
-  // On-air framing per byte is 1 start + 8 data + 3 stop = 12 bits (see
-  // encode2serial_1_3). The previous (8 + 3) = 11-bit estimate under-counted the
-  // raw capture length, so the hard cap l_expected_bytes stopped ~60 raw bytes
-  // early and the last ~4 decoded bytes (13th history month + CRC trailer) were
-  // lost. (8 + 4) = 12 bits sizes the capture to cover the whole frame.
+  // The capture is sized for 12 bits per byte (1 start + 8 data + 3 stop, as in
+  // encode2serial_1_3). The meter itself sends about 11.26 bit times per byte
+  // (2 stop bits plus a short idle), so 12 leaves a margin. The previous
+  // (8 + 3) = 11-bit estimate under-counted the raw capture length, so the hard
+  // cap l_expected_bytes stopped ~60 raw bytes early and the last ~4 decoded
+  // bytes (13th history month + CRC trailer) were lost. (8 + 4) = 12 bits sizes
+  // the capture to cover the whole frame.
   uint16_t l_radian_frame_size_byte = ((size_byte * (8 + 4)) / 8) + 1;
   int l_tmo = 0;
   int l_Rssi_dbm;
@@ -1739,12 +1785,10 @@ int receive_radian_frame(int size_byte, int rx_tmo_ms, uint8_t *rxBuffer, int rx
   // IMPORTANT: 8x Oversampling Does NOT Help
   // =========================================
   // Attempted 8x oversampling (19.2 kbps) on 2026-01-01, but it made results WORSE.
-  // Reason: The meter transmits with 4x-oversampled encoding built-in.
-  // When RX rate is 8x, we over-sample the already 4x-encoded bits,
-  // causing bit boundary detection to fail (misaligned by 2x).
+  // Reason: radian_decode_4bitpbit() divides each run of equal samples by four,
+  // so it only works at exactly 4 samples per bit. The signal itself is plain
+  // NRZ at 2.4 kbps; sampling at 19.2 kbps would need a different decoder.
   //
-  // This is a fundamental limitation: You can't improve 4x-encoded data
-  // by sampling faster - the encoding format itself is fixed by the meter.
   // Better approaches to improve frame quality:
   // - Wider RX bandwidth (tradeoff: more noise)
   // - Better sync detection/alignment logic
@@ -1752,7 +1796,7 @@ int receive_radian_frame(int size_byte, int rx_tmo_ms, uint8_t *rxBuffer, int rx
   // - Adaptive frequency tracking (already implemented)
   // - Multiple consecutive reads with voting
   //
-  // See: docs/DREDZIK_IMPROVEMENTS_TEST_RESULTS.md for full details
+  // See: docs/archive/DREDZIK_IMPROVEMENTS_TEST_RESULTS.md for full details
   // =================================================================
 
   halRfWriteReg(SYNC1, SYNC1_PATTERN_FF);              // Sync word MSB: 0xFF
@@ -1894,17 +1938,16 @@ int receive_radian_frame(int size_byte, int rx_tmo_ms, uint8_t *rxBuffer, int rx
 
    Data Encoding:
    --------------
-   The RADIAN protocol uses 4-bit-per-bit oversampling:
-   - Each logical '1' is transmitted as 0xF0 (1111 0000)
-   - Each logical '0' is transmitted as 0x0F (0000 1111)
-   - This provides noise immunity and clock recovery
+   Plain NRZ at 2.4 kbps (no Manchester). The receiver samples at 9.6 kbps,
+   so each bit arrives as about four equal samples; that oversampling is a
+   receiver technique, not part of the signal.
 
    Serial Frame Format:
    - Start bit: 0 (1 bit)
    - Data: LSB first (8 bits)
-   - Stop bits: 111 (3 bits)
+   - Stop bits: 1s (the meter sends 2 plus a short idle; we send 3)
 
-   The decode_4bitpbit_serial() function reverses this encoding to extract the original data.
+   The decode_4bitpbit_serial() function recovers the original bytes from the samples.
 */
 
 /*
@@ -1934,7 +1977,8 @@ struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_s
   struct tmeter_data sdata;
   uint8_t marcstate = 0xFF;
   uint8_t wupbuffer[] = {0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55};
-  uint8_t wup2send = 77;
+  uint8_t wup2send = wakeup_blocks_for_ms(_wakeup_duration_ms);
+  const uint16_t tx_loop_limit = cc1101_tx_loop_limit(wup2send);
   uint16_t tmo = 0;
   static uint8_t rxBuffer[1500]; // Make static to avoid stack overflow
   int rxBuffer_size;
@@ -1946,10 +1990,10 @@ struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_s
   memset(meter_data, 0, sizeof(meter_data)); // Clear static buffer
 
   uint8_t txbuffer[100];
-  Make_Radian_Master_req(txbuffer, meter_year, meter_serial);
+  const int txlen = Make_Radian_Master_req(txbuffer, meter_year, meter_serial, _tx_stop_bits);
 
-  echo_debug(1, "[METER] Transmitting wake-up + interrogation (Year=%d, Serial=%lu)...\n",
-             meter_year, (unsigned long)meter_serial);
+  echo_debug(1, "[METER] Transmitting wake-up + interrogation (Year=%d, Serial=%lu, wake-up %u ms, %u stop bits)...\n",
+             meter_year, (unsigned long)meter_serial, (unsigned)_wakeup_duration_ms, (unsigned)_tx_stop_bits);
 
   // === Critical: Reset radio state before TX ===
   // If the radio is stuck in RXFIFO_OVERFLOW (0x11) or any non-IDLE state from
@@ -2001,7 +2045,7 @@ struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_s
   CC1101_CMD(STX);                          // sends the data store into transmit buffer over the air
   delay(10);                                // to give time for calibration
   marcstate = halRfReadReg(MARCSTATE_ADDR); // to  update 	CC1101_status_state
-  echo_debug(debug_out, "MARCSTATE : raw:0x%02X  0x%02X free_byte:0x%02X sts:0x%02X sending 2s WUP...\n", marcstate, marcstate & 0x1F, CC1101_status_FIFO_FreeByte, CC1101_status_state);
+  echo_debug(debug_out, "MARCSTATE : raw:0x%02X  0x%02X free_byte:0x%02X sts:0x%02X sending %u ms WUP...\n", marcstate, marcstate & 0x1F, CC1101_status_FIFO_FreeByte, CC1101_status_state, (unsigned)_wakeup_duration_ms);
   // Ensure we actually enter TX before starting the WUP/data feeding loop.
   // Sometimes after STX, the radio needs a brief extra moment to transition.
   if (CC1101_status_state != 0x02)
@@ -2015,7 +2059,7 @@ struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_s
       spin++;
     }
   }
-  while ((CC1101_status_state == 0x02) && (tmo < TX_LOOP_OUT)) // in TX
+  while ((CC1101_status_state == 0x02) && (tmo < tx_loop_limit)) // in TX
   {
     // Feed watchdog to prevent reset during long operations (every ~10ms in this loop)
     FEED_WDT();
@@ -2128,11 +2172,11 @@ struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_s
       }
       if (fifo_ready)
       {
-        SPIWriteBurstReg(TX_FIFO_ADDR, txbuffer, 39);
+        SPIWriteBurstReg(TX_FIFO_ADDR, txbuffer, txlen);
         if (debug_out && 0)
         {
           echo_debug(debug_out, "txbuffer:\n");
-          show_in_hex_array(&txbuffer[0], 39);
+          show_in_hex_array(&txbuffer[0], txlen);
         }
         wup2send = 0xFF;
       }

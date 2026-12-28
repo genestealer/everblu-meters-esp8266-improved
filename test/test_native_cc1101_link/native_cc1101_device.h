@@ -91,6 +91,7 @@ struct NativeCC1101
 
     // ---- Transmit --------------------------------------------------------
     uint8_t txBytes = 0;    ///< Bytes sitting in the 64-byte TX FIFO
+    uint32_t txOnAir = 0;   ///< Bytes clocked out on air (not flushed with SFTX)
     bool txActive = false;  ///< STX issued and the FIFO has not underflowed yet
     bool txUnderflow = false;
     /**
@@ -216,10 +217,12 @@ inline void advanceTransmit(NativeCC1101 &device, unsigned long elapsed_ms)
     if (sent < device.txBytes)
     {
         device.txBytes = (uint8_t)(device.txBytes - sent);
+        device.txOnAir += sent;
         return;
     }
     // Nothing left to send. Real silicon reports TXFIFO_UNDERFLOW, which the
     // driver treats as the normal end of the burst.
+    device.txOnAir += device.txBytes;
     device.txBytes = 0;
     device.txActive = false;
     device.txUnderflow = true;

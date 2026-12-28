@@ -1,6 +1,6 @@
 # ESPHome Build Configuration Notes
 
-> **📖 Documentation**: See [README](README.md) for complete ESPHome documentation index.
+> **📖 Documentation**: See [README](../README.md) for complete ESPHome documentation index.
 
 ## Important: For Developers Only
 

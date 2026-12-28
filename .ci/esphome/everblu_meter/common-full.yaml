@@ -43,6 +43,7 @@ everblu_meter:
   # Non-default radio options
   frequency: 433.92
   auto_scan: false
+  wakeup_duration: 2.5s
 
   # Non-default reliability options
   max_retries: 5

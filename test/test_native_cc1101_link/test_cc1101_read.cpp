@@ -26,6 +26,7 @@
 
 #include "native_cc1101_device.h"
 #include "core/cc1101.h"
+#include "core/meter_code_parser.h"
 #include "core/utils.h"
 
 // Mirror the driver's own optional include, so METER_CODE is visible here
@@ -51,6 +52,7 @@ namespace
         uint32_t counter = 0;
         uint32_t timeStart = 0;
         uint32_t timeEnd = 0;
+        bool crcValid = true;
     };
 
     std::ifstream openRawCaptures()
@@ -123,6 +125,7 @@ namespace
         out.counter = (uint32_t)strtoul(parts[4].c_str(), nullptr, 10);
         out.timeStart = (uint32_t)strtoul(parts[5].c_str(), nullptr, 10);
         out.timeEnd = (uint32_t)strtoul(parts[6].c_str(), nullptr, 10);
+        out.crcValid = strtoul(parts[8].c_str(), nullptr, 10) != 0;
         return true;
     }
 
@@ -261,6 +264,102 @@ void test_read_transmits_the_wake_up_burst_then_the_interrogation(void)
 }
 
 // ---------------------------------------------------------------------------
+// Wake-up length and stop bits (#200)
+// ---------------------------------------------------------------------------
+
+namespace
+{
+    /// Every byte a read should push into the TX FIFO: the 0x55 wake-up blocks, then the request.
+    std::vector<uint8_t> expectedTransmission(uint8_t wakeupBlocks, uint8_t stopBits)
+    {
+        std::vector<uint8_t> bytes((size_t)wakeupBlocks * 8, 0x55);
+        uint8_t frame[100] = {0};
+        const int len = Make_Radian_Master_req(frame, kFixtureMeterYear, kFixtureMeterSerial, stopBits);
+        bytes.insert(bytes.end(), frame, frame + len);
+        return bytes;
+    }
+
+    void assertTransmitted(const std::vector<uint8_t> &expected)
+    {
+        const NativeCC1101 &radio = nativeCC1101();
+        TEST_ASSERT_EQUAL_UINT32((uint32_t)expected.size(), (uint32_t)radio.txLog.size());
+        TEST_ASSERT_EQUAL_UINT8_ARRAY(expected.data(), radio.txLog.data(), expected.size());
+        // Everything written also went out on air: the TX loop waited for the FIFO
+        // to drain instead of giving up and flushing the end of the request.
+        TEST_ASSERT_EQUAL_UINT32((uint32_t)expected.size(), radio.txOnAir);
+    }
+}
+
+void test_wake_up_block_counts_match_each_duration(void)
+{
+    // 8-byte blocks of 0x55 at 2.4 kbps, 26.7 ms each.
+    TEST_ASSERT_EQUAL_UINT8(77, cc1101_wakeup_blocks_for_ms(2000));
+    TEST_ASSERT_EQUAL_UINT8(94, cc1101_wakeup_blocks_for_ms(2500));
+    TEST_ASSERT_EQUAL_UINT8(113, cc1101_wakeup_blocks_for_ms(3000));
+
+    TEST_ASSERT_EQUAL_UINT8(0, cc1101_wakeup_blocks_for_ms(0));
+    TEST_ASSERT_EQUAL_UINT8(0, cc1101_wakeup_blocks_for_ms(2200));
+    TEST_ASSERT_EQUAL_UINT8(0, cc1101_wakeup_blocks_for_ms(3500));
+}
+
+void test_tx_loop_limit_outlasts_a_three_second_wake_up(void)
+{
+    // The 2 s burst keeps the limit every release has used.
+    TEST_ASSERT_EQUAL_UINT16(300, cc1101_tx_loop_limit(77));
+
+    // 113 blocks and the 39-byte request are 943 bytes, 3143 ms on air. A pass of
+    // the TX loop takes at least 10 ms, so the old fixed 300 ran out first.
+    const uint16_t limit = cc1101_tx_loop_limit(cc1101_wakeup_blocks_for_ms(3000));
+    TEST_ASSERT_GREATER_THAN_UINT16(315, limit);
+}
+
+void test_read_sends_the_default_wake_up_and_request_unchanged(void)
+{
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+
+    readFixtureMeter();
+
+    assertTransmitted(expectedTransmission(77, 3));
+}
+
+void test_read_sends_a_three_second_wake_up_with_two_stop_bits(void)
+{
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    TEST_ASSERT_TRUE(cc1101_set_wakeup_duration_ms(3000));
+    TEST_ASSERT_TRUE(cc1101_set_tx_stop_bits(2));
+
+    readFixtureMeter();
+
+    assertTransmitted(expectedTransmission(113, 2));
+}
+
+void test_read_sends_a_two_and_a_half_second_wake_up(void)
+{
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    TEST_ASSERT_TRUE(cc1101_set_wakeup_duration_ms(2500));
+
+    readFixtureMeter();
+
+    assertTransmitted(expectedTransmission(94, 3));
+}
+
+void test_unsupported_tx_options_are_refused(void)
+{
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    TEST_ASSERT_FALSE(cc1101_set_wakeup_duration_ms(2200));
+    TEST_ASSERT_FALSE(cc1101_set_tx_stop_bits(1));
+    TEST_ASSERT_FALSE(cc1101_set_tx_stop_bits(4));
+
+    readFixtureMeter();
+
+    assertTransmitted(expectedTransmission(77, 3));
+}
+
+// ---------------------------------------------------------------------------
 // Failure modes
 // ---------------------------------------------------------------------------
 
@@ -369,9 +468,20 @@ void test_get_meter_data_resolves_the_configured_meter_code(void)
     const tmeter_data data = get_meter_data();
 
 #ifdef METER_CODE
-    // A configured code is parsed and handed to the radio, so the outcome is
-    // whatever the (unarmed) radio reports rather than "never tried".
-    TEST_ASSERT_TRUE(data.failure == ReadFailure::NoReply);
+    // METER_CODE comes from the developer's local private.h, which may still
+    // hold the template's placeholder. A valid code is handed to the radio, so
+    // the outcome is whatever the (unarmed) radio reports; an invalid one is
+    // refused before the radio is touched.
+    uint8_t year = 0;
+    uint32_t serial = 0;
+    if (everblu::core::parseMeterCode(METER_CODE, &year, &serial))
+    {
+        TEST_ASSERT_TRUE(data.failure == ReadFailure::NoReply);
+    }
+    else
+    {
+        TEST_ASSERT_TRUE(data.failure == ReadFailure::NotAttempted);
+    }
 #else
     // No METER_CODE is the position a user is in before configuring one: report
     // that nothing was tried, not a radio symptom that points at the aerial.
@@ -385,9 +495,11 @@ void test_get_meter_data_resolves_the_configured_meter_code(void)
 
 void test_every_recorded_capture_replays_through_the_radio(void)
 {
-    // Three meters, two reads each, with different meter types, clock fields and
-    // history tails. Replaying all of them exercises the parser's optional-field
-    // branches on real data rather than on hand-written buffers.
+    // Three meters, several reads each, with different meter types, clock
+    // fields and history tails. Replaying all of them exercises the parser's
+    // optional-field branches on real data rather than on hand-written buffers.
+    // Captures recorded with crc_valid=0 are real frames that arrived damaged:
+    // the driver must report them as corrupted, not as a reading.
     std::ifstream in = openRawCaptures();
     if (!in.good())
     {
@@ -395,6 +507,7 @@ void test_every_recorded_capture_replays_through_the_radio(void)
     }
 
     int replayed = 0;
+    int rejected = 0;
     std::string line;
     while (std::getline(in, line))
     {
@@ -415,6 +528,15 @@ void test_every_recorded_capture_replays_through_the_radio(void)
         const tmeter_data data = readFixtureMeter();
 
         char message[96];
+        if (!capture.crcValid)
+        {
+            snprintf(message, sizeof(message), "damaged capture %s was not reported as corrupted",
+                     capture.name.c_str());
+            TEST_ASSERT_TRUE_MESSAGE(data.failure == ReadFailure::CrcFailed, message);
+            TEST_ASSERT_EQUAL_INT_MESSAGE(0, data.volume, message);
+            rejected++;
+            continue;
+        }
         snprintf(message, sizeof(message), "capture %s did not decode", capture.name.c_str());
         TEST_ASSERT_TRUE_MESSAGE(data.failure == ReadFailure::None, message);
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(capture.volume, (uint32_t)data.volume, message);
@@ -423,6 +545,7 @@ void test_every_recorded_capture_replays_through_the_radio(void)
         replayed++;
     }
     TEST_ASSERT_GREATER_THAN_INT(0, replayed);
+    TEST_ASSERT_GREATER_THAN_INT(0, rejected);
 }
 
 // Defined in cc1101.cpp; not part of the public header.

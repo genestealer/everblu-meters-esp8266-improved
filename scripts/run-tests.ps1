@@ -1,9 +1,14 @@
 # run-tests.ps1
 # Runs the host tests, the ESPHome config tests and (with -Build) the firmware
-# builds, without any hardware. CI runs more, including esphome compile and ruff.
+# builds, without any hardware. -Esphome and -Lint add the ESPHome compile and
+# ruff checks that CI also runs. CI runs more than this script: cppcheck,
+# clang-format, the native_cc1101_debug and native_cc1101_legacy host suites,
+# the ESPHOME-release/ sync check and builds for more boards.
 #
 #   ./scripts/run-tests.ps1              # host test suites only (fast)
 #   ./scripts/run-tests.ps1 -Build       # also compile both firmware targets
+#   ./scripts/run-tests.ps1 -Esphome     # also esphome compile the component (slow)
+#   ./scripts/run-tests.ps1 -Lint        # also ruff check and ruff format --check
 #   ./scripts/run-tests.ps1 -Coverage    # also produce a gcovr summary
 #   ./scripts/run-tests.ps1 -All         # everything
 #   ./scripts/run-tests.ps1 -Serial      # mirror firmware log output to stdout
@@ -20,10 +25,17 @@ param(
     # board-only compile break, so run this before pushing.
     [switch]$Build,
 
+    # Regenerate ESPHOME-release/ and compile it with `esphome compile`. The
+    # config tests only validate YAML, so a C++ break in the component needs this.
+    [switch]$Esphome,
+
+    # Run ruff over the Python, as the code-quality workflow does.
+    [switch]$Lint,
+
     # Collect coverage over the host-tested sources.
     [switch]$Coverage,
 
-    # Equivalent to -Build -Coverage.
+    # Equivalent to -Build -Esphome -Lint -Coverage.
     [switch]$All,
 
     # Show the firmware's own log output, which the suites suppress by default.
@@ -34,6 +46,8 @@ $ErrorActionPreference = "Stop"
 
 if ($All) {
     $Build = $true
+    $Esphome = $true
+    $Lint = $true
     $Coverage = $true
 }
 
@@ -139,6 +153,17 @@ try {
     Invoke-Step "Host tests (native)" { pio test -e native }
     Invoke-Step "Host tests (native_esphome)" { pio test -e native_esphome }
     Invoke-Step "Host tests (native_cc1101)" { pio test -e native_cc1101 }
+    # The native suites again under sanitisers: ASan and UBSan on Linux, UBSan
+    # only on Windows, where MinGW has no ASan runtime.
+    Invoke-Step "Host tests (native_asan)" { pio test -e native_asan }
+
+    # Tests for the Python helper scripts (fixture extractor). pytest only.
+    if (-not (Test-PythonModule "pytest")) {
+        Write-SkippedStep "Script tests" "pytest is not available to '$((Get-Command python).Source)'. Please $installHint"
+    }
+    else {
+        Invoke-Step "Script tests" { python -m pytest tests/scripts -q }
+    }
 
     # ESPHome YAML schema validation. These import the real ESPHome validators,
     # so they need both esphome and pytest.
@@ -155,6 +180,64 @@ try {
     if ($Build) {
         Invoke-Step "Firmware build (huzzah)" { pio run -e huzzah }
         Invoke-Step "Firmware build (esp32dev)" { pio run -e esp32dev }
+    }
+
+    if ($Esphome) {
+        # Every option on ESP8266, two meters on one radio, the build without
+        # api: and ESP32. CI compiles more on each PR; these cover the #ifdef
+        # paths the component has.
+        $esphomeConfigs = @(
+            "test.esp8266-full",
+            "test.esp8266-multi",
+            "test.esp8266-no-api",
+            "test.esp32-ard"
+        )
+
+        if (-not (Test-PythonModule "esphome")) {
+            foreach ($config in $esphomeConfigs) {
+                Write-SkippedStep "ESPHome compile ($config)" "esphome is not available to '$((Get-Command python).Source)'. Please $installHint"
+            }
+        }
+        else {
+            # The test configs load the component from ESPHOME-release/, so
+            # regenerate it first or the compile checks a stale copy. This is
+            # what the pre-commit hook does too; commit any changes it makes.
+            Invoke-Step "Regenerate ESPHOME-release" { & ./ESPHOME/prepare-component-release.ps1 }
+
+            # ESPHome builds under the config's folder by default, which fails
+            # with "Access is denied" when the checkout is in a synced folder
+            # such as Google Drive. Build in the temp folder unless told
+            # otherwise, in a folder per checkout so parallel worktrees do not
+            # share build output.
+            $hadBuildPath = Test-Path Env:\ESPHOME_BUILD_PATH
+            if (-not $hadBuildPath) {
+                $sha1 = [Security.Cryptography.SHA1]::Create()
+                $rootBytes = [Text.Encoding]::UTF8.GetBytes((Get-Location).Path.ToLowerInvariant())
+                $checkoutId = ([BitConverter]::ToString($sha1.ComputeHash($rootBytes)) -replace "-", "").Substring(0, 8)
+                $env:ESPHOME_BUILD_PATH = Join-Path ([IO.Path]::GetTempPath()) "esphome-build-$checkoutId"
+            }
+            try {
+                foreach ($config in $esphomeConfigs) {
+                    $path = ".ci/esphome/everblu_meter/$config.yaml"
+                    Invoke-Step "ESPHome compile ($config)" { python -m esphome compile $path }
+                }
+            }
+            finally {
+                if (-not $hadBuildPath) {
+                    Remove-Item Env:\ESPHOME_BUILD_PATH -ErrorAction SilentlyContinue
+                }
+            }
+        }
+    }
+
+    if ($Lint) {
+        if (-not (Test-PythonModule "ruff")) {
+            Write-SkippedStep "ruff" "ruff is not available to '$((Get-Command python).Source)'. Please $installHint"
+        }
+        else {
+            Invoke-Step "ruff check" { python -m ruff check . }
+            Invoke-Step "ruff format --check" { python -m ruff format --check . }
+        }
     }
 
     if ($Coverage) {
@@ -201,7 +284,7 @@ try {
             "SKIP" { "Yellow" }
             default { "Red" }
         }
-        Write-Host ("  {0,-32} {1}" -f $entry.Key, $entry.Value) -ForegroundColor $colour
+        Write-Host ("  {0,-40} {1}" -f $entry.Key, $entry.Value) -ForegroundColor $colour
     }
     Write-Host "=========================================" -ForegroundColor Cyan
 

@@ -135,19 +135,21 @@ The meter reports its wake window on its own clock, which is often out by minute
 
 ### Radio and frequency
 
-| Setting                        | Example value | If omitted | Purpose                                                                                                              |
-| ------------------------------ | ------------- | ---------- | -------------------------------------------------------------------------------------------------------------------- |
-| `GDO0`                         | `5`           | required   | CC1101 GDO0 pin.                                                                                                     |
-| `GDO2`                         | `4`           | see notes  | CC1101 GDO2 pin. Either this or `DISABLE_GDO2_FIFO_MANAGEMENT` must be defined. See [HARDWARE.md](HARDWARE.md#gdo2). |
-| `DISABLE_GDO2_FIFO_MANAGEMENT` | not defined   | -          | Define it to skip GDO2 and use SPI polling.                                                                          |
-| `FREQUENCY`                    | commented out | `433.82`   | Base frequency in MHz. Leave it alone unless you have measured the meter.                                            |
-| `AUTO_SCAN_ENABLED`            | `0`           | `1`        | `1` runs a Deep scan at boot when no calibration is stored.                                                          |
-| `AUTO_SCAN_ON_FAILURE_ENABLED` | `0`           | `0`        | `1` runs one scan when a read sequence fails `MAX_RETRIES` times. Re-armed by the next good read or scheduled reading.                 |
-| `CLEAR_EEPROM_ON_BOOT`         | `0`           | `0`        | `1` erases the stored calibration at boot. Set it back to `0` after one boot.                                        |
-| `ADAPTIVE_THRESHOLD`           | `1`           | `1`        | Has no effect. Adaptive FREQEST tracking is turned off (#179). Kept so existing `private.h` files still build.       |
-| `RX_ATTENUATION_DB`            | `0`           | `0`        | `6`, `12` or `18` reduces receiver gain when mounted very close to the meter.                                        |
-| `DEBUG_CC1101`                 | `0`           | `0`        | `1` logs verbose radio output and hex dumps.                                                                         |
-| `MAX_RETRIES`                  | `5`           | `5`        | Attempts per read, 5 seconds apart, before the one-hour cooldown.                                                    |
+| Setting                        | Example value | If omitted | Purpose                                                                                                                                                                       |
+| ------------------------------ | ------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GDO0`                         | `5`           | required   | CC1101 GDO0 pin.                                                                                                                                                              |
+| `GDO2`                         | `4`           | see notes  | CC1101 GDO2 pin. Either this or `DISABLE_GDO2_FIFO_MANAGEMENT` must be defined. See [HARDWARE.md](HARDWARE.md#gdo2).                                                          |
+| `DISABLE_GDO2_FIFO_MANAGEMENT` | not defined   | -          | Define it to skip GDO2 and use SPI polling.                                                                                                                                   |
+| `FREQUENCY`                    | commented out | `433.82`   | Base frequency in MHz. Leave it alone unless you have measured the meter.                                                                                                     |
+| `AUTO_SCAN_ENABLED`            | `0`           | `1`        | `1` runs a Deep scan at boot when no calibration is stored.                                                                                                                   |
+| `AUTO_SCAN_ON_FAILURE_ENABLED` | `0`           | `0`        | `1` runs one scan when a read sequence fails `MAX_RETRIES` times. Re-armed by the next good read or scheduled reading or, with scheduled readings disabled, each manual read. |
+| `CLEAR_EEPROM_ON_BOOT`         | `0`           | `0`        | `1` erases the stored calibration at boot. Set it back to `0` after one boot.                                                                                                 |
+| `ADAPTIVE_THRESHOLD`           | `1`           | `1`        | Has no effect. Adaptive FREQEST tracking is turned off (#179). Kept so existing `private.h` files still build.                                                                |
+| `RX_ATTENUATION_DB`            | `0`           | `0`        | `6`, `12` or `18` reduces receiver gain when mounted very close to the meter.                                                                                                 |
+| `WAKEUP_DURATION_MS`           | `2000`        | `2000`     | Wake-up burst before each request: `2000`, `2500` or `3000`. Try a longer one only if the meter never answers.                                                                |
+| `TX_STOP_BITS`                 | `3`           | `3`        | Stop bits between the bytes of the request: `3` or `2`. Try `2` only if the meter never answers.                                                                              |
+| `DEBUG_CC1101`                 | `0`           | `0`        | `1` logs verbose radio output and hex dumps.                                                                                                                                  |
+| `MAX_RETRIES`                  | `5`           | `5`        | Attempts per read, 5 seconds apart, before the one-hour cooldown.                                                                                                             |
 
 ## Frequency
 
@@ -165,4 +167,4 @@ The stored offset is kept in EEPROM (ESP8266) or Preferences (ESP32). Clear it w
 
 If you have an RTL-SDR, you can also measure the meter's frequency directly while it is answering a read, and set `FREQUENCY` to match. The startup log prints the frequency in use, for example `Frequency (effective): 433.820000 MHz`.
 
-More detail: [FREQUENCY_CALIBRATION_SYSTEM.md](FREQUENCY_CALIBRATION_SYSTEM.md) and [ADAPTIVE_FREQUENCY_FEATURES.md](ADAPTIVE_FREQUENCY_FEATURES.md).
+More detail: [FREQUENCY_CALIBRATION_SYSTEM.md](FREQUENCY_CALIBRATION_SYSTEM.md).

@@ -184,6 +184,18 @@ void test_freq_offset_outside_the_limit_is_not_saved(void)
                              StorageAbstraction::loadFloat("freq_offset", 99.0f, 0xABCD));
 }
 
+void test_freq_offset_at_the_limit_is_saved(void)
+{
+    // Loading and the scan range both accept +-0.200 MHz, so saving must as well.
+    beginManager();
+
+    FrequencyManager::saveFrequencyOffset(0.200f);
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.200f, FrequencyManager::loadFrequencyOffset());
+
+    FrequencyManager::saveFrequencyOffset(-0.200f);
+    TEST_ASSERT_FLOAT_WITHIN(0.000001f, -0.200f, FrequencyManager::loadFrequencyOffset());
+}
+
 // v3.5.x kept one offset for the whole radio under "freq_offset". Without carrying it
 // over, every upgrade would start uncalibrated on the configured frequency (#179).
 void test_freq_meter_calibration_carries_over_the_legacy_radio_offset(void)

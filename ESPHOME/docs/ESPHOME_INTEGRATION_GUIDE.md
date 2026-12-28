@@ -5,8 +5,8 @@ This guide explains how to use the EverBlu Cyble Enhanced meter reader with ESPH
 > **📖 Quick Navigation**:
 >
 >
-> - [Main Documentation](README.md) - Overview and links to all docs
-> - [Configuration Reference](README.md#configuration-reference) - Quick lookup for common tasks
+> - [Main Documentation](../README.md) - Overview and links to all docs
+> - [Configuration Reference](../README.md#configuration-reference) - Quick lookup for common tasks
 > - [Home Assistant Integration](ESPHOME_HOME_ASSISTANT_INTEGRATION.md) - Accessing meter data in Home Assistant
 > - [Developer Guide](DEVELOPER_GUIDE.md) - Technical architecture details
 
@@ -176,21 +176,23 @@ everblu_meter:
 
 #### Radio Configuration
 
-| Parameter   | Type  | Default  | Description                              |
-| ----------- | ----- | -------- | ---------------------------------------- |
-| `frequency` | float | `433.82` | RF frequency in MHz (433.0-434.8)        |
-| `auto_scan` | bool  | `false`  | Automatically scan for optimal frequency |
-| `auto_scan_on_failure` | bool | `true` | Automatically run a frequency scan (once) when reads keep failing and the component enters cooldown, to recover from carrier-frequency (crystal) drift |
+| Parameter              | Type     | Default  | Description                                                                                                                                            |
+| ---------------------- | -------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `frequency`            | float    | `433.82` | RF frequency in MHz (433.0-434.8)                                                                                                                      |
+| `auto_scan`            | bool     | `false`  | Automatically scan for optimal frequency                                                                                                               |
+| `auto_scan_on_failure` | bool     | `true`   | Automatically run a frequency scan (once) when reads keep failing and the component enters cooldown, to recover from carrier-frequency (crystal) drift |
+| `wakeup_duration`      | duration | `2s`     | Wake-up burst sent before each request: `2s`, `2.5s` or `3s`. Set per meter. Try a longer burst only for a meter that never answers                    |
+| `tx_stop_bits`         | int      | `3`      | Stop bits between the bytes of the request: `3` or `2`. Set per meter. Try `2` only for a meter that never answers                                     |
 
 #### Schedule Configuration
 
-| Parameter          | Type   | Default         | Description                                                                                             |
-| ------------------ | ------ | --------------- | ------------------------------------------------------------------------------------------------------- |
-| `reading_schedule` | string | `Monday-Friday` | When to read: `Monday-Friday`, `Monday-Saturday`, `Monday-Sunday`, or a single day (`Monday`..`Sunday`) |
-| `read_hour`        | int    | `10`            | Hour to perform reading (0-23, in UTC)                                                                  |
-| `read_minute`      | int    | `0`             | Minute to perform reading (0-59)                                                                        |
-| `timezone_offset`  | int    | `0`             | **Minutes** offset from UTC (-720 to +720). Example: `660` for UTC+11, `-300` for UTC-5                 |
-| `disable_scheduled_readings` | bool | `false` | Set `true` to suppress automatic scheduled reads entirely. Manual/on-demand reads (the read button / service) still work. |
+| Parameter                    | Type   | Default         | Description                                                                                                               |
+| ---------------------------- | ------ | --------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `reading_schedule`           | string | `Monday-Friday` | When to read: `Monday-Friday`, `Monday-Saturday`, `Monday-Sunday`, or a single day (`Monday`..`Sunday`)                   |
+| `read_hour`                  | int    | `10`            | Hour to perform reading (0-23, in UTC)                                                                                    |
+| `read_minute`                | int    | `0`             | Minute to perform reading (0-59)                                                                                          |
+| `timezone_offset`            | int    | `0`             | **Minutes** offset from UTC (-720 to +720). Example: `660` for UTC+11, `-300` for UTC-5                                   |
+| `disable_scheduled_readings` | bool   | `false`         | Set `true` to suppress automatic scheduled reads entirely. Manual/on-demand reads (the read button / service) still work. |
 
 **Important: Timezone Configuration**
 
@@ -294,31 +296,31 @@ The component exposes sensors for monitoring your meter:
 
 ### Numeric Sensors
 
-| Sensor             | Unit    | Description                           | State Class        |
-| ------------------ | ------- | ------------------------------------- | ------------------ |
-| `volume`           | L or m³ | Current volume reading                | `total_increasing` |
-| `counter`          | L or m³ | Alternative volume counter            | `total_increasing` |
-| `battery`          | months  | Estimated battery life remaining      | `measurement`      |
-| `rssi`             | dBm     | Radio signal strength                 | `measurement`      |
-| `rssi_percentage`  | %       | Signal strength as percentage (0-100) | `measurement`      |
-| `lqi`              | -       | Link quality indicator (0-127, lower is better) | `measurement`      |
-| `lqi_percentage`   | %       | Link quality as percentage (0-100)    | `measurement`      |
-| `total_attempts`   | -       | Total read attempts                   | `total_increasing` |
-| `successful_reads` | -       | Number of successful reads            | `total_increasing` |
-| `failed_reads`     | -       | Number of failed reads                | `total_increasing` |
-| `meter_clock_offset` | min   | Minutes the meter's clock is ahead (+) or behind (-) local time | `measurement`      |
+| Sensor               | Unit    | Description                                                     | State Class        |
+| -------------------- | ------- | --------------------------------------------------------------- | ------------------ |
+| `volume`             | L or m³ | Current volume reading                                          | `total_increasing` |
+| `counter`            | -       | Meter's read counter (wraps from 255 to 0)                      | `total_increasing` |
+| `battery`            | months  | Estimated battery life remaining                                | `measurement`      |
+| `rssi`               | dBm     | Radio signal strength                                           | `measurement`      |
+| `rssi_percentage`    | %       | Signal strength as percentage (0-100)                           | `measurement`      |
+| `lqi`                | -       | Link quality indicator (0-127, lower is better)                 | `measurement`      |
+| `lqi_percentage`     | %       | Link quality as percentage (0-100)                              | `measurement`      |
+| `total_attempts`     | -       | Total read attempts                                             | `total_increasing` |
+| `successful_reads`   | -       | Number of successful reads                                      | `total_increasing` |
+| `failed_reads`       | -       | Number of failed reads                                          | `total_increasing` |
+| `meter_clock_offset` | min     | Minutes the meter's clock is ahead (+) or behind (-) local time | `measurement`      |
 
 ### Text Sensors
 
-| Sensor        | Description                       | Values                                  |
-| ------------- | --------------------------------- | --------------------------------------- |
-| `status`      | Current meter status              | `Idle`, `Reading`, `Success`, `Error`   |
-| `error`       | Last error message                | Error description or empty              |
-| `radio_state` | Current radio state               | `Init`, `Scanning`, `Receiving`, `Idle` |
-| `timestamp`   | Last successful reading timestamp | ISO 8601 format                         |
-| `time_start` / `time_end` | Wake/sleep hour on the meter's own clock | `HH:MM`                   |
-| `wake_time_local` / `sleep_time_local` | Wake/sleep time corrected to local time | `HH:MM`        |
-| `next_wake_time` / `next_sleep_time` | Next time the meter starts/stops answering | ISO 8601 format |
+| Sensor                                 | Description                                | Values                                                                                                                                                         |
+| -------------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `status`                               | Current meter status                       | `Ready`, `Reading successful`, `Retry scheduled`, `Failed after max retries`, `Reading stopped`, `Confirming new calibration`, scan progress messages, `Error` |
+| `error`                                | Last error message                         | Error description, or `None` after a successful read                                                                                                           |
+| `radio_state`                          | Current radio state                        | `Idle`, `Reading`, `Frequency Scanning`, `Error`, `unavailable`                                                                                                |
+| `timestamp`                            | Last successful reading timestamp          | ISO 8601 format                                                                                                                                                |
+| `time_start` / `time_end`              | Wake/sleep hour on the meter's own clock   | `HH:MM`                                                                                                                                                        |
+| `wake_time_local` / `sleep_time_local` | Wake/sleep time corrected to local time    | `HH:MM`                                                                                                                                                        |
+| `next_wake_time` / `next_sleep_time`   | Next time the meter starts/stops answering | ISO 8601 format                                                                                                                                                |
 
 ### Binary Sensors
 
@@ -366,7 +368,7 @@ everblu_meter:
     name: "Meter Status"
 ```
 
-See [example-water-meter.yaml](example-water-meter.yaml) for complete configuration.
+See [example-water-meter.yaml](../example-water-meter.yaml) for complete configuration.
 
 ### Example 2: Minimal Gas Meter
 
@@ -386,7 +388,7 @@ everblu_meter:
     state_class: total_increasing
 ```
 
-See [example-gas-meter-minimal.yaml](example-gas-meter-minimal.yaml) for complete configuration.
+See [example-gas-meter-minimal.yaml](../example-gas-meter-minimal.yaml) for complete configuration.
 
 ### Example 3: Advanced Monitoring
 
@@ -421,7 +423,7 @@ everblu_meter:
   # ... (more sensors)
 ```
 
-See [example-advanced.yaml](example-advanced.yaml) for complete configuration.
+See [example-advanced.yaml](../example-advanced.yaml) for complete configuration.
 
 ## Troubleshooting
 
@@ -733,4 +735,4 @@ For issues and questions:
 
 ## License
 
-This component is licensed under the MIT License. See [LICENSE.md](../LICENSE.md) for details.
+This component is under the MIT licence, see [LICENSE.md](../../LICENSE.md), except parts of the radio code that derive from radian_trx: see [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md).

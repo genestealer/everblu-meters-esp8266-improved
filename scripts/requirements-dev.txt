@@ -15,3 +15,6 @@ pytest
 
 # Coverage reporting over the host-tested sources (./scripts/run-tests.ps1 -Coverage).
 gcovr
+
+# Python lint and format check (./scripts/run-tests.ps1 -Lint), as in CI.
+ruff

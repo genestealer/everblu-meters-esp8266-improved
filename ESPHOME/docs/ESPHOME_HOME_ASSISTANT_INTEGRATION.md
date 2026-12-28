@@ -321,7 +321,31 @@ For gas meters, replace:
 - `unit_of_measurement: "L"` → `unit_of_measurement: "m³"`
 - `device_class: water` → `device_class: gas`
 
-The same principles and setup process apply.
+The `volume` sensor is already in m³: it divides the meter's index by `gas_volume_divisor` (100 unless you set it). The `history` JSON is not divided. `monthly_usage` and `current_month_usage` stay in the meter's own units, so divide them by the same divisor in the history templates. For example, Last Month Total with the default divisor:
+
+```yaml
+template:
+  - sensor:
+      - name: "Gas Meter Last Month Total"
+        unique_id: everblu_gas_last_month_total
+        unit_of_measurement: "m³"
+        device_class: gas
+        state: >
+          {% set divisor = 100 %}
+          {% set history = states('sensor.everblu_meter_history') | from_json %}
+          {% set volume = states('sensor.everblu_meter_volume') | float(0) %}
+          {{ (volume - (history.current_month_usage | float(0)) / divisor) | round(3) if history and (history.months_available | int(0)) > 0 else 0 }}
+        availability: >
+          {{ states('sensor.everblu_meter_history') not in ['unavailable', 'unknown', 'none']
+             and states('sensor.everblu_meter_volume') not in ['unavailable', 'unknown', 'none']
+             and ((states('sensor.everblu_meter_history') | from_json).months_available | int(0)) > 0 }}
+```
+
+Do the same in Current Month Usage (`history.current_month_usage / divisor`) and Last Month Usage (`history.monthly_usage[-1] / divisor`).
+
+Where a template ends in `| round(0)`, use `| round(3)` for gas, or readings are cut to whole cubic metres. The calibration offset is in m³ too, so give its `input_number` a step of `0.001`.
+
+The rest of the setup is the same as for water.
 
 ## Troubleshooting
 

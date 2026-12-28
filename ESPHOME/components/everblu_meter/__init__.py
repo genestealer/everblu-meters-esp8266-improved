@@ -118,6 +118,8 @@ CONF_RESET_FREQUENCY_BUTTON = "reset_frequency_button"
 CONF_STOP_READING_BUTTON = "stop_reading_button"
 CONF_DIAGNOSTIC_REPORT_BUTTON = "diagnostic_report_button"
 CONF_RX_ATTENUATION = "rx_attenuation"
+CONF_WAKEUP_DURATION = "wakeup_duration"
+CONF_TX_STOP_BITS = "tx_stop_bits"
 
 # Meter types
 METER_TYPE_WATER = "water"
@@ -163,6 +165,21 @@ def validate_reading_schedule(value):
         )
     return canonical
 
+
+# Wake-up burst lengths the radio driver supports (cc1101_wakeup_blocks_for_ms()).
+WAKEUP_DURATIONS_MS = (2000, 2500, 3000)
+
+
+def validate_wakeup_duration(value):
+    """Accept a wake-up burst of 2s (the default), 2.5s or 3s."""
+    value = cv.positive_time_period_milliseconds(value)
+    if value.total_milliseconds not in WAKEUP_DURATIONS_MS:
+        raise cv.Invalid(f"Invalid wakeup_duration '{value}'. Expected 2s, 2.5s or 3s")
+    return value
+
+
+# Stop bits sent between bytes of the request: 3 (the default) or 2.
+validate_tx_stop_bits = cv.one_of(2, 3, int=True)
 
 CONF_GDO0_PIN = "gdo0_pin"
 CONF_GDO2_PIN = "gdo2_pin"
@@ -273,6 +290,8 @@ CONFIG_SCHEMA = (
             cv.Optional(CONF_RX_ATTENUATION, default=0): cv.one_of(
                 0, 6, 12, 18, int=True
             ),
+            cv.Optional(CONF_WAKEUP_DURATION, default="2s"): validate_wakeup_duration,
+            cv.Optional(CONF_TX_STOP_BITS, default=3): validate_tx_stop_bits,
             # Sensors
             cv.Optional(CONF_VOLUME): sensor.sensor_schema(
                 state_class=STATE_CLASS_TOTAL_INCREASING,
@@ -570,6 +589,20 @@ CONFIG_SCHEMA = cv.All(
 )
 
 
+def volume_sensor_defaults(volume_cfg, meter_type):
+    """Fill in the volume sensor settings the user left out, by meter type."""
+    volume_cfg = dict(volume_cfg)
+    gas = meter_type == METER_TYPE_GAS
+    volume_cfg.setdefault("unit_of_measurement", "m³" if gas else "L")
+    volume_cfg.setdefault("device_class", "gas" if gas else "water")
+    volume_cfg.setdefault("icon", "mdi:gas-cylinder" if gas else "mdi:water")
+    # The gas volume is divided by gas_volume_divisor (up to 1000), so keep
+    # enough decimals to show a single count.
+    volume_cfg.setdefault("accuracy_decimals", 3 if gas else 0)
+    volume_cfg.setdefault("state_class", STATE_CLASS_TOTAL_INCREASING)
+    return volume_cfg
+
+
 async def to_code(config):
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
@@ -616,6 +649,8 @@ async def to_code(config):
     cg.add(var.set_initial_read_on_boot(config[CONF_INITIAL_READ_ON_BOOT]))
     cg.add(var.set_adaptive_threshold(config[CONF_ADAPTIVE_THRESHOLD]))
     cg.add(var.set_rx_attenuation(config[CONF_RX_ATTENUATION]))
+    cg.add(var.set_wakeup_duration(config[CONF_WAKEUP_DURATION].total_milliseconds))
+    cg.add(var.set_tx_stop_bits(config[CONF_TX_STOP_BITS]))
 
     # Enable detailed CC1101 debug logs when requested
     if config.get(CONF_DEBUG_CC1101, False):
@@ -627,25 +662,9 @@ async def to_code(config):
 
     # Register sensors
     if CONF_VOLUME in config:
-        volume_cfg = dict(config[CONF_VOLUME])
-        if "unit_of_measurement" not in volume_cfg:
-            volume_cfg["unit_of_measurement"] = (
-                "m³" if config[CONF_METER_TYPE] == METER_TYPE_GAS else "L"
-            )
-        if "device_class" not in volume_cfg:
-            volume_cfg["device_class"] = (
-                "gas" if config[CONF_METER_TYPE] == METER_TYPE_GAS else "water"
-            )
-        if "icon" not in volume_cfg:
-            volume_cfg["icon"] = (
-                "mdi:gas-cylinder"
-                if config[CONF_METER_TYPE] == METER_TYPE_GAS
-                else "mdi:water"
-            )
-        if "accuracy_decimals" not in volume_cfg:
-            volume_cfg["accuracy_decimals"] = 0
-        if "state_class" not in volume_cfg:
-            volume_cfg["state_class"] = STATE_CLASS_TOTAL_INCREASING
+        volume_cfg = volume_sensor_defaults(
+            config[CONF_VOLUME], config[CONF_METER_TYPE]
+        )
         sens = await sensor.new_sensor(volume_cfg)
         cg.add(var.set_volume_sensor(sens))
 

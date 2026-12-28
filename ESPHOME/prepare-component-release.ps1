@@ -80,6 +80,7 @@ Invoke-WithRetry -Description "copying source tree" -Action {
 Write-Host "Removing standalone-only files..." -ForegroundColor Yellow
 Remove-Item "$RELEASE_DIR\main.cpp" -ErrorAction SilentlyContinue
 Remove-Item "$RELEASE_DIR\adapters\implementations\define_config_provider.h" -ErrorAction SilentlyContinue
+Remove-Item "$RELEASE_DIR\core\delayed_calls.h" -ErrorAction SilentlyContinue
 
 # Flatten headers and sources into a single folder for ESPHome
 Write-Host "Flattening sources into a single folder..." -ForegroundColor Green

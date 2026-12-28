@@ -11,6 +11,10 @@
  * The native build compiles with -fstack-protector-all, so an overrun aborts
  * the test binary rather than silently corrupting the stack.
  *
+ * A test passes by returning. TEST_PASS() is only used where nothing is on the
+ * heap: it leaves the test by longjmp, which skips the std::vector destructors,
+ * and LeakSanitizer ([env:native_asan]) reports each one as a leak.
+ *
  * Test registration lives in test_runner.cpp.
  */
 
@@ -45,8 +49,6 @@ void test_hex_dump_handles_a_full_radian_frame(void)
     show_in_hex_array(frame.data(), frame.size());
     show_in_hex_one_line(frame.data(), frame.size());
     show_in_hex_one_line_GET(frame.data(), frame.size());
-
-    TEST_PASS();
 }
 
 void test_hex_dump_handles_an_oversized_buffer(void)
@@ -59,8 +61,6 @@ void test_hex_dump_handles_an_oversized_buffer(void)
     show_in_hex_array(big.data(), big.size());
     show_in_hex_one_line(big.data(), big.size());
     show_in_hex_one_line_GET(big.data(), big.size());
-
-    TEST_PASS();
 }
 
 void test_hex_dump_handles_empty_and_null(void)
@@ -92,8 +92,6 @@ void test_hex_dump_handles_exact_line_boundaries(void)
         show_in_hex_one_line(buffer.data(), len);
         show_in_hex_one_line_GET(buffer.data(), len);
     }
-
-    TEST_PASS();
 }
 
 void test_binary_dump_handles_a_full_radian_frame(void)
@@ -103,6 +101,4 @@ void test_binary_dump_handles_a_full_radian_frame(void)
 
     show_in_bin(frame.data(), frame.size());
     show_in_bin(nullptr, 8);
-
-    TEST_PASS();
 }

@@ -1,0 +1,59 @@
+name: CI scripts
+
+# Unit tests for the Python scripts the workflows run (.github/scripts/) and
+# for the parallel-agents git guard (scripts/agents/) and the meter fixture
+# extractor (scripts/extract-meter-fixture.py).
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - .github/scripts/**
+      - tests/ci/**
+      - tests/scripts/**
+      - scripts/extract-meter-fixture.py
+      - scripts/agents/**
+      - .github/workflows/ci-scripts.yml
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    paths:
+      - .github/scripts/**
+      - tests/ci/**
+      - tests/scripts/**
+      - scripts/extract-meter-fixture.py
+      - scripts/agents/**
+      - .github/workflows/ci-scripts.yml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    name: CI script tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install test dependencies
+        run: pip install pytest packaging
+
+      - name: Run the tests
+        run: python -m pytest tests/ci tests/scripts -v
+
+      # Node 22.18 is the oldest that runs .ts files directly, as the hooks do.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22.18"
+
+      - name: Run the git guard tests
+        run: node --test scripts/agents/git-guard.test.ts

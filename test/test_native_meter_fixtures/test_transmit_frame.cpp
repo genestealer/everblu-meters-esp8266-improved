@@ -91,10 +91,10 @@ namespace
     }
 
     /// Build a request frame and decode it back, returning the payload length.
-    int roundTrip(uint8_t year, uint32_t serial, uint8_t *payload, int payloadMax)
+    int roundTrip(uint8_t year, uint32_t serial, uint8_t *payload, int payloadMax, uint8_t stopBits = 3)
     {
         uint8_t frame[128] = {0};
-        const int frameLen = Make_Radian_Master_req(frame, year, serial);
+        const int frameLen = Make_Radian_Master_req(frame, year, serial, stopBits);
         TEST_ASSERT_TRUE(frameLen > SYNC_PATTERN_LEN);
         TEST_ASSERT_TRUE(frameLen <= (int)sizeof(frame));
 
@@ -235,6 +235,42 @@ void test_request_frame_is_deterministic(void)
 
     TEST_ASSERT_EQUAL_INT(lenFirst, lenSecond);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(first, second, lenFirst);
+}
+
+void test_default_request_frame_is_unchanged(void)
+{
+    // The bytes every release up to v3.6 sends for meter 21-0123456. The stop-bit
+    // option (#200) is opt-in, so a build that does not set it must still send
+    // exactly these.
+    static const uint8_t golden[39] = {
+        0x50, 0x00, 0x00, 0x00, 0x03, 0xFF, 0xFF, 0xFF, 0xFF, 0x64,
+        0x70, 0x47, 0x00, 0x75, 0x17, 0x54, 0x74, 0x07, 0x23, 0xF0,
+        0x17, 0x00, 0x75, 0x17, 0x02, 0x72, 0x87, 0x05, 0x71, 0x47,
+        0x00, 0x72, 0x87, 0x01, 0x76, 0x57, 0x7C, 0x7F, 0xFF};
+
+    uint8_t frame[128] = {0};
+    TEST_ASSERT_EQUAL_INT(39, Make_Radian_Master_req(frame, 21, 123456));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(golden, frame, 39);
+
+    uint8_t explicitThree[128] = {0};
+    TEST_ASSERT_EQUAL_INT(39, Make_Radian_Master_req(explicitThree, 21, 123456, 3));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(golden, explicitThree, 39);
+}
+
+void test_two_stop_bit_request_round_trips_through_the_receiver(void)
+{
+    // Two stop bits shorten the 19 encoded bytes by 18 bits, so the frame drops
+    // from 39 to 36 bytes.
+    uint8_t frame[128] = {0};
+    TEST_ASSERT_EQUAL_INT(36, Make_Radian_Master_req(frame, 21, 123456, 2));
+
+    uint8_t payload[64] = {0};
+    const int len = roundTrip(21, 123456, payload, (int)sizeof(payload), 2);
+    TEST_ASSERT_EQUAL_INT(PAYLOAD_LEN, len);
+
+    uint8_t expected[64] = {0};
+    TEST_ASSERT_EQUAL_INT(PAYLOAD_LEN, roundTrip(21, 123456, expected, (int)sizeof(expected)));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, payload, PAYLOAD_LEN);
 }
 
 // ---------------------------------------------------------------------------
