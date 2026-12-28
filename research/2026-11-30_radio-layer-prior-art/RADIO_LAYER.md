@@ -2,6 +2,8 @@
 
 Date: 2026-11-30. Source IDs refer to [SOURCES.md](SOURCES.md). Our values are taken from `src/core/cc1101.cpp`, `src/core/utils.cpp` (`Make_Radian_Master_req`, `encode2serial_1_3`) and sections 2 and 3 of the project's protocol description, which is not yet published ([#194](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/194)).
 
+> **Editor's note (December 2026).** Julien's raw 2016 capture (`out_raw.zip`, listed as not retrievable in SOURCES.md) has since been recovered from the Wayback Machine and decoded three times independently. It overturns three points below. Bytes 14 and 15 of the real handheld's request are `00 0A`, followed by the command `40`, in all 88 requests; SigmaPic's `00 28` is the same bits read two positions off. So the `0x28` rows in the byte 15 table and the "Byte 14 and 15: (0x00 0x28)????" quote describe a misreading, not what the handheld sent. The handheld sends 3 stop bits per byte (the meter 2), so "We send 3 stop bits: confirmed as accepted, not as what the handheld sends" no longer holds: it is what the handheld sends. "2 channels" in P1 most likely translates "2 voies", meaning two-way. Details and links: [RADIAN_READ_PROTOCOL.md](../2026-11-30_radian-protocol-spec/RADIAN_READ_PROTOCOL.md), sections 3 and 4. The text below is left as written.
+
 Overall: no manufacturer document below the "FSK, 433.82 MHz, 10 mW, wakes every 2 s" level exists in public. The RADIAN association made the specification confidential to members (P5). Two independent captures matter most:
 
 - the 2016 Maison Simon handheld capture (C1, C3), which is the true origin of every value our firmware uses;

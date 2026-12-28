@@ -30,6 +30,7 @@ Start here. Pages are grouped by what you want to do. The [README](../README.md)
 
 | Page | Contents |
 | --- | --- |
+| [RADIAN read protocol](../research/2026-11-30_radian-protocol-spec/RADIAN_READ_PROTOCOL.md) | Addressing, read commands, frame layouts and field meanings |
 | [FRAME_VALIDATION.md](FRAME_VALIDATION.md) | How each radio frame is checked before publishing |
 | [HISTORICAL_DATA.md](HISTORICAL_DATA.md) | Format of the 13-month history |
 | [FREQUENCY_CALIBRATION_SYSTEM.md](FREQUENCY_CALIBRATION_SYSTEM.md) | Frequency scans and calibration |
