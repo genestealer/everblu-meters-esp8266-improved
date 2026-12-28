@@ -51,6 +51,10 @@ Start here. Pages are grouped by what you want to do. The [README](../README.md)
 
 [datasheets/](datasheets/README.md) holds the CC1101 datasheet, Itron product sheets, the Radian Association's old web pages and the La Maison Simon wiki, each with a Markdown copy beside the original.
 
+## Research
+
+[research/](../research/README.md) holds notes on how the meters and the RADIAN radio protocol work, with a source for every statement.
+
 ## Archive
 
 [archive/](archive/README.md) keeps old reviews, reports and superseded guides as a record. They do not describe the current code.

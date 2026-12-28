@@ -33,12 +33,16 @@ Reads Itron/Actaris EverBlu Cyble water and gas meters through a CC1101 433 MHz 
 | `docs/archive/` | Old reviews, reports and superseded guides, kept as a record. They do not describe the current code |
 | `docs/datasheets/` | Reference material by source: originals in each `source/`, generated Markdown beside them (`scripts/convert_references.py`). Not covered by the MIT licence |
 | `THIRD_PARTY_NOTICES.md` | Third-party material and the `radian_trx`-derived parts of `src/core/` |
+| `research/` | Notes on the meters and the RADIAN protocol, with sources. Index: `research/README.md` |
+| `research-data/` | Raw and private research (vendor apps, downloads, correspondence, working notes). Git-ignored; may not exist |
 
 ## Reading the documentation
 
 - Start at `docs/README.md` and open only the pages the task needs.
 - For CC1101 or meter details, search the Markdown in `docs/datasheets/` and check figures against the original in `source/`.
 - Open `docs/archive/` only for history (why something was done). Do not treat it as describing the current code.
+- For how the radio protocol works and why, search `research/`; each note names its sources and how well supported it is.
+- Never copy anything from `research-data/` into a tracked file. Notes move to `research/` only after the maintainer has reviewed them for publication: no code or text from vendor software and no commands that write to a meter.
 
 ## Architecture
 
