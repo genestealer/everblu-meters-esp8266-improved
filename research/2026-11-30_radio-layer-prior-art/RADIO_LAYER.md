@@ -11,7 +11,7 @@ Everything in GitHub projects (D1 to D6) descends from C1 and C3 and adds no ind
 
 ## 1. Wake-up
 
-**Ours:** 616 bytes of `0x55` (4928 bits of `01`, about 2.05 s at 2400 bit/s), sent as one unbroken carrier, then the request. The meter is assumed to sniff every 2 s. The spec notes the Itron app offers 2.0, 2.5 and 3.0 s (default 2.0).
+**Ours:** 616 bytes of `0x55` (4928 bits of `01`, about 2.05 s at 2400 bit/s), sent as one unbroken carrier, then the request. The meter is assumed to sniff every 2 s. The protocol description notes the Itron app offers 2.0, 2.5 and 3.0 s (default 2.0).
 
 | Source | What it says | Tag |
 | --- | --- | --- |
@@ -19,9 +19,9 @@ Everything in GitHub projects (D1 to D6) descends from C1 and C3 and adds no ind
 | P2 | "Période de réveil: Toutes les 2 secondes". | primary |
 | P3 | "wake-up signal => awaken mode / my address ? yes => let's communicate ! / no => back to stand by". | primary |
 | P6 | Wake-up period "none for 433MHz (master)", "every 4 seconds for 921". The 10 ms every 4 s profile is the 921 MHz side. | primary |
-| C1, wiki lines 92-96 | "Long preamble for meter wake-up: 4928 bits (2464 x 01)", "Short preamble for other frames: 80 bit (40 x01)", "meter wakes-up every 2 seconds". | capture |
-| C1, line 151 | "Master request to be predeced by 2s of 2464*01". | capture |
-| C1, fred, line 386 (04/2016) | "2.5s of 0/1 @1.2khz followed by a frame". 1.2 kHz is the fundamental of `01` at 2400 bit/s, so the pattern matches ours; the length is his estimate. | capture (hearsay figure) |
+| C1, wiki | "Long preamble for meter wake-up: 4928 bits (2464 x 01)", "Short preamble for other frames: 80 bit (40 x01)", "meter wakes-up every 2 seconds". | capture |
+| C1 | "Master request to be predeced by 2s of 2464*01". | capture |
+| C1, fred (04/2016) | "2.5s of 0/1 @1.2khz followed by a frame". 1.2 kHz is the fundamental of `01` at 2400 bit/s, so the pattern matches ours; the length is his estimate. | capture (hearsay figure) |
 | C3, `cc1101.c` line 636 | "2s de WUP". | capture |
 | E4 | A walkie-talkie hears "the 'long' beep around 2 seconds". | experiment |
 | D6 | Uses a flat 3 s wake-up. | derived |
@@ -31,7 +31,7 @@ Everything in GitHub projects (D1 to D6) descends from C1 and C3 and adds no ind
 - 4928 bits of `01` matches the only measured figure (C1) exactly. Our firmware's 616 bytes is that figure.
 - The 2 s sniff period and the 10 ms awake time are now confirmed by the manufacturer (P1, P2). Previously they came only from the wiki.
 - New detail: 4928 bits is only about 50 ms longer than one 2 s sniff period. The real handheld was estimated at about 2.5 s (fred) and the Itron app offers 2.5 and 3.0 s. If a module's sniff clock runs slow, or its 10 ms look falls at the very end of our burst, 2.05 s leaves little margin. No source gives a measured minimum.
-- Days: P1 says wake-up is possible only Monday to Saturday. This is primary support for the spec's "closed on Sundays" (section 2.4). Field reports (E1, E4, E7) say weekdays only, so many utilities also close Saturday through the programmable window.
+- Days: P1 says wake-up is possible only Monday to Saturday. This is primary support for the protocol description's "closed on Sundays" (section 2.4). Field reports (E1, E4, E7) say weekdays only, so many utilities also close Saturday through the programmable window.
 
 ## 2. Line coding
 
@@ -39,14 +39,14 @@ Everything in GitHub projects (D1 to D6) descends from C1 and C3 and adds no ind
 
 | Source | What it says | Tag |
 | --- | --- | --- |
-| C1, lines 108-112 | "Baudrate: 2400 bits/sec", "lsb first", "1 start bit / No parity / 2 or 2.5 stop bits". S2 adds "Modulation FSK, NRZ asynchrone". | capture |
-| C1, line 151 | Request "encapsulated in 1 start bit / No parity / 2.5 stop bits (works also with 2bit and 3bit)". | capture |
-| C1, line 103 | "Sync pattern starts with low level during 14.3ms followed by a high level during 14.3ms". 14.3 ms is 34.3 bit times. | capture |
-| C1, fred, line 391 (04/2016) | "we did not identify start + stop + parity bits, but we noticed that each byte was separated by 3 bits when it is the reading tool which speaks and 4 bits when it is the counter which speaks". | capture (interpretation unclear) |
+| C1 | "Baudrate: 2400 bits/sec", "lsb first", "1 start bit / No parity / 2 or 2.5 stop bits". S2 adds "Modulation FSK, NRZ asynchrone". | capture |
+| C1 | Request "encapsulated in 1 start bit / No parity / 2.5 stop bits (works also with 2bit and 3bit)". | capture |
+| C1 | "Sync pattern starts with low level during 14.3ms followed by a high level during 14.3ms". 14.3 ms is 34.3 bit times. | capture |
+| C1, fred (04/2016) | "we did not identify start + stop + parity bits, but we noticed that each byte was separated by 3 bits when it is the reading tool which speaks and 4 bits when it is the counter which speaks". | capture (interpretation unclear) |
 | C2, my decode of bennesp's capture | NRZ, LSB first, start bit 0 and exactly 2 stop bits after each of the 208 inter-byte gaps (at 416 µs sampling, so a quarter-bit idle would not show). Preamble before the frame: 80 alternating bits, 37 zeros, 41 ones. | capture (Sontex, not Itron) |
 | C3, lines 639-646 | Meter frames start with "34ms 0101...01", "14.25ms 000...000", "14ms 1111...11111". | capture |
 | S1 | "UART 8N2: start=0, 8 data bits LSB-first, no parity, two stops=1". Built from C1 and C2. | secondary |
-| E1, Cristian, line 1237 (03/2022) | Changed to `"0"byte"11"` instead of `"0"byte"111"` and raised deviation, then saw "a very weak response" that he could not decode. In 06/2022 he got stable reads with unmodified psykokwak code, which sends 3 stop bits. | experiment |
+| E1, Cristian (03/2022) | Changed to `"0"byte"11"` instead of `"0"byte"111"` and raised deviation, then saw "a very weak response" that he could not decode. In 06/2022 he got stable reads with unmodified psykokwak code, which sends 3 stop bits. | experiment |
 | S4 | Our own 2026-01-19 announcement says RADIAN "uses Manchester encoding". | secondary, wrong |
 
 **Verdict:**
@@ -55,17 +55,17 @@ Everything in GitHub projects (D1 to D6) descends from C1 and C3 and adds no ind
 - **Meter sends 2 stop bits: confirmed** by C1 ("2 or 2.5") and by C2. C2 is a different manufacturer, so 8N2 looks like a RADIAN link-layer rule, not an Itron detail.
 - **We send 3 stop bits: confirmed as accepted, not as what the handheld sends.** The wiki says 2.5 is the reference and 2 and 3 both work. Every working project sends 3, including the Cyble Basic v1.1 read in E2. fred's "3 bits" between handheld bytes most simply reads as start plus 2 stop bits, so the real handheld probably sends 2 (or 2.5). His "4 bits" for the meter conflicts with our own captures and with C2, both of which show 2 stop bits; it may include the quarter-bit idle and rounding. Treat that half as unresolved.
 - **Transmit sync: confirmed.** 34 zeros and 34 ones match the 14.3 ms and 14.25 ms figures. C2 shows a Sontex meter using 37 and 41, so receivers should not demand an exact count.
-- **New detail:** non-wake-up frames start with a short 80-bit `01` preamble (C1, C2 and C3's "34ms 0101"). Our spec section 2 can say so.
+- **New detail:** non-wake-up frames start with a short 80-bit `01` preamble (C1, C2 and C3's "34ms 0101"). Section 2 of our protocol description can say so.
 - **Correction for our own docs:** the "Manchester" claim in S4 is wrong.
 
 ## 3. The 16-byte envelope
 
-**Ours (request):** `13 10 00 45 YY SS SS SS 00 45 20 0A 50 14 00 0A` then `40` and the CRC. Response bytes 14-15 = `00 01`. The spec calls bytes 1, 14 and 15 unexplained because the Itron apps never see them.
+**Ours (request):** `13 10 00 45 YY SS SS SS 00 45 20 0A 50 14 00 0A` then `40` and the CRC. Response bytes 14-15 = `00 01`. The protocol description calls bytes 1, 14 and 15 unexplained because the Itron apps never see them.
 
 | Source | What it says | Tag |
 | --- | --- | --- |
-| C1, frame table lines 153-157 | Columns "Length / Control / Spacer / Receiver Address / Spacer / Sender Address / Spacer / Data + Checksum". Request `13 10 00 45 10 01 E2 40 00 45 67 89 AB CD 00 0A 40 DA DC`; meter ACK `12 06 00 [master] 00 [meter] 00 0A 90 9E`; response `7C 11 00 [master] 00 [meter] 00 01 08 00 ...`; master ACK `12 06 00 [meter] 00 [master] 00 0A 23 93`. Master address `45 67 89 AB CD` is a placeholder. | capture plus worked example |
-| C1, SigmaPic, lines 397-417 (04/2016) | From Julien's capture of a real handheld: request "Byte 14 and 15: (0x00 0x28)????", "Byte 16: ?", CRC at 17-18 (19 bytes, the same length as ours). The meter's first reply (18 bytes): "Byte 14 and 15: (0x00 0x28)????". The data reply: "Byte 14 to 121: Data", CRC at 122-123. | capture |
+| C1, frame table | Columns "Length / Control / Spacer / Receiver Address / Spacer / Sender Address / Spacer / Data + Checksum". Request `13 10 00 45 10 01 E2 40 00 45 67 89 AB CD 00 0A 40 DA DC`; meter ACK `12 06 00 [master] 00 [meter] 00 0A 90 9E`; response `7C 11 00 [master] 00 [meter] 00 01 08 00 ...`; master ACK `12 06 00 [meter] 00 [master] 00 0A 23 93`. Master address `45 67 89 AB CD` is a placeholder. | capture plus worked example |
+| C1, SigmaPic (04/2016) | From Julien's capture of a real handheld: request "Byte 14 and 15: (0x00 0x28)????", "Byte 16: ?", CRC at 17-18 (19 bytes, the same length as ours). The meter's first reply (18 bytes): "Byte 14 and 15: (0x00 0x28)????". The data reply: "Byte 14 to 121: Data", CRC at 122-123. | capture |
 | C2, my decode | Response `D1 11 4D EE 14 00 1E A1 4D EE 12 0D AA 17 00 0B 68 B9 B9 68 ...`. L = 0xD1 = 209, the full frame length including the CRC. Control `0x11` = response. Two 6-byte address fields; each starts `4D EE`, which read big-endian is the M-Bus manufacturer code "SON" (Sontex). Bytes 14-15 = `00 0B`. A wired M-Bus long frame starts at byte 16. | capture (Sontex) |
 | S1 | Control 0x10 request, 0x06 ack, 0x11 response. Treats the C2 frame as 5-byte addresses plus a "RADIAN-specific 4-byte prefix" that "isn't pinned down". | secondary |
 | P3 | "Logical Link Layer: packet numbering". | primary, no detail |
@@ -102,7 +102,7 @@ The real-handheld pair is the only captured request and ACK not made by our line
 
 | Source | What it says | Tag |
 | --- | --- | --- |
-| C1, lines 115-133 and 152 | "CRC-CCITT (Kermit)", polynomial 0x8408, init 0, little endian. Request vector ends `DA DC`. | capture |
+| C1 | "CRC-CCITT (Kermit)", polynomial 0x8408, init 0, little endian. Request vector ends `DA DC`. | capture |
 | My check | Kermit over the C1 request, meter ACK and master ACK gives `DA DC`, `90 9E` and `23 93`, matching all three examples. | derived check |
 | C2, my decode | Kermit over bytes 0..206 (0 to L-3) of the Sontex frame = 0x0B91, stored `91 0B` in bytes 207-208. Matches. | capture |
 | S1 | "CRC-16/KERMIT over all bytes except the final two CRC bytes, stored little-endian". | secondary |
@@ -111,7 +111,7 @@ The real-handheld pair is the only captured request and ACK not made by our line
 
 ## 5. Timing and RF
 
-**Ours:** 433.82 MHz, 2-FSK, DEVIATN 0x15 (5.157 kHz), 2.4 kbit/s. Receive filter 58 kHz. Receiver sync `0x5550` at 2.4 kbit/s, then `0xFFF0` at 9.6 kbit/s. ACK wait 150 ms, data wait 1000 ms. Spec: ACK ends about 190 ms after our transmission, data starts about 110 ms after the ACK and lasts about 582 ms.
+**Ours:** 433.82 MHz, 2-FSK, DEVIATN 0x15 (5.157 kHz), 2.4 kbit/s. Receive filter 58 kHz. Receiver sync `0x5550` at 2.4 kbit/s, then `0xFFF0` at 9.6 kbit/s. ACK wait 150 ms, data wait 1000 ms. Protocol description: ACK ends about 190 ms after our transmission, data starts about 110 ms after the ACK and lasts about 582 ms.
 
 | Source | What it says | Tag |
 | --- | --- | --- |
@@ -130,10 +130,10 @@ The real-handheld pair is the only captured request and ACK not made by our line
 - **Carrier 433.82 MHz and FSK: confirmed** by primary sources. "2 channels" (P1) is unexplained; nothing says what the second channel is.
 - **Bit rate 2400: confirmed** by C1 and C2. No primary source states it.
 - **Deviation about 5 kHz: no primary source.** S2's "5 kHz shift" agrees, but it does not say whether it means ±5 kHz or 5 kHz in total. The only complaint (E1) came from someone who then succeeded with 0x15. Keep 0x15.
-- **Timing: confirmed. The spec's figures now have a second source.** Adding C3's figures:
-  - 43 + 34 + 14.25 + 14 + 83.5 = about 189 ms from the end of the request to the end of the ACK (spec: about 190 ms);
-  - 50 + 34 + 14.25 + 14 = about 112 ms from the end of the ACK to the start of data (spec: about 110 ms);
-  - 582 ms of data (spec: 582 ms).
+- **Timing: confirmed. The protocol description's figures now have a second source.** Adding C3's figures:
+  - 43 + 34 + 14.25 + 14 + 83.5 = about 189 ms from the end of the request to the end of the ACK (protocol description: about 190 ms);
+  - 50 + 34 + 14.25 + 14 = about 112 ms from the end of the ACK to the start of data (protocol description: about 110 ms);
+  - 582 ms of data (protocol description: 582 ms).
   C3 measured a real handheld session, so these gaps are what the meter does with an Itron tool, not only with our firmware.
 - **Request length: weak hint.** C3 gives 130 ms for the handheld's request. With our 72-bit sync and 19 bytes, 2, 2.5 and 3 stop bits give 117, 121 and 125 ms, so the figure cannot separate them.
 - **Total exchange:** 2.05 s wake-up plus about 1 s of frames is about 3 s, which matches P1's "< 3 sec/interrogation" and P3's "2-3 s".
