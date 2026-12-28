@@ -64,6 +64,7 @@ public:
      * @param publisher Data publisher
      */
     MeterReader(IConfigProvider *config, ITimeProvider *timeProvider, IDataPublisher *publisher);
+    ~MeterReader();
 
     /**
      * @brief Initialize meter reader and subsystems
@@ -186,6 +187,9 @@ public:
 private:
     static MeterReader *s_active_reader;
     static bool s_radioConnected; // CC1101 initialisation result, shared like the radio itself
+    static int s_readersReading;  // Meters with a read sequence holding the shared radio, retries included
+
+    void setReadingInProgress(bool reading);
 
     static bool radioInitCallback(float freq);
     static tmeter_data meterReadCallback();

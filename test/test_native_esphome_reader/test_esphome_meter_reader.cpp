@@ -449,6 +449,37 @@ void test_esphome_reconnect_during_retries_reports_the_read(void)
     TEST_ASSERT_TRUE(g_publisher.activeReadingFlags.back());
 }
 
+void test_esphome_reconnect_during_another_meters_retries_reports_the_read(void)
+{
+    // The radio-state sensor is shared. An idle meter republishing after the one between
+    // retries put Idle on it while the radio was still held. Its own status, error and
+    // Active Reading still describe that meter.
+    fakeRadio().responses.push_back(FakeRadio::failure(ReadFailure::NoReply));
+    FakeConfig otherConfig = g_config;
+    otherConfig.meterSerial = 654321;
+    RecordingPublisher otherPublisher;
+    MeterReader first(&g_config, &g_time, &g_publisher);
+    MeterReader second(&otherConfig, &g_time, &otherPublisher);
+    first.begin();
+    second.begin();
+    first.triggerReading(false);
+    TEST_ASSERT_TRUE(first.isReadingInProgress());
+    otherPublisher.reset();
+
+    second.publishReconnectState();
+
+    TEST_ASSERT_EQUAL_STRING("Reading", otherPublisher.lastRadioState().c_str());
+    TEST_ASSERT_EQUAL_STRING("Ready", otherPublisher.lastStatus().c_str());
+    TEST_ASSERT_EQUAL_STRING("None", otherPublisher.lastError().c_str());
+    TEST_ASSERT_FALSE(otherPublisher.activeReadingFlags.back());
+
+    // Once the sequence is stopped the radio is free again.
+    first.stopReading();
+    otherPublisher.reset();
+    second.publishReconnectState();
+    TEST_ASSERT_EQUAL_STRING("Idle", otherPublisher.lastRadioState().c_str());
+}
+
 // ---------------------------------------------------------------------------
 // Wake window corrected for the meter clock
 // ---------------------------------------------------------------------------

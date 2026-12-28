@@ -56,6 +56,19 @@ MeterReader::MeterReader(IConfigProvider *config, ITimeProvider *timeProvider, I
 
 MeterReader *MeterReader::s_active_reader = nullptr;
 bool MeterReader::s_radioConnected = false;
+int MeterReader::s_readersReading = 0;
+
+MeterReader::~MeterReader()
+{
+    setReadingInProgress(false);
+}
+
+void MeterReader::setReadingInProgress(bool reading)
+{
+    if (reading == m_readingInProgress) return;
+    m_readingInProgress = reading;
+    s_readersReading += reading ? 1 : -1;
+}
 
 bool MeterReader::radioInitCallback(float freq)
 {
@@ -240,7 +253,7 @@ void MeterReader::loop()
     {
         m_postScanReadPending = false;
         m_postScanConfirmRead = true;
-        m_readingInProgress = true;
+        setReadingInProgress(true);
         // A scheduled read the scan held up is served by this one if it succeeds,
         // rather than firing straight afterwards for a second read of the meter. A miss
         // leaves it owed, so it still runs with its own retries after the cooldown.
@@ -434,7 +447,7 @@ void MeterReader::triggerReading(bool isScheduled)
     }
 
     m_isScheduledRead = isScheduled;
-    m_readingInProgress = true;
+    setReadingInProgress(true);
 
     // Each scheduled reading arms one fresh recovery scan. With scheduled readings
     // disabled there are none, so a manual read arms it instead.
@@ -452,7 +465,7 @@ void MeterReader::performReading()
     if (!m_publisher->isReady())
     {
         LOG_W("everblu_meter", "Publisher not ready, aborting read");
-        m_readingInProgress = false;
+        setReadingInProgress(false);
         return;
     }
 
@@ -562,7 +575,7 @@ void MeterReader::handleSuccessfulRead(const tmeter_data &data)
     m_publisher->publishRadioState("Idle");
     m_publisher->publishStatusMessage("Reading successful");
 
-    m_readingInProgress = false;
+    setReadingInProgress(false);
 
     LOG_I("everblu_meter", "Data published successfully");
 }
@@ -691,7 +704,7 @@ void MeterReader::handleFailedRead(ReadFailure reason)
         m_publisher->publishRadioState("Idle");
 
         resetRetryState();
-        m_readingInProgress = false;
+        setReadingInProgress(false);
 
         unsigned long cooldownSec = m_config->getRetryCooldownMs() / 1000;
         LOG_W("everblu_meter", "Entering cooldown period (%lu seconds)", cooldownSec);
@@ -743,7 +756,7 @@ void MeterReader::stopReading()
                            m_postScanReadPending;
 
     resetRetryState();
-    m_readingInProgress = false;
+    setReadingInProgress(false);
     m_postScanReadPending = false;
 
     // One CC1101 is shared, but each meter has its own Stop button. Only the meter
@@ -926,12 +939,21 @@ void MeterReader::publishReconnectState()
     const bool reading = m_readingInProgress;
     if (s_radioConnected)
     {
-        m_publisher->publishRadioState(scanning ? "Frequency Scanning" : (reading ? "Reading" : "Idle"));
-        if (!scanning && !reading)
+        // The radio-state sensor is shared, so another meter's read counts as well.
+        const char *radioState = scanning ? "Frequency Scanning" : (s_readersReading > 0 ? "Reading" : "Idle");
+        const bool ready = !scanning && !reading;
+        LOG_D("everblu_meter", "Reconnect: radio state %s, %s", radioState,
+              ready ? "status Ready, error None" : "status and error kept");
+        m_publisher->publishRadioState(radioState);
+        if (ready)
         {
             m_publisher->publishStatusMessage("Ready");
             m_publisher->publishError("None");
         }
+    }
+    else
+    {
+        LOG_D("everblu_meter", "Reconnect: radio unavailable, state and status kept");
     }
     m_publisher->publishActiveReading(reading);
 }
