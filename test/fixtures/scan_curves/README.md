@@ -47,7 +47,7 @@ Optional keys, written as comment lines, describe behaviour that the rows alone 
 
 The band runs from the lowest to the highest frequency where a frame arrived. Replaying the curve in order, a silent step inside the band that the silence keys do not explain is a request the meter missed; that gives the chance of a reply. Of the replies, the decode rate is the decoded steps divided by the decoded steps plus those heard but not decoded (`answered` = 2, or for curves without recorded outcomes an RSSI nearer the answered steps than the noise floor). RSSI and FREQEST come from the nearest answered step. Misses are drawn from a seeded PRNG, and each scenario runs over several seeds.
 
-A test replays every curve through the model: the model must transmit wherever the meter did, and no more than one in ten in-band silences may be left unexplained.
+A test replays every curve through the model: the model must transmit wherever the meter did, and unexplained in-band silences may be no more than one in ten of the in-band steps.
 
 ## Files
 
