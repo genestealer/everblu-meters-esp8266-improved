@@ -52,6 +52,7 @@ namespace
         uint32_t counter = 0;
         uint32_t timeStart = 0;
         uint32_t timeEnd = 0;
+        bool crcValid = true;
     };
 
     std::ifstream openRawCaptures()
@@ -124,6 +125,7 @@ namespace
         out.counter = (uint32_t)strtoul(parts[4].c_str(), nullptr, 10);
         out.timeStart = (uint32_t)strtoul(parts[5].c_str(), nullptr, 10);
         out.timeEnd = (uint32_t)strtoul(parts[6].c_str(), nullptr, 10);
+        out.crcValid = strtoul(parts[8].c_str(), nullptr, 10) != 0;
         return true;
     }
 
@@ -493,9 +495,11 @@ void test_get_meter_data_resolves_the_configured_meter_code(void)
 
 void test_every_recorded_capture_replays_through_the_radio(void)
 {
-    // Three meters, two reads each, with different meter types, clock fields and
-    // history tails. Replaying all of them exercises the parser's optional-field
-    // branches on real data rather than on hand-written buffers.
+    // Three meters, several reads each, with different meter types, clock
+    // fields and history tails. Replaying all of them exercises the parser's
+    // optional-field branches on real data rather than on hand-written buffers.
+    // Captures recorded with crc_valid=0 are real frames that arrived damaged:
+    // the driver must report them as corrupted, not as a reading.
     std::ifstream in = openRawCaptures();
     if (!in.good())
     {
@@ -503,6 +507,7 @@ void test_every_recorded_capture_replays_through_the_radio(void)
     }
 
     int replayed = 0;
+    int rejected = 0;
     std::string line;
     while (std::getline(in, line))
     {
@@ -523,6 +528,15 @@ void test_every_recorded_capture_replays_through_the_radio(void)
         const tmeter_data data = readFixtureMeter();
 
         char message[96];
+        if (!capture.crcValid)
+        {
+            snprintf(message, sizeof(message), "damaged capture %s was not reported as corrupted",
+                     capture.name.c_str());
+            TEST_ASSERT_TRUE_MESSAGE(data.failure == ReadFailure::CrcFailed, message);
+            TEST_ASSERT_EQUAL_INT_MESSAGE(0, data.volume, message);
+            rejected++;
+            continue;
+        }
         snprintf(message, sizeof(message), "capture %s did not decode", capture.name.c_str());
         TEST_ASSERT_TRUE_MESSAGE(data.failure == ReadFailure::None, message);
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(capture.volume, (uint32_t)data.volume, message);
@@ -531,6 +545,7 @@ void test_every_recorded_capture_replays_through_the_radio(void)
         replayed++;
     }
     TEST_ASSERT_GREATER_THAN_INT(0, replayed);
+    TEST_ASSERT_GREATER_THAN_INT(0, rejected);
 }
 
 // Defined in cc1101.cpp; not part of the public header.
