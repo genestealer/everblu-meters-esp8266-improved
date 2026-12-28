@@ -64,6 +64,16 @@ def _strip_esphome_prefix(line: str) -> str:
     return line[m.end() :] if m else line
 
 
+def _ends_dump(line: str) -> bool:
+    """True for a line that belongs to the next read, not to a dump's header."""
+    return bool(
+        "Full hex dump of decoded frame" in line
+        or RAW_HEADER_RE.search(line)
+        or SCAN_STEP_RE.search(line)
+        or "Waiting for ACK frame" in line
+    )
+
+
 def crc_kermit(data: bytes) -> int:
     crc = 0x0000
     for b in data:
@@ -172,8 +182,9 @@ def collect_frames(log_text: str, prefix: str) -> list[ParsedFrame]:
             stripped = _strip_esphome_prefix(lines[i].strip())
             m = HEX_LINE_RE.match(stripped)
             if not m:
-                # Skip header/separator lines before the first hex row (e.g. "Offset : Hex Data")
-                if not bytes_out:
+                # Skip header/separator lines before the first hex row (e.g. "Offset : Hex Data"),
+                # but never into the next read: a dump of 0 bytes has no rows at all.
+                if not bytes_out and not _ends_dump(stripped):
                     i += 1
                     continue
                 break
@@ -243,7 +254,7 @@ def collect_raw_frames(log_text: str, prefix: str) -> list[RawFrame]:
                 row = _strip_esphome_prefix(lines[i].strip())
                 m = HEX_LINE_RE.match(row)
                 if not m:
-                    if not bytes_out:
+                    if not bytes_out and not _ends_dump(row):
                         i += 1
                         continue
                     break
@@ -306,20 +317,50 @@ class ScanStep:
 
 SCAN_CURVE_COLUMNS = "seq,time_s,frequency_mhz,answered,rssi_dbm,freqest"
 
+# The capture sweep build (#230) logs the outcome of each read straight after
+# its scan step, e.g.
+#   Sweep down step 16/37 read 1/2 offset +4.761 kHz: CRC failed, LQI 127
+SWEEP_OUTCOME_RE = re.compile(
+    r"Sweep (?:down|up) step \d+/\d+ read \d+/\d+ offset [+-]?[\d.]+ kHz: "
+    r"(decoded|no reply|CRC failed|rejected|not attempted),"
+)
+# answered values: no frame, a frame that decoded, a frame that arrived but
+# failed the CRC or the parser. The last needs the sweep's outcome lines.
+ANSWERED_SILENT = 0
+ANSWERED_DECODED = 1
+ANSWERED_LOST = 2
 
-def collect_scan_steps(log_text: str) -> list[ScanStep]:
+
+def collect_scan_steps(log_text: str) -> tuple[list[ScanStep], bool]:
     """Every scan step in the log, in the order the scan asked.
 
     `answered` is 1 when a frame decoded (the log shows the meter's read
     counter, which is 0 for no reply). A real reply whose counter has just
-    wrapped to 0 shows as unanswered: 1 read in 256, and the RSSI still shows
-    the meter transmitted. Times are seconds from the first step, and only
-    present when the line starts with a time of day (ESPHome always; MQTT once
-    NTP has set the clock, to the second).
+    wrapped to 0 shows as unanswered: 1 read in 256. Times are seconds from
+    the first step, and only present when the line starts with a time of day
+    (ESPHome always; MQTT once NTP has set the clock, to the second).
+
+    Logs from the capture sweep build also say what each read got. Then
+    `answered` is 2 for a frame that arrived but failed, and the second return
+    value is True so the curve can say its outcomes were recorded.
     """
     steps: list[ScanStep] = []
     first_time: float | None = None
+    outcome_pending = False
+    outcomes_recorded = False
     for line in log_text.splitlines():
+        o = SWEEP_OUTCOME_RE.search(line)
+        if o and outcome_pending:
+            outcome = o.group(1)
+            if outcome == "decoded":
+                steps[-1].answered = ANSWERED_DECODED
+            elif outcome in ("CRC failed", "rejected"):
+                steps[-1].answered = ANSWERED_LOST
+            else:
+                steps[-1].answered = ANSWERED_SILENT
+            outcome_pending = False
+            outcomes_recorded = True
+            continue
         m = SCAN_STEP_RE.search(line)
         if not m:
             continue
@@ -340,22 +381,25 @@ def collect_scan_steps(log_text: str) -> list[ScanStep]:
             ScanStep(
                 time_s=time_s,
                 frequency_mhz=float(m.group(1)),
-                answered=1 if int(m.group(2)) != 0 else 0,
+                answered=ANSWERED_DECODED if int(m.group(2)) != 0 else ANSWERED_SILENT,
                 rssi_dbm=int(m.group(3)),
                 freqest=int(m.group(4)),
             )
         )
-    return steps
+        outcome_pending = True
+    return steps, outcomes_recorded
 
 
-def to_scan_curve_csv(steps: list[ScanStep]) -> str:
+def to_scan_curve_csv(steps: list[ScanStep], outcomes_recorded: bool = False) -> str:
     lines = [
         "# source: who the meter belongs to (GitHub handle), where the log was posted",
         "# firmware: version or commit",
         "# Note anything unusual, then see test/fixtures/scan_curves/README.md for",
         "# the optional silent_below_last_khz / silent_above_last_khz keys.",
-        SCAN_CURVE_COLUMNS,
     ]
+    if outcomes_recorded:
+        lines.append("# outcomes: recorded")
+    lines.append(SCAN_CURVE_COLUMNS)
     for i, s in enumerate(steps, start=1):
         time_s = "" if s.time_s is None else f"{s.time_s:.3f}"
         lines.append(
@@ -416,7 +460,9 @@ def main() -> int:
 
     log_text = input_path.read_text(encoding="utf-8", errors="ignore")
     frames = collect_frames(log_text, args.name_prefix)
-    scan_steps = collect_scan_steps(log_text) if args.scan_output else []
+    scan_steps, outcomes_recorded = (
+        collect_scan_steps(log_text) if args.scan_output else ([], False)
+    )
     if not frames and not scan_steps:
         raise SystemExit(
             "No decoded frame dumps found in input log"
@@ -430,10 +476,15 @@ def main() -> int:
                 f"{scan_path} already exists; choose another --name-prefix"
             )
         scan_path.parent.mkdir(parents=True, exist_ok=True)
-        scan_path.write_text(to_scan_curve_csv(scan_steps), encoding="utf-8")
-        answered = sum(s.answered for s in scan_steps)
+        scan_path.write_text(
+            to_scan_curve_csv(scan_steps, outcomes_recorded), encoding="utf-8"
+        )
+        decoded = sum(s.answered == ANSWERED_DECODED for s in scan_steps)
+        lost = sum(s.answered == ANSWERED_LOST for s in scan_steps)
         print(
-            f"Extracted {len(scan_steps)} scan step(s), {answered} answered, into {scan_path}"
+            f"Extracted {len(scan_steps)} scan step(s), {decoded} decoded"
+            + (f", {lost} lost after arriving" if outcomes_recorded else "")
+            + f", into {scan_path}"
         )
     elif args.scan_output:
         print(

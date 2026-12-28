@@ -69,6 +69,7 @@ void test_follow_meter_scan_finds_a_meter_whose_band_ends_at_the_first_hit();
 void test_simulated_meter_matches_its_capture(void);
 void test_simulated_meter_deep_scan_finds_every_captured_meter(void);
 void test_simulated_meter_recovery_scan_follows_the_band_between_days(void);
+void test_simulated_meter_trusts_recorded_outcomes_over_rssi(void);
 void test_recovery_scan_asks_the_saved_tuning_first();
 void test_recovery_scan_follows_day_to_day_drift();
 void test_recovery_scan_stays_inside_the_range_at_its_edges();
@@ -310,6 +311,7 @@ int main(int, char **)
     RUN_TEST(test_simulated_meter_matches_its_capture);
     RUN_TEST(test_simulated_meter_deep_scan_finds_every_captured_meter);
     RUN_TEST(test_simulated_meter_recovery_scan_follows_the_band_between_days);
+    RUN_TEST(test_simulated_meter_trusts_recorded_outcomes_over_rssi);
     RUN_TEST(test_recovery_scan_asks_the_saved_tuning_first);
     RUN_TEST(test_recovery_scan_follows_day_to_day_drift);
     RUN_TEST(test_recovery_scan_stays_inside_the_range_at_its_edges);

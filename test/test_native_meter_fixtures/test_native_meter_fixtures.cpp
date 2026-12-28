@@ -592,8 +592,11 @@ void test_replay_raw_meter_fixtures(void)
     {
         TEST_ASSERT_TRUE_MESSAGE(!fx.raw.empty(), fx.name.c_str());
 
-        // Decode the oversampled buffer exactly as the firmware does.
-        uint8_t decoded[256];
+        // Decode the oversampled buffer exactly as the firmware does, including
+        // decode_4bitpbit_serial()'s 200-byte limit: a long noisy tail fills it
+        // and is returned, where a bigger buffer would decode on into the noise
+        // and reject the whole frame for framing errors.
+        uint8_t decoded[200];
         uint8_t decoded_len = radian_decode_4bitpbit(
             fx.raw.data(), static_cast<int>(fx.raw.size()), decoded, sizeof(decoded));
         TEST_ASSERT_TRUE_MESSAGE(decoded_len > 0, fx.name.c_str());

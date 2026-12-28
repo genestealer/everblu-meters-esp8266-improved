@@ -37,7 +37,7 @@ MQTT_BOOT_LOG = "[boot+42s]\x1b[32m[I]\x1b[0m[everblu_meter] Scan 433.941650 MHz
 
 
 def test_scan_steps_from_an_esphome_log_keep_order_and_time_across_midnight():
-    steps = emf.collect_scan_steps(ESPHOME_LOG)
+    steps = emf.collect_scan_steps(ESPHOME_LOG)[0]
 
     assert [(s.frequency_mhz, s.answered, s.rssi_dbm, s.freqest) for s in steps] == [
         (433.888489, 0, -90, 0),
@@ -47,20 +47,20 @@ def test_scan_steps_from_an_esphome_log_keep_order_and_time_across_midnight():
 
 
 def test_scan_steps_from_an_mqtt_log_read_through_the_colour_codes():
-    steps = emf.collect_scan_steps(MQTT_LOG)
+    steps = emf.collect_scan_steps(MQTT_LOG)[0]
 
     assert [(s.answered, s.time_s) for s in steps] == [(0, 0.0), (1, 3.0)]
 
 
 def test_scan_steps_logged_before_the_clock_is_set_have_no_time():
-    steps = emf.collect_scan_steps(MQTT_BOOT_LOG)
+    steps = emf.collect_scan_steps(MQTT_BOOT_LOG)[0]
 
     assert len(steps) == 1
     assert steps[0].time_s is None
 
 
 def test_scan_curve_csv_has_the_columns_the_host_tests_read():
-    csv = emf.to_scan_curve_csv(emf.collect_scan_steps(MQTT_LOG))
+    csv = emf.to_scan_curve_csv(emf.collect_scan_steps(MQTT_LOG)[0])
     rows = [line for line in csv.splitlines() if not line.startswith("#")]
 
     assert rows[0] == "seq,time_s,frequency_mhz,answered,rssi_dbm,freqest"
@@ -156,5 +156,53 @@ def test_frames_in_a_scan_log_never_overwrite_the_fixture_lists(tmp_path):
 
 
 def test_a_scan_curve_does_not_record_the_log_file_name():
-    csv = emf.to_scan_curve_csv(emf.collect_scan_steps(MQTT_LOG))
+    csv = emf.to_scan_curve_csv(emf.collect_scan_steps(MQTT_LOG)[0])
     assert "scan.log" not in csv and "capture" not in csv
+
+
+SWEEP_LOG = (
+    "[13:44:01.100][I][everblu_meter:1084]: Scan 433.887695 MHz: reads=0 RSSI=-87 FREQEST=0\n"
+    "[13:44:01.101][I][everblu_meter:1085]: Sweep down step 16/37 read 1/2 offset +4.761 kHz: CRC failed, LQI 127\n"
+    "[13:44:05.000][I][everblu_meter:1084]: Scan 433.887695 MHz: reads=0 RSSI=-87 FREQEST=0\n"
+    "[13:44:05.001][I][everblu_meter:1085]: Sweep down step 16/37 read 2/2 offset +4.761 kHz: no reply, LQI 0\n"
+    "[13:44:09.000][I][everblu_meter:1084]: Scan 433.886108 MHz: reads=53 RSSI=-86 FREQEST=0\n"
+    "[13:44:09.001][I][everblu_meter:1085]: Sweep down step 17/37 read 1/2 offset +3.174 kHz: decoded, LQI 127\n"
+)
+
+
+def test_sweep_outcomes_tell_a_lost_frame_from_silence():
+    steps, recorded = emf.collect_scan_steps(SWEEP_LOG)
+
+    assert recorded
+    assert [s.answered for s in steps] == [2, 0, 1]
+    csv = emf.to_scan_curve_csv(steps, recorded)
+    assert "# outcomes: recorded" in csv
+
+
+def test_a_plain_scan_log_does_not_claim_recorded_outcomes():
+    steps, recorded = emf.collect_scan_steps(ESPHOME_LOG)
+
+    assert not recorded
+    assert "# outcomes" not in emf.to_scan_curve_csv(steps, recorded)
+
+
+def test_a_frame_that_decodes_to_nothing_is_not_paired_with_the_next_read():
+    # A data frame can arrive and decode to 0 bytes. Its dump has no rows, so
+    # the extractor must stop there, not run on and give this read's raw
+    # buffer the next read's decoded bytes.
+    log = (
+        "[CC1101] Raw pre-decode RX buffer (2 oversampled bytes):\n"
+        "0xAA, 0xAA,\n"
+        "[CC1101] Full hex dump of decoded frame (0 bytes):\n"
+        "Scan 433.897217 MHz: reads=0 RSSI=-87 FREQEST=0\n"
+        "[CC1101] Raw pre-decode RX buffer (2 oversampled bytes):\n"
+        "0xBB, 0xBB,\n"
+        "[CC1101] Full hex dump of decoded frame (16 bytes):\n"
+        "[000-015]: 10 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F\n"
+    )
+
+    raw = emf.collect_raw_frames(log, "x")
+    decoded = emf.collect_frames(log, "x")
+
+    assert [f.raw for f in raw] == [bytes([0xBB, 0xBB])]
+    assert len(decoded) == 1 and decoded[0].decoded[0] == 0x10

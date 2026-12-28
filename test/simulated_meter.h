@@ -11,16 +11,19 @@
  *
  * SimulatedMeter takes those properties from a recorded scan curve:
  *
- * | Property            | Taken from the curve                                     |
- * | ------------------- | -------------------------------------------------------- |
- * | Band                | lowest to highest frequency that answered                |
- * | Decode rate in band | answered / (answered + heard but not decoded)            |
- * | RSSI and FREQEST    | the nearest answered step                                |
- * | Silence after jumps | the optional silent_below/above_last_khz header keys     |
+ * | Property              | Taken from the curve                                   |
+ * | --------------------- | ------------------------------------------------------ |
+ * | Band                  | lowest to highest frequency where a frame arrived      |
+ * | Missed requests       | in-band silences the silence keys do not explain       |
+ * | Decode rate           | answered / (answered + heard but not decoded)          |
+ * | RSSI and FREQEST      | the nearest answered step                              |
+ * | Silence after jumps   | the optional silent_below/above_last_khz header keys   |
  *
- * "Heard but not decoded" is an unanswered step inside the band whose RSSI is
- * closer to the answered steps than to the noise floor: the meter transmitted
- * and the frame was lost. Unanswered steps at the noise floor are silence.
+ * "Heard but not decoded" is a step where the meter transmitted and the frame
+ * was lost. Curves from the capture sweep build record that outcome directly
+ * (answered = 2, header "# outcomes: recorded"). Older curves only have RSSI,
+ * so there it is an unanswered in-band step whose RSSI is nearer the answered
+ * steps than the noise floor.
  *
  * Misses are drawn from a seeded PRNG, so a scenario is repeatable and a run
  * over several seeds covers several patterns of misses.
@@ -44,7 +47,8 @@
 struct ScanCurvePoint
 {
     float frequency;
-    bool answered;
+    bool answered; // a frame decoded
+    bool lost;     // a frame arrived but failed the CRC or the parser (answered = 2)
     int rssi;
     int freqest;
 };
@@ -55,6 +59,8 @@ struct ScanCurve
     std::vector<ScanCurvePoint> points;
     float silentBelowLastKHz = 0.0f; // 0: no limit
     float silentAboveLastKHz = 0.0f;
+    float lastAnsweredBeforeMHz = NAN; // where the meter answered just before the first step, if known
+    bool outcomesRecorded = false; // "# outcomes: recorded": lost frames are marked, RSSI is not needed
 };
 
 namespace scan_curves
@@ -102,6 +108,10 @@ namespace scan_curves
                     out.silentBelowLastKHz = std::strtof(value.c_str(), nullptr);
                 else if (key == "silent_above_last_khz")
                     out.silentAboveLastKHz = std::strtof(value.c_str(), nullptr);
+                else if (key == "outcomes")
+                    out.outcomesRecorded = value == "recorded";
+                else if (key == "last_answered_before_mhz")
+                    out.lastAnsweredBeforeMHz = std::strtof(value.c_str(), nullptr);
                 continue;
             }
             if (!sawColumns)
@@ -120,13 +130,14 @@ namespace scan_curves
             std::string cell;
             while (std::getline(ss, cell, ','))
                 cells.push_back(trim(cell));
-            if (cells.size() != 6 || (cells[3] != "0" && cells[3] != "1"))
+            if (cells.size() != 6 || (cells[3] != "0" && cells[3] != "1" && cells[3] != "2"))
             {
                 error = path.string() + ": malformed row at line " + std::to_string(lineNo);
                 return false;
             }
             out.points.push_back(ScanCurvePoint{std::strtof(cells[2].c_str(), nullptr), cells[3] == "1",
-                                                std::atoi(cells[4].c_str()), std::atoi(cells[5].c_str())});
+                                                cells[3] == "2", std::atoi(cells[4].c_str()),
+                                                std::atoi(cells[5].c_str())});
         }
 
         if (!sawColumns || out.points.empty())
@@ -178,12 +189,14 @@ public:
         m_bandHigh = -1e9f;
         for (const ScanCurvePoint &p : curve.points)
         {
-            if (p.answered)
+            // A recorded lost frame proves the meter transmitted there too.
+            if (p.answered || p.lost)
             {
                 m_bandLow = std::min(m_bandLow, p.frequency);
                 m_bandHigh = std::max(m_bandHigh, p.frequency);
-                answeredRssi.push_back(p.rssi);
             }
+            if (p.answered)
+                answeredRssi.push_back(p.rssi);
         }
         for (const ScanCurvePoint &p : curve.points)
         {
@@ -194,18 +207,28 @@ public:
         const int heardRssi = answeredRssi.empty() ? m_noiseRssi : median(answeredRssi);
         m_heardThreshold = (heardRssi + m_noiseRssi) / 2;
 
+        // Replay the capture in order: a silent in-band step that the silence
+        // keys do not explain is a request the meter simply missed.
         int answered = 0;
         int heardNotDecoded = 0;
+        int missed = 0;
+        float last = curve.lastAnsweredBeforeMHz;
         for (const ScanCurvePoint &p : curve.points)
         {
             if (!inBand(p.frequency))
                 continue;
             if (p.answered)
                 answered++;
-            else if (p.rssi >= m_heardThreshold)
+            else if (transmittedIn(p))
                 heardNotDecoded++;
+            else if (wouldTransmitAfter(p.frequency, last))
+                missed++;
+            if (p.answered)
+                last = p.frequency;
         }
-        m_decodeRate = answered ? (double)answered / (double)(answered + heardNotDecoded) : 0.0;
+        const int transmitted = answered + heardNotDecoded;
+        m_decodeRate = answered ? (double)answered / (double)transmitted : 0.0;
+        m_transmitRate = transmitted ? (double)transmitted / (double)(transmitted + missed) : 0.0;
     }
 
     bool hasBand() const { return m_bandHigh >= m_bandLow; }
@@ -213,11 +236,18 @@ public:
     float bandHigh() const { return m_bandHigh + m_shift; }
     float bandCentre() const { return (bandLow() + bandHigh()) / 2.0f; }
     double decodeRate() const { return m_decodeRate; }
+    double transmitRate() const { return m_transmitRate; }
     int requests() const { return m_requests; }
 
-    /// True when a recorded step shows the meter transmitted: it decoded, or
-    /// its RSSI is nearer the answered steps than the noise floor.
-    bool transmittedIn(const ScanCurvePoint &p) const { return p.answered || p.rssi >= m_heardThreshold; }
+    /// True when a recorded step shows the meter transmitted: a frame arrived,
+    /// or (for curves without recorded outcomes) its RSSI is nearer the
+    /// answered steps than the noise floor.
+    bool transmittedIn(const ScanCurvePoint &p) const
+    {
+        if (p.answered || p.lost)
+            return true;
+        return !m_curve.outcomesRecorded && p.rssi >= m_heardThreshold;
+    }
 
     /// Set where the meter last answered, for replaying a capture step by step.
     void setLastAnswered(float frequency) { m_lastAnswered = frequency; }
@@ -233,13 +263,16 @@ public:
 
     /// True when a request at @p frequency would draw a transmission, before
     /// the chance of losing the frame is applied.
-    bool wouldTransmit(float frequency) const
+    bool wouldTransmit(float frequency) const { return wouldTransmitAfter(frequency, m_lastAnswered); }
+
+    /// As wouldTransmit(), for a meter that last answered at @p lastAnswered.
+    bool wouldTransmitAfter(float frequency, float lastAnswered) const
     {
         if (frequency < bandLow() || frequency > bandHigh())
             return false;
-        if (!std::isnan(m_lastAnswered))
+        if (!std::isnan(lastAnswered))
         {
-            const float belowKHz = (m_lastAnswered - frequency) * 1000.0f;
+            const float belowKHz = (lastAnswered - frequency) * 1000.0f;
             if (m_curve.silentBelowLastKHz > 0.0f && belowKHz > m_curve.silentBelowLastKHz)
                 return false;
             if (m_curve.silentAboveLastKHz > 0.0f && -belowKHz > m_curve.silentAboveLastKHz)
@@ -256,6 +289,13 @@ public:
             tmeter_data silent = FakeRadio::failure(ReadFailure::NoReply);
             silent.rssi_dbm = m_noiseRssi;
             return silent;
+        }
+
+        if (uniform() >= m_transmitRate)
+        {
+            tmeter_data missed = FakeRadio::failure(ReadFailure::NoReply);
+            missed.rssi_dbm = m_noiseRssi;
+            return missed;
         }
 
         const ScanCurvePoint &near = nearestAnswered(frequency - m_shift);
@@ -315,6 +355,7 @@ private:
     int m_noiseRssi;
     int m_heardThreshold;
     double m_decodeRate;
+    double m_transmitRate;
     int m_requests = 0;
 };
 
