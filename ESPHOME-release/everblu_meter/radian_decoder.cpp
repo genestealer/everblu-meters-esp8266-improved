@@ -14,7 +14,7 @@
  * Each byte is framed: 1 start bit (0) + 8 data bits (LSB first) + stop bits
  * (1). The meter sends 2 stop bits plus a short idle; we send 3. The decoder
  * counts consecutive same-polarity samples, divides by four to recover the
- * original bit count, strips start/stop bits, and reconstructs bytes
+ * original bit count, strips start/stop bits and reconstructs bytes
  * MSB-first. It does not check the first stop position, counts a 0 in the
  * second as a framing error and takes a 0 from the third on as the next start
  * bit.
