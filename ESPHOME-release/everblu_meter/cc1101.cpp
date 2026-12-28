@@ -1480,26 +1480,17 @@ struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size)
 }
 
 // Function: decode_4bitpbit_serial
-// Description: Decodes RADIAN protocol's 4-bit-per-bit serial encoding to extract raw data bytes.
+// Description: Decodes the 4x-oversampled RADIAN receive stream to extract raw data bytes.
 //
 // RADIAN Protocol Serial Encoding:
 // ---------------------------------
-// Each data byte is transmitted with:
+// Plain NRZ at 2.4 kbps (no Manchester). Each data byte is transmitted with:
 // - 1 start bit (0)
 // - 8 data bits (LSB first)
-// - 3 stop bits (111)
+// - stop bits (1): the meter sends 2 plus a short idle; we send 3
 //
-// Additionally, each bit is oversampled 4x for noise immunity:
-// - Logical '1' → transmitted as 0xF0 (1111 0000 in binary)
-// - Logical '0' → transmitted as 0x0F (0000 1111 in binary)
-//
-// Example: Byte 0xA5 (10100101) would be transmitted as:
-// Start bit 0 → 0x0F
-// Bit 0 (1)   → 0xF0
-// Bit 1 (0)   → 0x0F
-// Bit 2 (1)   → 0xF0
-// ...and so on
-// Stop bits 111 → 0xF0 0xF0 0xF0
+// The receiver samples at 9.6 kbps, so each bit on air arrives as about four
+// equal samples. The oversampling is ours, not part of the signal.
 //
 // This function:
 // 1. Detects bit polarity changes to identify logical bits
@@ -1507,7 +1498,7 @@ struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size)
 // 3. Extracts data bits and discards start/stop bits
 // 4. Reverses bit order (LSB first → MSB first for normal byte representation)
 //
-// Remove the start- and stop-bits in the bitstream, also decode oversampled bit 0xF0 => 1,0
+// Remove the start- and stop-bits in the bitstream (each bit is ~4 samples)
 // 01234567 ###01234 567###01 234567## #0123456 (# -> Start/Stop bit)
 // is decoded to:
 // 76543210 76543210 76543210 76543210
@@ -1645,11 +1636,13 @@ int receive_radian_frame(int size_byte, int rx_tmo_ms, uint8_t *rxBuffer, int rx
 {
   uint8_t l_byte_in_rx = 0;
   uint16_t l_total_byte = 0;
-  // On-air framing per byte is 1 start + 8 data + 3 stop = 12 bits (see
-  // encode2serial_1_3). The previous (8 + 3) = 11-bit estimate under-counted the
-  // raw capture length, so the hard cap l_expected_bytes stopped ~60 raw bytes
-  // early and the last ~4 decoded bytes (13th history month + CRC trailer) were
-  // lost. (8 + 4) = 12 bits sizes the capture to cover the whole frame.
+  // The capture is sized for 12 bits per byte (1 start + 8 data + 3 stop, as in
+  // encode2serial_1_3). The meter itself sends about 11.26 bit times per byte
+  // (2 stop bits plus a short idle), so 12 leaves a margin. The previous
+  // (8 + 3) = 11-bit estimate under-counted the raw capture length, so the hard
+  // cap l_expected_bytes stopped ~60 raw bytes early and the last ~4 decoded
+  // bytes (13th history month + CRC trailer) were lost. (8 + 4) = 12 bits sizes
+  // the capture to cover the whole frame.
   uint16_t l_radian_frame_size_byte = ((size_byte * (8 + 4)) / 8) + 1;
   int l_tmo = 0;
   int l_Rssi_dbm;
@@ -1739,12 +1732,10 @@ int receive_radian_frame(int size_byte, int rx_tmo_ms, uint8_t *rxBuffer, int rx
   // IMPORTANT: 8x Oversampling Does NOT Help
   // =========================================
   // Attempted 8x oversampling (19.2 kbps) on 2026-01-01, but it made results WORSE.
-  // Reason: The meter transmits with 4x-oversampled encoding built-in.
-  // When RX rate is 8x, we over-sample the already 4x-encoded bits,
-  // causing bit boundary detection to fail (misaligned by 2x).
+  // Reason: radian_decode_4bitpbit() divides each run of equal samples by four,
+  // so it only works at exactly 4 samples per bit. The signal itself is plain
+  // NRZ at 2.4 kbps; sampling at 19.2 kbps would need a different decoder.
   //
-  // This is a fundamental limitation: You can't improve 4x-encoded data
-  // by sampling faster - the encoding format itself is fixed by the meter.
   // Better approaches to improve frame quality:
   // - Wider RX bandwidth (tradeoff: more noise)
   // - Better sync detection/alignment logic
@@ -1894,17 +1885,16 @@ int receive_radian_frame(int size_byte, int rx_tmo_ms, uint8_t *rxBuffer, int rx
 
    Data Encoding:
    --------------
-   The RADIAN protocol uses 4-bit-per-bit oversampling:
-   - Each logical '1' is transmitted as 0xF0 (1111 0000)
-   - Each logical '0' is transmitted as 0x0F (0000 1111)
-   - This provides noise immunity and clock recovery
+   Plain NRZ at 2.4 kbps (no Manchester). The receiver samples at 9.6 kbps,
+   so each bit arrives as about four equal samples; that oversampling is a
+   receiver technique, not part of the signal.
 
    Serial Frame Format:
    - Start bit: 0 (1 bit)
    - Data: LSB first (8 bits)
-   - Stop bits: 111 (3 bits)
+   - Stop bits: 1s (the meter sends 2 plus a short idle; we send 3)
 
-   The decode_4bitpbit_serial() function reverses this encoding to extract the original data.
+   The decode_4bitpbit_serial() function recovers the original bytes from the samples.
 */
 
 /*

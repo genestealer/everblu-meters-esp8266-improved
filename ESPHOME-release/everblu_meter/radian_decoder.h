@@ -24,10 +24,9 @@ extern "C" {
  * @brief Decode a RADIAN 4-bit-per-bit oversampled bitstream into raw bytes.
  *
  * The CC1101 is configured to receive at 9.6 kbps so that every logical bit
- * transmitted at 2.4 kbps is represented by four consecutive samples.  Each
- * logical '1' arrives as 0xF0 (four 1s then four 0s) and each logical '0' as
- * 0x0F.  Each byte in the stream is framed with 1 start bit (0) and 3 stop
- * bits (111), LSB-first.
+ * transmitted at 2.4 kbps (plain NRZ) is represented by four consecutive
+ * equal samples. Each byte in the stream is framed with 1 start bit (0),
+ * 8 data bits LSB-first and stop bits (1): the meter sends 2 plus a short idle.
  *
  * @param rx_buf      Raw bytes read from the CC1101 RX FIFO (oversampled stream).
  * @param rx_len      Number of bytes in rx_buf.

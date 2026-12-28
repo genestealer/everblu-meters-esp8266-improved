@@ -42,6 +42,7 @@ Releases are created manually by tagging commits with version tags matching `v*.
 
 ### Fixed
 
+- Code comments and `docs/FRAME_VALIDATION.md` said the meter sends each bit as `0xF0` or `0x0F` with 3 stop bits. The signal is plain NRZ at 2.4 kbps and the meter sends 2 stop bits; the four samples per bit come from our 9.6 kbps receiver. `docs/LEGAL_NOTICE.md` no longer suggests Manchester encoding. Comments and docs only; the code is unchanged.
 - Restore ESPHome 2026.1/2026.2 compilation by using the API state-subscription query available before 2026.3. Home Assistant readiness still requires a state subscription, not just an API connection.
 - Skip Codecov uploads when no token is configured.
 - Drop the unused `pull-requests: write` permission from `memory-and-size.yml` and `security-events: write` from `dependency-check.yml`.
