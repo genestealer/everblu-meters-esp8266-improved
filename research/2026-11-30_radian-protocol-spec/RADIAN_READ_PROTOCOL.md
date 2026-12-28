@@ -106,7 +106,7 @@ The exchange:
 
 1. **Wake-up.** The reader sends continuous `0x55` (alternating bits) for about 2 s. Our default is 616 bytes (4928 bits, about 2.05 s), the figure given in C1. The module listens for 10 ms every 2 s [verified: P1]. The Itron radio unit can be told to use 2.0, 2.5 or 3.0 s [verified: apps].
 2. **Request.** Straight after the wake-up comes the synchronisation sequence (`0101`, 34 zeros, 34 ones), then the request frame (section 4) [observed: our firmware, C1].
-3. **Meter acknowledgement.** An 18-byte frame (envelope and CRC, no payload, control byte `0x06`). It ends about 190 ms after the request ends [observed: our captures, C3, 2016 capture].
+3. **Meter acknowledgement.** An 18-byte frame (envelope and CRC, no payload, control byte `0x06`) [observed: 2016 capture, C1]. Our firmware waits for it but never decodes it, so its contents on our meters are [unconfirmed]. It ends about 190 ms after the request ends [observed: our captures, C3].
 4. **Data.** About 110 ms later the meter sends the reply. A 124-byte reply lasts about 582 ms [observed: our captures, C3].
 5. **Reader acknowledgement.** The real handheld sends an 18-byte acknowledgement (control byte `0x06`, bytes 14 and 15 `00 0A`) after the data frame [observed: 2016 capture]. Our firmware does not. Reads work without it [observed: our captures]. Whether leaving it out has any effect on the meter is [unconfirmed].
 
@@ -126,7 +126,7 @@ The Itron radio unit builds and checks the envelope, so the apps never see bytes
 | Byte | Size | Request (reader to meter) | Reply (meter to reader) | Status |
 | --- | --- | --- | --- | --- |
 | 0 | 1 | Length L: every byte including this one and the CRC | Same | observed: C1, C2, our captures |
-| 1 | 1 | Control: `0x10` | `0x11` for data, `0x06` for an acknowledgement | observed: C1, C2, 2016 capture |
+| 1 | 1 | Control: `0x10` | `0x11` for data, `0x06` for an acknowledgement | observed: C1, 2016 capture; C2 (`0x11` only) |
 | 2 to 7 | 6 | Meter address (2.1) | Reader address, echoed | observed |
 | 8 to 13 | 6 | Reader address (2.3) | Meter address | observed |
 | 14 | 1 | `0x00` | `0x00` | observed |
@@ -135,7 +135,7 @@ The Itron radio unit builds and checks the envelope, so the apps never see bytes
 | L-2, L-1 | 2 | CRC, least significant byte first | Same | observed |
 
 - **Byte 15.** All 88 handheld requests in the 2016 capture have `00 0A` in bytes 14 and 15, followed by the command `0x40`, as our firmware sends [observed: 2016 capture]. An earlier description of that capture gave `00 28`: that is the same bits read two positions off (`0x0A` shifted left by two). In replies byte 15 varies: `0x0A` in most 2016 data frames and acknowledgements, `0x01` in every data frame from our meters and in five 2016 data frames from newer serials, `0x06` in four 2016 acknowledgements and `0x0B` in a Sontex reply [observed: 2016 capture, our captures, C2]. What byte 15 means is [unconfirmed]. A reader should not check it.
-- **Byte 1.** C1 calls it a control byte. The values `0x10`, `0x06` and `0x11` are also seen from a Sontex meter (C2), so they look like RADIAN link-layer codes rather than Itron's own. No other value is known [unconfirmed].
+- **Byte 1.** C1 calls it a control byte. The 2016 capture shows `0x10` in requests, `0x06` in acknowledgements and `0x11` in data frames. A Sontex reply also carries `0x11` (C2), so these look like RADIAN link-layer codes rather than Itron's own. No other value is known [unconfirmed].
 - **Lengths.** `0x40` request 19 bytes (`0x13`); `0x70` request 29 bytes (`0x1D`); acknowledgement 18 bytes (`0x12`); full `0x40` reply 124 bytes (`0x7C`); frame 8 reply 139 bytes (`0x8B`). Other reply lengths are in 6.3.
 
 ### 4.2 CRC
@@ -607,6 +607,7 @@ So `0xFF` does not mean "not reported". It is one value of an age-dependent "pas
 ## 12. Open questions
 
 - What bytes 1, 14 and 15 of the envelope mean beyond the values seen (4.1).
+- What the meter's acknowledgement contains on our meters (section 3).
 - Whether the meter checks the reader address (2.3) and whether a Pulse module answers a request addressed with `0x45` (2.2).
 - How much timing slack the meter allows between the end of a request and the start of its reply.
 - Whether leaving out the reader's final acknowledgement has any effect on the meter (section 3).
