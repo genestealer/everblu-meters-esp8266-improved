@@ -942,8 +942,8 @@ void MeterReader::publishReconnectState()
         // The radio-state sensor is shared, so another meter's read counts as well.
         const char *radioState = scanning ? "Frequency Scanning" : (s_readersReading > 0 ? "Reading" : "Idle");
         const bool ready = !scanning && !reading;
-        LOG_D("everblu_meter", "Reconnect: radio state %s, %s", radioState,
-              ready ? "status Ready, error None" : "status and error kept");
+        LOG_D("everblu_meter", "Reconnect: radio state %s, status Ready and error None published: %d", radioState,
+              ready);
         m_publisher->publishRadioState(radioState);
         if (ready)
         {
