@@ -144,6 +144,16 @@ def test_frames_in_a_scan_log_never_overwrite_the_fixture_lists(tmp_path):
     assert "existing|" in fixtures.read_text(encoding="utf-8")
     assert (tmp_path / "curves" / "meter_b.csv").exists()
 
+    # With --append the frames are added after the existing ones.
+    args[args.index("meter_b")] = "meter_c"
+    run = subprocess.run(
+        [*args, "--append"], check=False, capture_output=True, text=True
+    )
+    assert run.returncode == 0, run.stderr
+    lines = fixtures.read_text(encoding="utf-8").splitlines()
+    assert lines[1].startswith("existing|")
+    assert lines[2].startswith("meter_c_001|10 01 02")
+
 
 def test_a_scan_curve_does_not_record_the_log_file_name():
     csv = emf.to_scan_curve_csv(emf.collect_scan_steps(MQTT_LOG))
