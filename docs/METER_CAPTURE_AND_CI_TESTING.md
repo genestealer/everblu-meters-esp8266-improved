@@ -96,6 +96,29 @@ The replay tests validate each captured frame for:
 `test_replay_meter_fixtures` starts from decoded bytes; `test_replay_raw_meter_fixtures`
 starts from the raw oversampled buffer and runs decode + CRC + parse.
 
+`test_mutation.cpp` then corrupts every capture thousands of times (bit errors,
+bursts, sample slips, truncation, noise) and checks that no corruption becomes
+a wrong reading. Each new capture widens that net too.
+
+### Scan curves (frequency behaviour)
+
+A deep scan logs one line per step, with or without `debug_cc1101`:
+
+```text
+Scan 433.898407 MHz: reads=158 RSSI=-59 FREQEST=-1
+```
+
+Add `--scan-output` to turn those into a scan-curve CSV:
+
+```powershell
+python scripts/extract-meter-fixture.py --input scan.log --scan-output test/fixtures/scan_curves --name-prefix home_2026-12-28_deep_scan
+```
+
+The host tests build a simulated meter from every curve in that folder and run
+the firmware's deep and recovery scans against it, including a meter that has
+drifted up to 95 kHz since its last read. See
+[test/fixtures/scan_curves/README.md](../test/fixtures/scan_curves/README.md).
+
 ## 4) Automatic GitHub testing
 
 Workflow:
@@ -117,3 +140,36 @@ pio test -e native_cc1101 -v
 - No meter hardware is required in CI.
 - Add more captures over time to protect against parser regressions.
 - Keep only non-sensitive data in committed logs/fixtures.
+
+## Capture campaign
+
+The fixtures come from three meters on good days, so the most useful new
+captures are the ones that look different. Raw frames and scan curves are
+physical-layer data: they stay valid through the planned rewrites of the parser
+and decoder, which is when they matter most.
+
+What to capture, roughly in order of value:
+
+1. **Deep scans** on any meter, as scan curves. Each one shows a real band, how
+   often frames are lost inside it and how the meter reacts to the scan's
+   order of requests.
+2. **Reads at the edge of the band**: tune a few kHz inside each end of the
+   band a scan found and read with `debug_cc1101` on. These give real marginal
+   frames, the kind the decoder and CRC most need testing against.
+3. **Other meters**: gas meters, Cyble Basic, older firmware, meters that read
+   only intermittently.
+4. **Ordinary reads at other times of day** and in other weather, from your own
+   meters.
+
+Every read wakes the meter and uses some of its battery, so keep captures to
+the scans and reads you need, inside the meter's wake window.
+
+Before committing a capture from someone else:
+
+- Check that they posted the log publicly or agreed to its use, and credit them
+  by GitHub handle in the fixture's comment.
+- Remove serial numbers, addresses and anything else that identifies the meter
+  or its owner from the comments you add. Scan curves hold no identity. Raw and
+  decoded frames are the meter's own reply and can carry its identity, so
+  commit them only with the owner's agreement.
+- Note the firmware version and anything unusual about the log.
