@@ -10,12 +10,14 @@ on:
       - test/fixtures/**
       - test/native_esphome/**
       - test/native_fakes.*
+      - test/simulated_meter.h
       - test/native_shims/**
       - test/test_native_cc1101_link/**
       - test/test_native_esphome_publisher/**
       - test/test_native_meter_fixtures/**
       - test/test_native_meter_reader/**
       - test/test_embedded_unit/**
+      - scripts/native_sanitizers.py
       - .github/workflows/coverage.yml
   pull_request:
     types: [opened, reopened, synchronize, ready_for_review]
@@ -26,12 +28,14 @@ on:
       - test/fixtures/**
       - test/native_esphome/**
       - test/native_fakes.*
+      - test/simulated_meter.h
       - test/native_shims/**
       - test/test_native_cc1101_link/**
       - test/test_native_esphome_publisher/**
       - test/test_native_meter_fixtures/**
       - test/test_native_meter_reader/**
       - test/test_embedded_unit/**
+      - scripts/native_sanitizers.py
       - .github/workflows/coverage.yml
   workflow_dispatch:
 
@@ -119,3 +123,37 @@ jobs:
           files: coverage.xml
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: true
+
+  sanitizers:
+    # The [env:native] suites again under AddressSanitizer and UBSan, so an
+    # out-of-bounds access or undefined behaviour fails the run instead of
+    # passing by luck. The seeded mutation tests feed the decoder and parser
+    # thousands of damaged buffers, which is where this matters most. Kept apart
+    # from the coverage job: gcov and ASan together only slow both down.
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    name: Host tests under sanitisers
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache PlatformIO
+        uses: actions/cache@v6
+        with:
+          path: ~/.platformio
+          key: ${{ runner.os }}-pio-native-${{ hashFiles('**/platformio.ini') }}
+          restore-keys: |
+            ${{ runner.os }}-pio-native-
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Install PlatformIO
+        run: |
+          python -m pip install --upgrade pip
+          pip install --upgrade platformio
+
+      - name: Run native tests with ASan and UBSan
+        run: pio test -e native_asan -v

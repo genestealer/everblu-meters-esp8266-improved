@@ -135,6 +135,10 @@ pio test -e native_cc1101 -v
 
 (plus the `native_cc1101_debug` and `native_cc1101_legacy` variants, for coverage).
 
+A second job in the same workflow runs `pio test -e native_asan -v`: the
+`native` suites under AddressSanitizer and UBSan. The extractor's own tests
+(`tests/scripts/`) run in `.github/workflows/ci-scripts.yml`.
+
 ## Notes
 
 - No meter hardware is required in CI.
