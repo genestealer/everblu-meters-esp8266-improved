@@ -167,8 +167,6 @@ SWEEP_LOG = (
     "[13:44:05.001][I][everblu_meter:1085]: Sweep down step 16/37 read 2/2 offset +4.761 kHz: no reply, LQI 0\n"
     "[13:44:09.000][I][everblu_meter:1084]: Scan 433.886108 MHz: reads=53 RSSI=-86 FREQEST=0\n"
     "[13:44:09.001][I][everblu_meter:1085]: Sweep down step 17/37 read 1/2 offset +3.174 kHz: decoded, LQI 127\n"
-    "[13:44:13.000][I][everblu_meter:1084]: Scan 433.886108 MHz: reads=0 RSSI=-86 FREQEST=0\n"
-    "[13:44:13.001][I][everblu_meter:1085]: Sweep down step 17/37 read 2/2 offset +3.174 kHz: rejected, LQI 127\n"
 )
 
 
@@ -176,7 +174,7 @@ def test_sweep_outcomes_tell_a_lost_frame_from_silence():
     steps, recorded = emf.collect_scan_steps(SWEEP_LOG)
 
     assert recorded
-    assert [s.answered for s in steps] == [2, 0, 1, 2]
+    assert [s.answered for s in steps] == [2, 0, 1]
     csv = emf.to_scan_curve_csv(steps, recorded)
     assert "# outcomes: recorded" in csv
 

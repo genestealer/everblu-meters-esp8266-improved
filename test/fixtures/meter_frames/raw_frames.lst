@@ -19,9 +19,8 @@ raw_259301_c|00 FF FF F0 FF 87 80 07 80 07 FC 00 00 00 00 3F E1 E1 E0 01 E1 FF 0
 # offsets up to +/- 28.6 kHz from their tuning, with the agent/freq-sweep build.
 # Names give the pass, step and read (see test/fixtures/scan_curves/). Most of
 # these are frames that arrived but failed the CRC (crc_valid=0): seven of M1's
-# parse to the right volume, so a few bits were wrong. The extractor reads
-# up01r1 as 3236125533 L; the CRC stops it and the firmware's plausibility check
-# in radian_parse_primary_data() would reject it as well. Their other columns
+# parse to the right volume, so a few bits were wrong, and up01r1 parses to
+# 3236125533 L, the corruption the CRC is there to stop. Their other columns
 # are recorded for reference only. The rest decoded at the edges of the sweep
 # or with the weakest links seen (LQI 1 and 5 on M3).
 # raw_257750_sweep_down16r1: offset +4.761 kHz, CRC failed, LQI 127
