@@ -12,6 +12,19 @@ Releases are created manually by tagging commits with version tags matching `v*.
 - Keep PR coverage explicit per release so branch-only work is auditable against merge history.
 - Add new versions below, not above this section.
 
+## [Unreleased]
+
+### Fixed
+
+- **ESPHome no longer loses a scheduled read to a read that is still retrying** ([#238](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/238)). When a manual or boot read was retrying through the whole scheduled minute, that day's scheduled read was dropped. It is now owed and runs once the retries end, as after a scan or a cooldown. The MQTT build already did this.
+- **MQTT: a confirmation read dropped by a scan no longer hides the next failure** ([#238](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/238)). With `MAX_RETRIES 1`, a manual scan started in the 2 seconds before a queued confirmation read left a flag set. The next failed sequence was then left out of `failed_reads`.
+- **ESPHome with several meters: CC1101 Connected stays off once any meter finds the radio dead** ([#238](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/238)). Each meter kept its own copy of the radio state, so after one meter's scan found the radio dead a Home Assistant reconnect let another meter publish Idle and CC1101 Connected turned back on. The meters now share one radio state, like the sensor.
+- **ESPHome with several meters: a reconnect while one meter is between retries no longer shows the radio as Idle** ([#238](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/238)). The CC1101 State sensor is shared, so an idle meter republishing after the busy one replaced Reading with Idle until the next attempt. It now shows Reading while any meter's read is in progress. Each meter's own status, error and Active Reading are unchanged.
+
+### Changed
+
+- **The ESPHome reconnect states are chosen by the meter reader** ([#238](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/238)). `MeterReader::publishReconnectState()` picks what a Home Assistant reconnect publishes (radio state, status, error and Active Reading), so host tests now cover a reconnect during a scan and during retries. No change in behaviour.
+
 ## [v3.7.0] - 2026-12-28
 
 ### AI Metadata
