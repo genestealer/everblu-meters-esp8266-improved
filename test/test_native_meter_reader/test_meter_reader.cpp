@@ -1846,6 +1846,6 @@ void test_a_scan_requested_while_retries_are_pending_is_ignored(void)
 
     TEST_ASSERT_FALSE(FrequencyManager::isScanInProgress());
     TEST_ASSERT_FALSE(reader.isScanInProgress());
-    TEST_ASSERT_FALSE(g_publisher.sawStatus("Frequency scan running"));
+    TEST_ASSERT_FALSE(g_publisher.sawStatus("Deep frequency scan running"));
     TEST_ASSERT_EQUAL(before, (int)fakeRadio().calls.size());
 }

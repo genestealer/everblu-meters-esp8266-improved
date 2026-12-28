@@ -6,7 +6,7 @@
  * FREQEST proportional to the tuning error. That is a convenient shape for
  * unit tests but not a measured one. Real scans (test/fixtures/scan_curves/)
  * show much wider bands, intermittent misses inside the band, a FREQEST that
- * may carry no information at all, and meters that stop answering after the
+ * may carry no information at all and meters that stop answering after the
  * request frequency jumps too far from where they last answered.
  *
  * SimulatedMeter takes those properties from a recorded scan curve:
@@ -192,7 +192,7 @@ public:
         }
         m_noiseRssi = noise.empty() ? -90 : median(noise);
         const int heardRssi = answeredRssi.empty() ? m_noiseRssi : median(answeredRssi);
-        const int heardThreshold = (heardRssi + m_noiseRssi) / 2;
+        m_heardThreshold = (heardRssi + m_noiseRssi) / 2;
 
         int answered = 0;
         int heardNotDecoded = 0;
@@ -202,7 +202,7 @@ public:
                 continue;
             if (p.answered)
                 answered++;
-            else if (p.rssi >= heardThreshold)
+            else if (p.rssi >= m_heardThreshold)
                 heardNotDecoded++;
         }
         m_decodeRate = answered ? (double)answered / (double)(answered + heardNotDecoded) : 0.0;
@@ -214,6 +214,13 @@ public:
     float bandCentre() const { return (bandLow() + bandHigh()) / 2.0f; }
     double decodeRate() const { return m_decodeRate; }
     int requests() const { return m_requests; }
+
+    /// True when a recorded step shows the meter transmitted: it decoded, or
+    /// its RSSI is nearer the answered steps than the noise floor.
+    bool transmittedIn(const ScanCurvePoint &p) const { return p.answered || p.rssi >= m_heardThreshold; }
+
+    /// Set where the meter last answered, for replaying a capture step by step.
+    void setLastAnswered(float frequency) { m_lastAnswered = frequency; }
 
     /// Move the whole band, as day-to-day crystal drift does. The meter's
     /// memory of where it last answered moves with it.
@@ -306,6 +313,7 @@ private:
     float m_shift = 0.0f;
     float m_lastAnswered = NAN;
     int m_noiseRssi;
+    int m_heardThreshold;
     double m_decodeRate;
     int m_requests = 0;
 };

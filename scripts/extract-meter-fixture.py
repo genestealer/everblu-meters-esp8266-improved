@@ -30,6 +30,7 @@ import argparse
 from dataclasses import dataclass
 import pathlib
 import re
+import sys
 
 # Matches hex dump offset lines in both formats:
 #   MQTT:     [000-015]: 7C 44 ...
@@ -347,12 +348,12 @@ def collect_scan_steps(log_text: str) -> list[ScanStep]:
     return steps
 
 
-def to_scan_curve_csv(steps: list[ScanStep], source: str) -> str:
+def to_scan_curve_csv(steps: list[ScanStep]) -> str:
     lines = [
-        f"# source: {source}",
-        "# Fill in where the meter came from, the firmware version and anything",
-        "# unusual, then see test/fixtures/scan_curves/README.md for the optional",
-        "# silent_below_last_khz / silent_above_last_khz keys.",
+        "# source: who the meter belongs to (GitHub handle), where the log was posted",
+        "# firmware: version or commit",
+        "# Note anything unusual, then see test/fixtures/scan_curves/README.md for",
+        "# the optional silent_below_last_khz / silent_above_last_khz keys.",
         SCAN_CURVE_COLUMNS,
     ]
     for i, s in enumerate(steps, start=1):
@@ -396,7 +397,8 @@ def main() -> int:
         "--scan-output",
         default=None,
         help="Directory for a scan-curve CSV (<name-prefix>.csv) built from the "
-        "frequency-scan steps in the log, e.g. test/fixtures/scan_curves",
+        "frequency-scan steps in the log, e.g. test/fixtures/scan_curves. Frame "
+        "dumps in the same log are only added to the fixture lists with --append",
     )
     args = parser.parse_args()
 
@@ -428,15 +430,29 @@ def main() -> int:
                 f"{scan_path} already exists; choose another --name-prefix"
             )
         scan_path.parent.mkdir(parents=True, exist_ok=True)
-        scan_path.write_text(
-            to_scan_curve_csv(scan_steps, input_path.name), encoding="utf-8"
-        )
+        scan_path.write_text(to_scan_curve_csv(scan_steps), encoding="utf-8")
         answered = sum(s.answered for s in scan_steps)
         print(
             f"Extracted {len(scan_steps)} scan step(s), {answered} answered, into {scan_path}"
         )
+    elif args.scan_output:
+        print(
+            "WARNING: no frequency-scan steps ('Scan ... MHz: reads=...') in the log; "
+            "no scan curve written",
+            file=sys.stderr,
+        )
 
     if not frames:
+        return 0
+
+    # A scan log taken with debug_cc1101 also holds the frames of ordinary
+    # reads. Writing those over the committed fixture lists would quietly
+    # replace them, so with --scan-output they are only ever appended.
+    if args.scan_output and not args.append:
+        print(
+            f"Found {len(frames)} decoded frame(s) as well; not written. "
+            "Run again with --append to add them to the fixture lists."
+        )
         return 0
 
     out_path = pathlib.Path(args.output)

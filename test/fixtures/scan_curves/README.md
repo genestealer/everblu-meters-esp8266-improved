@@ -12,7 +12,9 @@ python scripts/extract-meter-fixture.py --input scan.log --scan-output test/fixt
 
 Then edit the comment lines at the top of the new file: who the meter belongs to (a GitHub handle or "maintainer", never a serial or address), where the log was posted, the firmware version and anything unusual about the scan.
 
-Before committing a log from someone else, check that it was posted publicly or that they agreed, and that the CSV holds no serial numbers. The extractor writes only frequency, RSSI, FREQEST and whether the step decoded.
+If the log also holds decoded frames (with `debug_cc1101` on, every ordinary read prints one), the extractor reports them but does not write them. Add `--append` to add them to `test/fixtures/meter_frames/`; without it they could overwrite the committed lists.
+
+Before committing a log from someone else, check that it was posted publicly or that they agreed, and that the CSV holds no serial numbers. The extractor writes only the time, frequency, RSSI, FREQEST and whether each step decoded, plus comment lines for you to fill in. It does not copy the log's file name.
 
 ## Format
 
@@ -47,4 +49,4 @@ The band runs from the lowest to the highest frequency that answered. Inside it,
 
 | File | Meter | Notes |
 | --- | --- | --- |
-| `rommess_2026-09-22_deep_scan.csv` | rommess (#158), water | Band of at least 37 kHz, FREQEST always -1, silent more than about 8 kHz below the last answer |
+| `rommess_2026-09-22_deep_scan.csv` | rommess (#158), water | Band of at least 36.5 kHz, FREQEST always -1, silent more than about 8 kHz below the last answer |

@@ -60,7 +60,7 @@ def test_scan_steps_logged_before_the_clock_is_set_have_no_time():
 
 
 def test_scan_curve_csv_has_the_columns_the_host_tests_read():
-    csv = emf.to_scan_curve_csv(emf.collect_scan_steps(MQTT_LOG), "capture.log")
+    csv = emf.to_scan_curve_csv(emf.collect_scan_steps(MQTT_LOG))
     rows = [line for line in csv.splitlines() if not line.startswith("#")]
 
     assert rows[0] == "seq,time_s,frequency_mhz,answered,rssi_dbm,freqest"
@@ -110,3 +110,41 @@ def test_a_log_with_only_scan_steps_writes_a_curve_and_will_not_overwrite_it(
     second = subprocess.run(args, check=False, capture_output=True, text=True)
     assert second.returncode != 0
     assert "already exists" in second.stderr
+
+
+def test_frames_in_a_scan_log_never_overwrite_the_fixture_lists(tmp_path):
+    # With debug_cc1101 on, a scan log also holds the frames of ordinary reads.
+    # Without --append they must be left out, not written over the lists.
+    frame = (
+        "[I][everblu_meter:1]: [CC1101] Full hex dump of decoded frame (16 bytes):\n"
+        "[I][everblu_meter:2]: [000-015]: 10 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F\n"
+    )
+    log = tmp_path / "scan.log"
+    log.write_text(ESPHOME_LOG + frame, encoding="utf-8")
+    fixtures = tmp_path / "fixtures.lst"
+    fixtures.write_text("# header\nexisting|00|1|2|3|4|5|0|1\n", encoding="utf-8")
+    args = [
+        sys.executable,
+        str(SCRIPT),
+        "--input",
+        str(log),
+        "--scan-output",
+        str(tmp_path / "curves"),
+        "--name-prefix",
+        "meter_b",
+        "--output",
+        str(fixtures),
+        "--raw-output",
+        str(tmp_path / "raw.lst"),
+    ]
+
+    run = subprocess.run(args, check=False, capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+    assert "--append" in run.stdout
+    assert "existing|" in fixtures.read_text(encoding="utf-8")
+    assert (tmp_path / "curves" / "meter_b.csv").exists()
+
+
+def test_a_scan_curve_does_not_record_the_log_file_name():
+    csv = emf.to_scan_curve_csv(emf.collect_scan_steps(MQTT_LOG))
+    assert "scan.log" not in csv and "capture" not in csv

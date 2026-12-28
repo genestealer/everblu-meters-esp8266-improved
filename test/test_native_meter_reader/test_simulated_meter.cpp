@@ -21,6 +21,8 @@ namespace
 {
     constexpr float BASE = 433.82f;
     constexpr float WIDE_ACQUISITION_MHZ = 0.150f; // FrequencyManager's wide sweep, either side of base
+    constexpr float LOCAL_SWEEP_MHZ = 0.020f;      // The recovery scan's first sweep, either side of the tuning
+    constexpr float MAX_OFFSET_MHZ = 0.200f;       // Largest calibration that can be stored
     constexpr int SEEDS = 20;
 
     // Each request wakes the meter and costs it battery. A deep scan is
@@ -86,15 +88,20 @@ void test_simulated_meter_matches_its_capture(void)
         SimulatedMeter meter(curve, 1);
         TEST_ASSERT_TRUE_MESSAGE(meter.hasBand(), curve.name.c_str());
         TEST_ASSERT_TRUE_MESSAGE(meter.decodeRate() > 0.0 && meter.decodeRate() <= 1.0, curve.name.c_str());
-        for (const ScanCurvePoint &p : curve.points)
+
+        // Replay the capture in order. Wherever the meter transmitted, the
+        // model must transmit too; wherever it stayed silent, the model's band
+        // or silence rule must explain it.
+        for (size_t i = 0; i < curve.points.size(); i++)
         {
-            if (p.frequency < meter.bandLow() || p.frequency > meter.bandHigh())
-            {
-                char msg[96];
-                snprintf(msg, sizeof(msg), "%s: %.6f MHz is outside the band but answered", curve.name.c_str(),
-                         p.frequency);
-                TEST_ASSERT_FALSE_MESSAGE(p.answered, msg);
-            }
+            const ScanCurvePoint &p = curve.points[i];
+            char msg[128];
+            snprintf(msg, sizeof(msg), "%s: step %u at %.6f MHz %s in the capture but not in the model",
+                     curve.name.c_str(), (unsigned)(i + 1), p.frequency,
+                     meter.transmittedIn(p) ? "transmitted" : "was silent");
+            TEST_ASSERT_EQUAL_MESSAGE(meter.transmittedIn(p), meter.wouldTransmit(p.frequency), msg);
+            if (p.answered)
+                meter.setLastAnswered(p.frequency);
         }
     }
 }
@@ -136,7 +143,7 @@ void test_simulated_meter_recovery_scan_follows_the_band_between_days(void)
         int most = 0;
         for (float drift : drifts)
         {
-            for (int seed = 1; seed <= SEEDS / 2; seed++)
+            for (int seed = 1; seed <= SEEDS; seed++)
             {
                 SimulatedMeter meter(curve, (uint64_t)seed);
 
@@ -157,11 +164,17 @@ void test_simulated_meter_recovery_scan_follows_the_band_between_days(void)
                 snprintf(what, sizeof(what), "%s, drift %+.0f kHz, seed %d", curve.name.c_str(), drift * 1000.0f,
                          seed);
 
-                // The wide acquisition only covers base +/- 150 kHz, although
-                // calibrations up to +/- 200 kHz can be stored. A band that has
-                // drifted wholly outside it cannot be found; the scan must then
-                // say so and leave the radio on yesterday's tuning.
-                if (meter.bandLow() > BASE + WIDE_ACQUISITION_MHZ || meter.bandHigh() < BASE - WIDE_ACQUISITION_MHZ)
+                // The recovery scan sweeps 20 kHz either side of yesterday's
+                // tuning, then base +/- 150 kHz, although calibrations up to
+                // +/- 200 kHz can be stored. A band that has drifted out of
+                // both cannot be found; the scan must then say so and leave
+                // the radio on yesterday's tuning.
+                const float localLow = std::max(yesterday - LOCAL_SWEEP_MHZ, BASE - MAX_OFFSET_MHZ);
+                const float localHigh = std::min(yesterday + LOCAL_SWEEP_MHZ, BASE + MAX_OFFSET_MHZ);
+                const bool inLocal = meter.bandHigh() >= localLow && meter.bandLow() <= localHigh;
+                const bool inWide =
+                    meter.bandHigh() >= BASE - WIDE_ACQUISITION_MHZ && meter.bandLow() <= BASE + WIDE_ACQUISITION_MHZ;
+                if (!inLocal && !inWide)
                 {
                     TEST_ASSERT_TRUE_MESSAGE(
                         FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::NotFound, what);

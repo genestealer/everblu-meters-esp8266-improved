@@ -318,6 +318,14 @@ void test_radian_parse_primary_time_rejection(void)
     make_test_buf(buf, sizeof(buf), 774431UL, 200, 200);
     TEST_ASSERT_FALSE(radian_parse_primary_data(buf, sizeof(buf), &out));
 
+    // The boundary: hour 24 does not exist, hour 23 does.
+    make_test_buf(buf, sizeof(buf), 774431UL, 24, 18);
+    TEST_ASSERT_FALSE(radian_parse_primary_data(buf, sizeof(buf), &out));
+    make_test_buf(buf, sizeof(buf), 774431UL, 6, 24);
+    TEST_ASSERT_FALSE(radian_parse_primary_data(buf, sizeof(buf), &out));
+    make_test_buf(buf, sizeof(buf), 774431UL, 23, 23);
+    TEST_ASSERT_TRUE(radian_parse_primary_data(buf, sizeof(buf), &out));
+
     // valid time values: frame accepted and values passed through unchanged
     make_test_buf(buf, sizeof(buf), 774431UL, 6, 18);
     TEST_ASSERT_TRUE(radian_parse_primary_data(buf, sizeof(buf), &out));

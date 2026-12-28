@@ -6,7 +6,7 @@
 # FREQEST was sampled at sync on this build, so it reads -1 throughout.
 # Verification reads 9.5 kHz below the last answer drew no reply at all
 # (noise-floor RSSI), and later probes put the limit at 7 to 9 kHz.
-# Reads 7.1 kHz below the last answer were heard but decoded only 3 of 6
+# Reads 7.1 kHz below the last answer were heard but decoded only 2 of 6
 # times; the simulated meter spreads such misses evenly across the band.
 # silent_below_last_khz: 8
 seq,time_s,frequency_mhz,answered,rssi_dbm,freqest

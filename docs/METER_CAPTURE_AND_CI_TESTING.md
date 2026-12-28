@@ -97,8 +97,9 @@ The replay tests validate each captured frame for:
 starts from the raw oversampled buffer and runs decode + CRC + parse.
 
 `test_mutation.cpp` then corrupts every capture thousands of times (bit errors,
-bursts, sample slips, truncation, noise) and checks that no corruption becomes
-a wrong reading. Each new capture widens that net too.
+bursts, sample slips, truncation, noise). Errors CRC-16 is guaranteed to catch
+must all be caught and heavier damage may only pass at the CRC's chance rate.
+Each new capture widens that net too.
 
 ### Scan curves (frequency behaviour)
 
@@ -116,7 +117,11 @@ python scripts/extract-meter-fixture.py --input scan.log --scan-output test/fixt
 
 The host tests build a simulated meter from every curve in that folder and run
 the firmware's deep and recovery scans against it, including a meter that has
-drifted up to 95 kHz since its last read. See
+drifted up to 95 kHz since its last read. A band that drifts out of reach of
+both the local sweep (20 kHz either side of the last tuning) and the wide one
+(base +/- 150 kHz) is not found; the test checks the scan then says so and
+keeps the old tuning. If the log also holds decoded frames, the extractor only
+adds them with `--append`. See
 [test/fixtures/scan_curves/README.md](../test/fixtures/scan_curves/README.md).
 
 ## 4) Automatic GitHub testing

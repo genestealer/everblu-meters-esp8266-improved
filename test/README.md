@@ -124,13 +124,15 @@ cooldowns are exercised instantly and deterministically. Nothing ever sleeps.
 
 The frequency-selective fake radio has an assumed shape: a 10 kHz window and a
 FREQEST that grows with the tuning error. Recorded scans look different. Meters
-answer over bands of 30 to 60 kHz, lose some frames inside them, may report the
-same FREQEST everywhere, and some stop answering when a request comes too far
+answer over bands of 30 to 60 kHz, lose some frames inside them and may report
+the same FREQEST everywhere. Some stop answering when a request comes too far
 below (or above) the frequency they last answered on.
 
 `test/simulated_meter.h` builds a meter from a recorded scan in
-`test/fixtures/scan_curves/`: the band, the decode rate inside it, RSSI and
-FREQEST, and the optional silence rules. `test_simulated_meter.cpp` runs the
+`test/fixtures/scan_curves/`: the band, the decode rate inside it, RSSI,
+FREQEST and the optional silence rules. A test replays each capture through the
+model step by step and checks it transmits exactly where the meter did.
+`test_simulated_meter.cpp` runs the
 real scans against every curve in that folder, so a new capture becomes a new
 scenario without any code. How to record and add a curve is in
 [`fixtures/scan_curves/README.md`](fixtures/scan_curves/README.md).
