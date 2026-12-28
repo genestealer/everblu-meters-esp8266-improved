@@ -153,14 +153,14 @@ jobs:
           fi
 
       - name: Upload firmware artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: firmware-esp32-${{ matrix.environment.name }}
           path: .pio/build/${{ matrix.environment.name }}/firmware.*
           retention-days: 30
 
       - name: Upload build logs and warnings
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: build-logs-esp32-${{ matrix.environment.name }}

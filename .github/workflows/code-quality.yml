@@ -107,7 +107,7 @@ jobs:
           cat cppcheck-summary.txt
 
       - name: Upload cppcheck results
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: cppcheck-results
@@ -163,7 +163,7 @@ jobs:
           fi
 
       - name: Upload formatting results
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: formatting-results

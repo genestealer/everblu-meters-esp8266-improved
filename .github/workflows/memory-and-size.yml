@@ -237,7 +237,7 @@ jobs:
           cat memory-full-report.md >> $GITHUB_STEP_SUMMARY
 
       - name: Upload memory report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: memory-report-${{ matrix.environment.name }}
@@ -255,7 +255,7 @@ jobs:
 
     steps:
       - name: Download all memory reports
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: memory-reports
 
