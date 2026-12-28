@@ -12,7 +12,27 @@ Releases are created manually by tagging commits with version tags matching `v*.
 - Keep PR coverage explicit per release so branch-only work is auditable against merge history.
 - Add new versions below, not above this section.
 
-## [Unreleased]
+## [v3.7.0] - 2026-12-28
+
+### AI Metadata
+
+```yaml
+release_type: minor
+base_branch: main
+release_branch: develop
+includes_prs: [164, 168, 190, 192, 213, 214, 215, 216, 217, 218, 219, 221, 222, 223, 226, 227, 228, 229, 232, 234]
+notable_superseded_work:
+  - "#192 shipped the ESPHome gas divisor while the Home Assistant guide still subtracted raw history units from the m³ volume; #217 corrected the guide and README and #219 added the tests and the counter fix before release"
+  - "the #208 review suggested deferring the MQTT scheduled read while retries run; it was held back because EspMQTTClient delayed calls could stall across the millis() wrap. It landed in #222 with wrap-safe delayed calls"
+  - "markdownlint-cli2 first fixed every Markdown file on commit; #213 made it manual and report-only; #215 turned the check back on once the repository was clean"
+  - "v3.6.1 was planned as a patch release; it was folded into v3.7.0 because develop also carried the new #200 options"
+scope_summary:
+  - "opt-in wake-up length and request stop bits for meters that do not answer (#200)"
+  - "ESPHome gas volume in m³ (#189) and ESPHome 2026.1/2026.2 support (#168)"
+  - "v3.6.0 review findings in the reader, scheduler and both builds (#208), MQTT delayed calls safe across the millis() wrap and ESPHome Last Error cleared after a good read"
+  - "CI gate, ESPHome release watch, Node 24 actions, fork-friendly CI and a test harness with mutation tests, sanitisers and simulated meters (#230 part 1)"
+  - "docs reorganised: archive, reference material by source, tracked research and third-party notices"
+```
 
 ### Added
 
@@ -50,13 +70,13 @@ Releases are created manually by tagging commits with version tags matching `v*.
 
 - **ESPHome Last Error now clears after a successful read.** The reader reset its own copy to `None` but never published it, so the sensor kept showing the last failure (for example a CRC error from a first attempt that a retry then fixed). The MQTT build already cleared it.
 - **`extract-meter-fixture.py` marked truncated frames CRC-valid.** When the length byte claimed more bytes than were decoded, the fixture recorded a CRC pass that the firmware never gives, so the replay test failed until the line was edited by hand. It now records a failure.
-- Code comments and `docs/FRAME_VALIDATION.md` said the meter sends each bit as `0xF0` or `0x0F` with 3 stop bits. The signal is plain NRZ at 2.4 kbps and the meter sends 2 stop bits; the four samples per bit come from our 9.6 kbps receiver. `docs/LEGAL_NOTICE.md` no longer suggests Manchester encoding. Comments and docs only; the code is unchanged.
-- Restore ESPHome 2026.1/2026.2 compilation by using the API state-subscription query available before 2026.3. Home Assistant readiness still requires a state subscription, not just an API connection.
-- Skip Codecov uploads when no token is configured.
-- Drop the unused `pull-requests: write` permission from `memory-and-size.yml` and `security-events: write` from `dependency-check.yml`.
-- Test the current repository and branch in the ESPHome git smoke test, including forks.
-- Make the component release script work with macOS sed.
-- ESPHome gas meters now report volume in m³ using `gas_volume_divisor` ([#189](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/189)). With the default divisor of 100, a reading of 81415 drops to 814.15 m³. Home Assistant treats the drop as a meter reset in long-term statistics, so the Energy dashboard shows one large jump at the update; correct that hour in Developer tools, Statistics. Remove any filter that already divides the reading.
+- **The RADIAN line coding is described as NRZ** ([#190](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/190)). Code comments and `docs/FRAME_VALIDATION.md` said the meter sends each bit as `0xF0` or `0x0F` with 3 stop bits. The signal is plain NRZ at 2.4 kbps and the meter sends 2 stop bits; the four samples per bit come from our 9.6 kbps receiver. `docs/LEGAL_NOTICE.md` no longer suggests Manchester encoding. Comments and docs only; the code is unchanged.
+- **ESPHome 2026.1 and 2026.2 compile again** ([#168](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/168)). The component now uses the API state-subscription query available before 2026.3. Home Assistant readiness still requires a state subscription, not just an API connection.
+- **CI works on forks** ([#167](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/167), [#164](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/164)): the Codecov upload is skipped when no token is configured.
+- **Unused workflow permissions removed** ([#164](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/164)): `pull-requests: write` from `memory-and-size.yml` and `security-events: write` from `dependency-check.yml`.
+- **The ESPHome git smoke test and the ESPHome watch install from the repository running them** ([#164](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/164)), at the branch under test, so a fork tests its own code.
+- **The component release script works with macOS sed** ([#164](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/164)).
+- **ESPHome gas meters report volume in m³** ([#189](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/189), [#192](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/192) by @RainGiving). The volume sensor now divides by `gas_volume_divisor`. Gas volumes default to 3 decimal places. With the default divisor of 100, a reading of 81415 drops to 814.15 m³. Home Assistant treats the drop as a meter reset in long-term statistics, so the Energy dashboard shows one large jump at the update; correct that hour in Developer tools, Statistics. Remove any filter that already divides the reading.
 - **Gas templates in the Home Assistant guide**: the `history` JSON stays in the meter's own units, so the gas section of `ESPHOME/docs/ESPHOME_HOME_ASSISTANT_INTEGRATION.md` now divides `current_month_usage` and `monthly_usage` by `gas_volume_divisor` and rounds to 3 decimal places. Without that, Last Month Total subtracted raw units from a volume in m³.
 - **`counter` in the ESPHome integration guide**: it was described as an alternative volume counter in L or m³. It is the meter's read counter, which wraps from 255 to 0.
 - **ESPHome compile on Windows for ESP32**: `src/core/utils.cpp` used `time()`, `localtime()` and `strftime()` without including `<time.h>`. On Linux ESPHome's precompiled header supplied it, but ESPHome skips that header on Windows, so `esphome compile` of an ESP32 config failed there.
