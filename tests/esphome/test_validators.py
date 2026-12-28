@@ -109,6 +109,34 @@ def test_reading_schedule_invalid(value):
         comp.validate_reading_schedule(value)
 
 
+# --- wakeup_duration and tx_stop_bits ------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("value", "expected_ms"),
+    [("2s", 2000), ("2.5s", 2500), ("3s", 3000), ("2500ms", 2500)],
+)
+def test_wakeup_duration_valid(value, expected_ms):
+    assert comp.validate_wakeup_duration(value).total_milliseconds == expected_ms
+
+
+@pytest.mark.parametrize("value", ["1s", "2.2s", "3.5s", "4s", "0ms", 2, "abc"])
+def test_wakeup_duration_invalid(value):
+    with pytest.raises(cv.Invalid):
+        comp.validate_wakeup_duration(value)
+
+
+@pytest.mark.parametrize(("value", "expected"), [(2, 2), (3, 3), ("2", 2)])
+def test_tx_stop_bits_valid(value, expected):
+    assert comp.validate_tx_stop_bits(value) == expected
+
+
+@pytest.mark.parametrize("value", [0, 1, 4, "x"])
+def test_tx_stop_bits_invalid(value):
+    with pytest.raises(cv.Invalid):
+        comp.validate_tx_stop_bits(value)
+
+
 # --- validate_pins -------------------------------------------------------
 
 

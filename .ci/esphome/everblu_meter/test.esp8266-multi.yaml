@@ -51,6 +51,9 @@ everblu_meter:
   - id: second_meter
     meter_code: "20-0259301"
     frequency: 433.84
+    # Per-meter transmit options: the first meter keeps the defaults.
+    wakeup_duration: 3s
+    tx_stop_bits: 2
     spi_id: ci_spi
     time_id: ci_time
     cs_pin: {number: GPIO15, allow_other_uses: true}
