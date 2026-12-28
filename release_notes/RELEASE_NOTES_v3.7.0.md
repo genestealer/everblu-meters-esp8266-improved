@@ -9,7 +9,7 @@ v3.6.1 was planned as a patch release with the fixes alone. It is folded into th
 - **Wake-up length and stop-bit options** (`wakeup_duration`, `tx_stop_bits`; `WAKEUP_DURATION_MS`, `TX_STOP_BITS`) for meters that never answer ([#200](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/200), [#156](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/156)). Off by default: with neither set, the device sends the same bytes as v3.6.0.
 - **ESPHome gas meters report m³** ([#189](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/189)). The volume sensor was 100 times too large.
 - **ESPHome 2026.1 and 2026.2 compile again.** Every ESPHome release from now on is also tested against `main` and `develop` before you update.
-- **Fixes from the v3.6.0 review** ([#208](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/208)) in the reader, the scheduler and both builds, including a held-up scheduled read that was taken twice. MQTT delayed calls could also stall after 49.7 days of uptime.
+- **Fixes from the v3.6.0 review** ([#208](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/208)) in the reader, the scheduler and both builds, including a held-up scheduled read that was taken twice. MQTT delayed calls also no longer stall after 49.7 days of uptime.
 - **ESPHome Last Error clears after a good read.** It used to keep the last failure, even after a retry succeeded.
 
 ## Wake-up length and stop bits
