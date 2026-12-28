@@ -1223,6 +1223,8 @@ void test_request_frame_starts_with_the_sync_pattern(void);
 void test_request_frame_length_is_stable(void);
 void test_request_frames_differ_between_meters(void);
 void test_request_frame_is_deterministic(void);
+void test_default_request_frame_is_unchanged(void);
+void test_two_stop_bit_request_round_trips_through_the_receiver(void);
 void test_serial_encoding_round_trips_arbitrary_payloads(void);
 void test_serial_encoding_round_trips_all_byte_values(void);
 
@@ -1264,6 +1266,8 @@ int main(int argc, char **argv)
     RUN_TEST(test_request_frame_length_is_stable);
     RUN_TEST(test_request_frames_differ_between_meters);
     RUN_TEST(test_request_frame_is_deterministic);
+    RUN_TEST(test_default_request_frame_is_unchanged);
+    RUN_TEST(test_two_stop_bit_request_round_trips_through_the_receiver);
     RUN_TEST(test_serial_encoding_round_trips_arbitrary_payloads);
     RUN_TEST(test_serial_encoding_round_trips_all_byte_values);
     return UNITY_END();

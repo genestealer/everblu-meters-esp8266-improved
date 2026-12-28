@@ -295,15 +295,16 @@ void print_time(void)
 
 /*----------------------------------------------------------------------------*/
 /**
- * Reverses the bit order of the input data and adds a start bit before and a stop bit
+ * Reverses the bit order of the input data and adds a start bit before and stop bits
  * after each byte.
  *
  * @param inputBuffer Points to the unencoded data.
  * @param inputBufferLen Number of bytes of unencoded data.
  * @param outputBuffer Points to the encoded data.
- * @param outputBufferLen Number of bytes of encoded data.
+ * @param stopBits Stop bits between bytes: 3 (default) or 2.
+ * @return Number of bytes of encoded data.
  */
-int encode2serial_1_3(uint8_t *inputBuffer, int inputBufferLen, uint8_t *outputBuffer)
+int encode2serial_1_3(uint8_t *inputBuffer, int inputBufferLen, uint8_t *outputBuffer, uint8_t stopBits)
 {
 
 	// Adds a start and stop bit and reverses the bit order.
@@ -324,21 +325,14 @@ int encode2serial_1_3(uint8_t *inputBuffer, int inputBufferLen, uint8_t *outputB
 			if (i > 0)
 			{
 				// printf(" j=%u stopBIT",j);
-				//  Insert stop bit (3)
-				bytepos = j / 8;
-				bitpos = j % 8;
-				outputBuffer[bytepos] |= 1 << (7 - bitpos);
-				j++;
-
-				bytepos = j / 8;
-				bitpos = j % 8;
-				outputBuffer[bytepos] |= 1 << (7 - bitpos);
-				j++;
-
-				bytepos = j / 8;
-				bitpos = j % 8;
-				outputBuffer[bytepos] |= 1 << (7 - bitpos);
-				j++;
+				//  Insert stop bits
+				for (uint8_t s = 0; s < stopBits; s++)
+				{
+					bytepos = j / 8;
+					bitpos = j % 8;
+					outputBuffer[bytepos] |= 1 << (7 - bitpos);
+					j++;
+				}
 			} // stop bit
 
 			// Insert start bit (0)
@@ -380,7 +374,7 @@ int encode2serial_1_3(uint8_t *inputBuffer, int inputBufferLen, uint8_t *outputB
 	return bytepos + 2;
 }
 
-int Make_Radian_Master_req(uint8_t *outputBuffer, uint8_t year, uint32_t serial)
+int Make_Radian_Master_req(uint8_t *outputBuffer, uint8_t year, uint32_t serial, uint8_t stopBits)
 {
 	uint16_t crc;
 	uint8_t to_encode[] = {0x13, 0x10, 0x00, 0x45, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x45, 0x20, 0x0A, 0x50, 0x14, 0x00, 0x0A, 0x40, 0xFF, 0xFF}; // the last 2 bytes are reserved for the CRC as well as the serial number
@@ -397,7 +391,7 @@ int Make_Radian_Master_req(uint8_t *outputBuffer, uint8_t year, uint32_t serial)
 	to_encode[sizeof(to_encode) - 1] = (uint8_t)(crc & 0x00FF);
 	// show_in_hex_one_line(to_encode,sizeof(to_encode));
 	memcpy(outputBuffer, synch_pattern, sizeof(synch_pattern));
-	TS_len_u8 = encode2serial_1_3(to_encode, sizeof(to_encode), &outputBuffer[sizeof(synch_pattern)]);
+	TS_len_u8 = encode2serial_1_3(to_encode, sizeof(to_encode), &outputBuffer[sizeof(synch_pattern)], stopBits);
 	return TS_len_u8 + sizeof(synch_pattern);
 }
 
