@@ -1206,6 +1206,19 @@ void test_mutation_sample_damage_never_gives_a_wrong_reading(void);
 void test_mutation_noise_is_never_a_reading(void);
 void test_mutation_parser_output_is_always_in_range(void);
 
+void test_send_guard_allows_only_command_0x40(void);
+void test_send_guard_refuses_a_0x40_request_of_any_other_length(void);
+void test_send_guard_refuses_any_change_to_a_fixed_field(void);
+void test_send_guard_lets_only_the_meter_address_vary(void);
+void test_send_guard_refuses_a_wrong_crc(void);
+void test_send_guard_allows_every_request_the_builder_makes(void);
+void test_send_guard_refuses_any_bit_flip_on_air(void);
+void test_send_guard_refuses_a_short_or_padded_buffer(void);
+
+void test_field_parser_matches_the_old_parser_on_every_fixture(void);
+void test_field_parser_matches_the_old_parser_with_changed_bytes(void);
+void test_field_parser_matches_the_old_parser_on_null_input(void);
+
 int main(int argc, char **argv)
 {
     (void)argc;
@@ -1257,5 +1270,20 @@ int main(int argc, char **argv)
     RUN_TEST(test_mutation_sample_damage_never_gives_a_wrong_reading);
     RUN_TEST(test_mutation_noise_is_never_a_reading);
     RUN_TEST(test_mutation_parser_output_is_always_in_range);
+
+    // Send allow-list (test_send_guard.cpp)
+    RUN_TEST(test_send_guard_allows_only_command_0x40);
+    RUN_TEST(test_send_guard_refuses_a_0x40_request_of_any_other_length);
+    RUN_TEST(test_send_guard_refuses_any_change_to_a_fixed_field);
+    RUN_TEST(test_send_guard_lets_only_the_meter_address_vary);
+    RUN_TEST(test_send_guard_refuses_a_wrong_crc);
+    RUN_TEST(test_send_guard_allows_every_request_the_builder_makes);
+    RUN_TEST(test_send_guard_refuses_any_bit_flip_on_air);
+    RUN_TEST(test_send_guard_refuses_a_short_or_padded_buffer);
+
+    // Field-table parser against the parser it replaced (test_field_parser.cpp)
+    RUN_TEST(test_field_parser_matches_the_old_parser_on_every_fixture);
+    RUN_TEST(test_field_parser_matches_the_old_parser_with_changed_bytes);
+    RUN_TEST(test_field_parser_matches_the_old_parser_on_null_input);
     return UNITY_END();
 }

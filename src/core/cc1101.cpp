@@ -5,6 +5,7 @@
 #include "cc1101.h" // CC1101 interface
 #include "meter_code_parser.h"
 #include "radian_parser.h"
+#include "radian_send_guard.h" // Read-only allow-list for every transmitted frame
 #include "radian_decoder.h" // Shared platform-neutral 4-bit-per-bit decoder
 #include "logging.h" // Cross-platform logging
 #include "version.h" // EVERBLU_FW_VERSION, reported by the diagnostic report
@@ -1333,9 +1334,9 @@ struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size)
   struct radian_primary_data primary;
   if (!radian_parse_primary_data(decoded_buffer, size, &primary))
   {
-    if (size < 30)
+    if (size < RADIAN_40_PRIMARY_MIN_SIZE)
     {
-      echo_debug(1, "[ERROR] Buffer too small for meter data (size=%d, need>=30)\n", size);
+      echo_debug(1, "[ERROR] Buffer too small for meter data (size=%d, need>=%u)\n", size, (unsigned)RADIAN_40_PRIMARY_MIN_SIZE);
     }
     echo_debug(1, "[ERROR] Invalid primary meter fields - discarding frame\n");
     // The frame itself was intact (CRC passed); only its contents were rejected.
@@ -1343,8 +1344,8 @@ struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size)
     return data;
   }
 
-  // Extract volume using proper uint32_t handling to prevent overflow
-  // Byte order is LSB first: [18]=LSB, [19], [20], [21]=MSB
+  // Volume, counter, battery and wake hours, read through the field table in
+  // radian_parser.h.
   data.volume = (int)primary.volume;
   data.reads_counter = primary.reads_counter;
   // Some meters never report battery life and send 0xFF (#170).
@@ -1370,62 +1371,41 @@ struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size)
   snprintf(data.meter_type, sizeof(data.meter_type), "%s", primary.meter_type);
 
   // Extract extended data if buffer is large enough
-  if (size >= 49)
-  { // Need at least 49 bytes to safely access decoded_buffer[48]
-    // echo_debug(1,"Num %u %u Mois %uh-%uh ",decoded_buffer[48], decoded_buffer[31],decoded_buffer[44],decoded_buffer[45]);
+  if (size >= radian_field_end(radian_40_field(Radian40Field::InterrogationCounter)))
+  { // Battery, wake hours and read counter were all decoded
     // Values already validated by radian_parse_primary_data.
   }
   else
   {
-    echo_debug(1, "[WARN] Buffer size %d < 49, extended data unavailable\n", size);
+    echo_debug(1, "[WARN] Buffer size %d < %u, extended data unavailable\n", size,
+               (unsigned)radian_field_end(radian_40_field(Radian40Field::InterrogationCounter)));
   }
 
-  // Extract up to 13 months of historical volume data if buffer is large enough
-  // Historical data is stored as consecutive uint32_t values (LSB first) starting at byte 70
-  // Each represents the total volume reading at the end of that month
-  // A full 124-byte frame carries 13 complete historical values (70 + 13*4 = 122)
-  // Index 0 = oldest month (13 months ago), Index 12 = most recent month boundary
-  if (size >= 118)
-  { // Need at least 118 bytes for 12 complete historical values (a full frame gives 13)
-    // Determine how many complete 4-byte values we can safely read
-    int available_bytes = size - 70;
-    int max_values = available_bytes / 4;
-    int num_values = (max_values < 13) ? max_values : 13; // Cap at 13 in case future meters send more
+  // Extract up to 13 months of historical volume data if buffer is large enough.
+  // The monthly indexes are cumulative readings at the end of each month, oldest
+  // first (field table in radian_parser.h). A full 124-byte frame carries 13.
+  if (size >= RADIAN_40_HISTORY_MIN_SIZE)
+  { // radian_parse_monthly_history() reads 12 or 13 months from here
+    constexpr RadianField MONTHLY = radian_40_field(Radian40Field::MonthlyIndexes);
+    int available_bytes = size - MONTHLY.offset;
+    int num_values = radian_parse_monthly_history(decoded_buffer, size, data.history);
 
     if (num_values > 0)
     {
       data.history_available = true;
       // Remove leading newline so ESPHome logs stay single-line per entry
       echo_debug(debug_out, "[CC1101] Extracting historical data from buffer (size=%d):\n", size);
-      echo_debug(debug_out, "[CC1101] Starting at byte 70: %d bytes available, %d complete values\n",
-                 available_bytes, num_values);
+      echo_debug(debug_out, "[CC1101] Starting at byte %d: %d bytes available, %d complete values\n",
+                 MONTHLY.offset, available_bytes, num_values);
 
       for (int i = 0; i < num_values; i++)
       {
-        int offset = 70 + (i * 4); // Start at byte 70, each value is 4 bytes
-
-        // Safety check - ensure we don't read past buffer
-        if (offset + 3 >= size)
-        {
-          echo_debug(debug_out, "  Stopping at value %d (would read past buffer at byte %d)\n", i, offset);
-          break;
-        }
-
-        data.history[i] = ((uint32_t)decoded_buffer[offset]) |
-                          ((uint32_t)decoded_buffer[offset + 1] << 8) |
-                          ((uint32_t)decoded_buffer[offset + 2] << 16) |
-                          ((uint32_t)decoded_buffer[offset + 3] << 24);
+        int offset = MONTHLY.offset + (i * MONTHLY.size);
         echo_debug(debug_out, "  Month -%02d [bytes %3d-%3d]: %02X %02X %02X %02X = %u L\n",
                    num_values - i, offset, offset + 3,
                    decoded_buffer[offset], decoded_buffer[offset + 1],
                    decoded_buffer[offset + 2], decoded_buffer[offset + 3],
                    data.history[i]);
-      }
-
-      // Fill remaining slots with zeros
-      for (int i = num_values; i < 13; i++)
-      {
-        data.history[i] = 0;
       }
 
       echo_debug(debug_out, "[CC1101] Extracted %d historical values: %u L (oldest) → %u L (newest)\n",
@@ -1448,10 +1428,11 @@ struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size)
         {
           echo_debug(1, "[ERROR] Historical volume decreased at index %d (%u -> %u) - marking history invalid\n",
                      i, data.history[i - 1], data.history[i]);
+          const int offset = MONTHLY.offset + (i * MONTHLY.size);
           echo_debug(1, "[DEBUG] Historical bytes [%d-%d]: %02X %02X %02X %02X (index %d)\n",
-                     66 + (i * 4), 66 + (i * 4) + 3,
-                     decoded_buffer[66 + (i * 4)], decoded_buffer[66 + (i * 4) + 1],
-                     decoded_buffer[66 + (i * 4) + 2], decoded_buffer[66 + (i * 4) + 3], i);
+                     offset, offset + 3,
+                     decoded_buffer[offset], decoded_buffer[offset + 1],
+                     decoded_buffer[offset + 2], decoded_buffer[offset + 3], i);
           history_ok = false;
           break;
         }
@@ -1517,16 +1498,12 @@ struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size)
         return data;
       }
     }
-    else
-    {
-      data.history_available = false;
-      echo_debug(1, "[WARN] Not enough data for historical values (only %d bytes from offset 70)\n", available_bytes);
-    }
   }
   else
   {
     data.history_available = false;
-    echo_debug(debug_out, "[CC1101] Buffer size %d < 118, historical data unavailable\n", size);
+    echo_debug(debug_out, "[CC1101] Buffer size %d < %u, historical data unavailable\n", size,
+               (unsigned)RADIAN_40_HISTORY_MIN_SIZE);
   }
 
   return data;
@@ -1992,6 +1969,16 @@ struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_s
   uint8_t txbuffer[100];
   const int txlen = Make_Radian_Master_req(txbuffer, meter_year, meter_serial, _tx_stop_bits);
 
+  // Read-only guard: the buffer is checked here, before the radio is touched,
+  // and is not changed again before it goes to the TX FIFO. Anything that is
+  // not an allowed read request is never transmitted.
+  if (!radian_send_allowed_encoded(txbuffer, (size_t)txlen, _tx_stop_bits))
+  {
+    echo_debug(1, "[METER] Send allow-list refused the request: nothing sent\n");
+    sdata.failure = ReadFailure::NotAttempted;
+    return sdata;
+  }
+
   echo_debug(1, "[METER] Transmitting wake-up + interrogation (Year=%d, Serial=%lu, wake-up %u ms, %u stop bits)...\n",
              meter_year, (unsigned long)meter_serial, (unsigned)_wakeup_duration_ms, (unsigned)_tx_stop_bits);
 
@@ -2273,7 +2260,7 @@ struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_s
         }
         echo_debug(debug_out, "%s\n", hex_line);
       }
-      echo_debug(debug_out, "Note: Bytes [18-21]=volume, [31]=battery, [44-45]=wake/sleep, [66-117]=history\n");
+      echo_debug(debug_out, "Note: Bytes [18-21]=volume, [31]=battery, [44-45]=wake/sleep, [70-121]=history\n");
     }
     else
     {
