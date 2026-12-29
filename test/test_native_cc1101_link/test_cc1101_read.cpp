@@ -585,7 +585,7 @@ void test_read_never_transmits_a_request_the_allow_list_refuses(void)
     const tmeter_data data = readFixtureMeter();
     cc1101_test_change_request = nullptr;
 
-    TEST_ASSERT_TRUE(data.failure == ReadFailure::NotAttempted);
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::SendRefused);
     TEST_ASSERT_EQUAL_UINT32(0, (uint32_t)nativeCC1101().txLog.size());
     TEST_ASSERT_EQUAL_UINT32(0, nativeCC1101().txOnAir);
 }

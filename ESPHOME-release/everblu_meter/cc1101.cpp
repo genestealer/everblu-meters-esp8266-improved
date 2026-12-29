@@ -1984,8 +1984,8 @@ struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_s
   // not an allowed read request is never transmitted.
   if (!radian_send_allowed_encoded(txbuffer, (size_t)txlen, _tx_stop_bits))
   {
-    echo_debug(1, "[METER] Send allow-list refused the request: nothing sent\n");
-    sdata.failure = ReadFailure::NotAttempted;
+    LOG_E("everblu_meter", "[METER] Send guard refused the request, nothing sent (firmware bug)");
+    sdata.failure = ReadFailure::SendRefused;
     return sdata;
   }
 

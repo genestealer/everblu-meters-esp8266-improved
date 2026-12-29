@@ -27,6 +27,7 @@ void test_read_gives_up_after_max_retries(void);
 void test_single_retry_configuration_fails_immediately(void);
 void test_final_error_keeps_the_most_informative_failure(void);
 void test_no_reply_failure_reports_the_no_response_message(void);
+void test_send_refused_ends_the_read_without_retries_or_a_scan(void);
 void test_success_after_failures_clears_the_error(void);
 void test_zero_volume_reading_counts_as_a_failure(void);
 void test_read_counter_of_zero_is_a_valid_reading(void);
@@ -190,6 +191,7 @@ int main(int, char **)
     RUN_TEST(test_single_retry_configuration_fails_immediately);
     RUN_TEST(test_final_error_keeps_the_most_informative_failure);
     RUN_TEST(test_no_reply_failure_reports_the_no_response_message);
+    RUN_TEST(test_send_refused_ends_the_read_without_retries_or_a_scan);
     RUN_TEST(test_success_after_failures_clears_the_error);
     RUN_TEST(test_zero_volume_reading_counts_as_a_failure);
     RUN_TEST(test_read_counter_of_zero_is_a_valid_reading);

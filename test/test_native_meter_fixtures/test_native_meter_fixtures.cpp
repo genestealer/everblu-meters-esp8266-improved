@@ -1029,6 +1029,22 @@ void test_read_failure_messages_are_distinct(void)
     TEST_ASSERT_TRUE(strlen(read_failure_log_suffix(ReadFailure::ParseRejected)) > 0);
 }
 
+// A request the send allow-list refused is a firmware bug: the text must say
+// so, and must not send the user to METER_CODE or the radio.
+void test_send_refused_message_names_the_send_guard(void)
+{
+    for (bool retrying : {true, false})
+    {
+        const char *message = read_failure_message(ReadFailure::SendRefused, retrying);
+        TEST_ASSERT_NOT_NULL(strstr(message, "send guard"));
+        TEST_ASSERT_NOT_NULL(strstr(message, "firmware bug"));
+        TEST_ASSERT_NULL(strstr(message, "METER_CODE"));
+        TEST_ASSERT_NOT_EQUAL(0, strcmp(message, read_failure_message(ReadFailure::NotAttempted, retrying)));
+        TEST_ASSERT_NOT_EQUAL(0, strcmp(message, read_failure_message(ReadFailure::NoReply, retrying)));
+    }
+    TEST_ASSERT_NOT_NULL(strstr(read_failure_log_suffix(ReadFailure::SendRefused), "send guard"));
+}
+
 // A default-constructed tmeter_data (the value returned when no read is
 // attempted) must classify as "no failure recorded", not as a corrupted frame.
 void test_tmeter_data_defaults_to_no_failure(void)
@@ -1246,6 +1262,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_replay_raw_meter_fixtures);
     RUN_TEST(test_fixture_frames_reject_every_single_bit_flip);
     RUN_TEST(test_read_failure_messages_are_distinct);
+    RUN_TEST(test_send_refused_message_names_the_send_guard);
     RUN_TEST(test_tmeter_data_defaults_to_no_failure);
 
     // Transmit path

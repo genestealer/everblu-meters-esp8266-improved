@@ -649,6 +649,8 @@ void MeterReader::handleFailedRead(ReadFailure reason)
     // starting a fresh one against tuning that was just swept.
     const bool finalAttempt = m_postScanConfirmRead;
     m_postScanConfirmRead = false;
+    // A refused request would be refused again on every retry and scan step.
+    const bool sendRefused = reason == ReadFailure::SendRefused;
 
     LOG_W("everblu_meter", "Read failed (attempt %d/%d)%s",
           m_retryCount + 1, m_config->getMaxRetries(),
@@ -662,7 +664,7 @@ void MeterReader::handleFailedRead(ReadFailure reason)
         m_retryFailureReason = reason;
     }
 
-    if (!finalAttempt && m_retryCount < m_config->getMaxRetries() - 1)
+    if (!finalAttempt && !sendRefused && m_retryCount < m_config->getMaxRetries() - 1)
     {
         // Schedule retry after delay.
         // The "Active Reading" sensor and the radio state are re-asserted on
@@ -697,7 +699,7 @@ void MeterReader::handleFailedRead(ReadFailure reason)
             m_retryFailureReason != ReadFailure::None ? m_retryFailureReason : reason, false);
 
         m_publisher->publishError(m_lastErrorMessage);
-        m_publisher->publishStatusMessage("Failed after max retries");
+        m_publisher->publishStatusMessage(sendRefused ? m_lastErrorMessage : "Failed after max retries");
         m_publisher->publishStatistics(m_totalReadAttempts, m_successfulReads, m_failedReads);
         m_publisher->publishFrequencyOffset(FrequencyManager::getOffset());
         m_publisher->publishActiveReading(false);
@@ -723,7 +725,7 @@ void MeterReader::handleFailedRead(ReadFailure reason)
         // come from the same meter, not whichever meter last pressed a button.
         // finalAttempt means a scan has just finished, so sweeping again immediately
         // would only repeat what was measured seconds ago.
-        if (!finalAttempt && m_config->isAutoScanOnFailureEnabled() && !m_autoScanAfterFailureDone)
+        if (!finalAttempt && !sendRefused && m_config->isAutoScanOnFailureEnabled() && !m_autoScanAfterFailureDone)
         {
             m_autoScanAfterFailureDone = true;
             m_scanIsRecovery = true;

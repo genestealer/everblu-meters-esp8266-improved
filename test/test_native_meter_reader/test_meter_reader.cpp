@@ -314,6 +314,33 @@ void test_no_reply_failure_reports_the_no_response_message(void)
                              g_publisher.lastError().c_str());
 }
 
+void test_send_refused_ends_the_read_without_retries_or_a_scan(void)
+{
+    // A request the send allow-list refuses would be refused again on every
+    // retry and every scan step, so the read ends at once with the firmware-bug text.
+    g_config.maxRetries = 3;
+    g_config.autoScanOnFailure = true;
+    fakeRadio().responses.push_back(FakeRadio::failure(ReadFailure::SendRefused));
+
+    MeterReader reader = makeReader();
+    reader.triggerReading(false);
+    advanceAndLoop(reader, RETRY_DELAY_MS * 4);
+
+    TEST_ASSERT_EQUAL(1, (int)fakeRadio().calls.size());
+    TEST_ASSERT_FALSE(reader.isReadingInProgress());
+    TEST_ASSERT_FALSE(g_publisher.sawStatus("Auto frequency scan after failed reads"));
+    TEST_ASSERT_FALSE(g_publisher.sawStatus("Retry scheduled"));
+    TEST_ASSERT_EQUAL_STRING(read_failure_message(ReadFailure::SendRefused, false),
+                             g_publisher.lastError().c_str());
+    TEST_ASSERT_EQUAL_STRING(read_failure_message(ReadFailure::SendRefused, false),
+                             g_publisher.lastStatus().c_str());
+    TEST_ASSERT_EQUAL_STRING("Idle", g_publisher.lastRadioState().c_str());
+
+    unsigned long attempts = 0, successes = 0, failures = 0;
+    reader.getStatistics(attempts, successes, failures);
+    TEST_ASSERT_EQUAL_UINT32(1, failures);
+}
+
 void test_success_after_failures_clears_the_error(void)
 {
     g_config.maxRetries = 3;
