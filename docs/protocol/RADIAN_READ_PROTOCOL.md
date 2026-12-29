@@ -2,7 +2,7 @@
 
 Status: draft for review ([#194](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/194)). Researched on 30 November 2026, then derived again independently from the same evidence on 28 December 2026. Where the two differ, this version follows the second.
 
-This note describes how an Itron EverBlu Cyble or Cyble Enhanced radio module is read over the 433 MHz RADIAN link: addressing, the read commands, frame layouts, field sizes, byte order and what "not available" values such as `0xFF` mean. It covers reading only. It is written in this project's own words (see [LEGAL_NOTICE.md](../LEGAL_NOTICE.md#protocol-research-in-this-repository)). The radio layer itself (wake-up, line coding, CRC and timing) is checked source by source in [RADIO_LAYER.md](../../research/2026-11-30_radio-layer-prior-art/RADIO_LAYER.md); section 3 here summarises it.
+This note describes how an Itron EverBlu Cyble or Cyble Enhanced radio module is read over the 433 MHz RADIAN link: addressing, the read commands, frame layouts, field sizes, byte order and what "not available" values such as `0xFF` mean. It covers reading only. It is written in this project's own words (see [LEGAL_NOTICE.md](../LEGAL_NOTICE.md#protocol-research-in-this-repository)). The radio layer itself (wake-up, line coding, CRC and timing) is checked source by source in [RADIO_LAYER.md](../../research/2026-11-30_radio-layer-prior-art/RADIO_LAYER.md); section 3 here summarises it. Where this project's firmware differs from the protocol is listed in [FIRMWARE_DIFFERENCES.md](FIRMWARE_DIFFERENCES.md).
 
 ## Evidence and status
 
@@ -64,7 +64,7 @@ A meter is addressed by six bytes built from its product code and serial number 
 - Big-endian is an exception here: integers inside payloads are little-endian.
 - The apps match a reply to the meter they asked for by rebuilding the serial from address bytes 2 to 5. Bytes 0 and 1 are not compared [app-only]. How a meter decides that a request is meant for it is [unconfirmed].
 
-Example: meter code `99-1234567-174` gives address `00 45 63 12 D6 87` (`0x12D687` = 1234567). The check value is the CRC-8 of `63 12 D6` (`0x29`) XOR `0x87`, which is `0xAE` = 174.
+Example: the made-up meter code `99-1234567-174` gives address `00 45 63 12 D6 87` (`0x12D687` = 1234567). It passes the check: the CRC-8 of `63 12 D6` is `0x29`, XOR `0x87` gives `0xAE` = 174.
 
 ### 2.2 Product codes
 

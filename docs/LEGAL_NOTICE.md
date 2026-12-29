@@ -29,7 +29,7 @@ The notes in [research/](../research/README.md) and the protocol description in 
 
 - radio captures from meters that this project's contributors are responsible for;
 - public sources, listed in each research folder's `SOURCES.md` and in [protocol/SOURCES.md](protocol/SOURCES.md);
-- a study of how Itron's meter-reading apps use the protocol.
+- a study of how Itron's meter-reading apps build read requests and interpret replies.
 
 No code, text or files from those apps are in this repository: not the apps, not their decompiled output and not notes that quote them. The notes cover reading only. Commands that write to a meter, change its settings or unlock it are listed by code only, so that software can refuse them; how they work is deliberately left out.
 
