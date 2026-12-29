@@ -25,13 +25,13 @@
 
 ## Protocol research in this repository
 
-The notes in [research/](../research/README.md) describe how the meter's read-only radio protocol works. They are written in this project's own words from three kinds of evidence:
+The notes in [research/](../research/README.md) and the protocol description in [protocol/](protocol/RADIAN_READ_PROTOCOL.md) describe how the meter's read-only radio protocol works. They are written in this project's own words from three kinds of evidence:
 
 - radio captures from meters that this project's contributors are responsible for;
-- public sources, listed in each research folder's `SOURCES.md`;
+- public sources, listed in each research folder's `SOURCES.md` and in [protocol/SOURCES.md](protocol/SOURCES.md);
 - a study of how Itron's meter-reading apps use the protocol.
 
-No code, text or files from those apps are in this repository: not the apps, not their decompiled output and not notes that quote them. The notes cover reading only. Commands that write to a meter, change its settings or unlock it are deliberately left out.
+No code, text or files from those apps are in this repository: not the apps, not their decompiled output and not notes that quote them. The notes cover reading only. Commands that write to a meter, change its settings or unlock it are listed by code only, so that software can refuse them; how they work is deliberately left out.
 
 Each note marks how well supported its statements are. The notes explain how the protocol works; they do not give permission to read a meter you are not responsible for (see above). If you hold rights in any of this material and have a concern, please open an issue.
 

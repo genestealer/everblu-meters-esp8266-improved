@@ -2,7 +2,7 @@
 
 Status: draft for review ([#194](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/194)). Researched on 30 November 2026, then derived again independently from the same evidence on 28 December 2026. Where the two differ, this version follows the second.
 
-This note describes how an Itron EverBlu Cyble or Cyble Enhanced radio module is read over the 433 MHz RADIAN link: addressing, the read commands, frame layouts, field sizes, byte order and what "not available" values such as `0xFF` mean. It covers reading only. It is written in this project's own words (see [LEGAL_NOTICE.md](../../docs/LEGAL_NOTICE.md#protocol-research-in-this-repository)). The radio layer itself (wake-up, line coding, CRC and timing) is checked source by source in [RADIO_LAYER.md](../2026-11-30_radio-layer-prior-art/RADIO_LAYER.md); section 3 here summarises it.
+This note describes how an Itron EverBlu Cyble or Cyble Enhanced radio module is read over the 433 MHz RADIAN link: addressing, the read commands, frame layouts, field sizes, byte order and what "not available" values such as `0xFF` mean. It covers reading only. It is written in this project's own words (see [LEGAL_NOTICE.md](../LEGAL_NOTICE.md#protocol-research-in-this-repository)). The radio layer itself (wake-up, line coding, CRC and timing) is checked source by source in [RADIO_LAYER.md](../../research/2026-11-30_radio-layer-prior-art/RADIO_LAYER.md); section 3 here summarises it.
 
 ## Evidence and status
 
@@ -24,11 +24,11 @@ Every fact carries one of these statuses:
 The evidence named in tags:
 
 - **apps**: the app study. Nothing from the apps is reproduced here.
-- **our captures**: frames received by this project's firmware from three 2020 water meters (the fixtures in [test/fixtures/meter_frames/](../../test/fixtures/meter_frames/)) and the frames posted in issues #32 (gas) and #170, decoded by us.
+- **our captures**: frames received by this project's firmware from three 2020 EverBlu Cyble Enhanced water meters (the fixtures in [test/fixtures/meter_frames/](../../test/fixtures/meter_frames/)) and the frames posted in issues #32 (gas) and #170, decoded by us.
 - **2016 capture**: the raw recording of a real Itron handheld reading 74 meters, attached to the Maison Simon wiki in 2016 and recovered from the Wayback Machine. Decoded independently three times with a UART decoder and CRC-16/KERMIT: 251 frames pass the CRC as decoded and 31 more once the final stop bits cut off by the recording are restored, 282 in all.
 - **Sontex capture**: one RADIAN reply from a Sontex device, captured for rtl_433 (C2).
 - **PR #165**: its author reports reading frames 7 and 8 from his own meter. The frames in the PR are synthetic, built for tests, so they are not evidence about meters. Community claim.
-- IDs such as **C1** or **P1** refer to [SOURCES.md](../2026-11-30_radio-layer-prior-art/SOURCES.md) in the radio-layer folder. Other sources are in this folder's [SOURCES.md](SOURCES.md).
+- IDs such as **C1** or **P1** refer to [SOURCES.md](../../research/2026-11-30_radio-layer-prior-art/SOURCES.md) in the radio-layer folder. Other sources are in this folder's [SOURCES.md](SOURCES.md).
 
 A tag such as "[app-only]" or "[observed: 2016 capture]" follows each fact. Where a table has a status column or a status line, it applies to every row.
 
@@ -99,7 +99,7 @@ Each module stores a one-byte group number (`0x40` reply byte 43). The radio uni
 
 ## 3. Radio layer (summary)
 
-**What the official documents cover.** Itron, Actaris and regulator documents give the carrier, FSK modulation, the 2400 bit/s rate, the radiated power, the meter's wake check (10 ms every 2 s) and its listening window. Character framing, stop bits, the preamble, the sync sequence, the envelope bytes and the CRC come only from our own capture decodes. The timings between frames rest on community sources. Details and every source for this section are in [RADIO_LAYER.md](../2026-11-30_radio-layer-prior-art/RADIO_LAYER.md).
+**What the official documents cover.** Itron, Actaris and regulator documents give the carrier, FSK modulation, the 2400 bit/s rate, the radiated power, the meter's wake check (10 ms every 2 s) and its listening window. Character framing, stop bits, the preamble, the sync sequence, the envelope bytes and the CRC come only from our own capture decodes. The timings between frames rest on community sources. Details and every source for this section are in [RADIO_LAYER.md](../../research/2026-11-30_radio-layer-prior-art/RADIO_LAYER.md).
 
 | Item | Value | Status |
 | --- | --- | --- |
@@ -121,7 +121,7 @@ The exchange:
 4. **Data.** The meter then sends its reply. For a 124-byte reply the bytes alone last about 580 ms, or about 642 ms with the preamble and sync [observed: framing measured, duration computed]. The gap of about 110 ms after the acknowledgement is a [community claim: C3].
 5. **Reader acknowledgement.** The 2016 handheld sends an 18-byte acknowledgement (control byte `0x06`, bytes 14 and 15 `00 0A`) after a good data frame, but only to older modules. 54 of the 55 older modules that sent good data got one. None of the 8 newer modules did. When it had not received an older module's data, the handheld sent the request again and the meter answered again, so the acknowledgement works as a receipt [observed: 2016 capture]. Our firmware never sends it. Newer modules, our meters among them, answer normally without it [observed: 2016 capture, our captures]. What an older module does without it is [unconfirmed].
 
-**Compatibility.** Tested on EverBlu Cyble modules made from 2011 onwards. Older modules are untested: the official handheld sends them an extra acknowledgement after the data frame that this firmware does not.
+**Compatibility.** Seen working on modules from 2014 and 2020; modules from 2011 onwards should behave the same. Older modules are untested: the official handheld sends them an extra acknowledgement after the data frame that this firmware does not.
 
 Retries: the handheld sent 1 to 3 requests to a meter that did not answer before moving on [observed: 2016 capture]. The apps repeat a whole read, wake-up included, when it fails [app-only].
 
@@ -338,7 +338,7 @@ Status: app-only.
 | Cyble Enhanced and Pulse Enhanced | `0x70` frame 0, then frame 3 |
 | On request, for the event log or FDR history | `0x70` frame 6, or frames 7 then 8 |
 
-The apps never send `0x40` to a module they class as new generation: they read frame 1 and build the `0x40` data from it [app-only]. New-generation modules with serial years 13 and 20 still answer a bare `0x40` with a full 124-byte reply [observed: 2016 capture, our captures]. Whether our meters are Basic or Enhanced modules is not recorded. Whether every new-generation Basic module answers `0x40` is [unconfirmed] (#156).
+The apps never send `0x40` to a module they class as new generation: they read frame 1 and build the `0x40` data from it [app-only]. New-generation modules with serial years 13 and 20 still answer a bare `0x40` with a full 124-byte reply [observed: 2016 capture, our captures]. Our meters are EverBlu Cyble Enhanced modules. Whether every new-generation Basic module answers `0x40` is [unconfirmed] (#156).
 
 ### 5.7 Commands this project never sends
 
@@ -360,7 +360,7 @@ The apps define the command codes below [app-only]. Only those marked "read" may
 | `0x5D` | Heat | read |
 | `0x5E` | Heat | read |
 | `0x3C` | Cyble | privileged read |
-| `0x37` | Cyble and Pulse | write |
+| `0x37` | Cyble and Pulse | manufacturing/test write |
 | `0x44` | Cyble and Pulse | write |
 | `0x71` | Cyble and Pulse | write |
 | `0x69` | Cyble and Pulse; Intelis | write, reset |
@@ -369,10 +369,10 @@ The apps define the command codes below [app-only]. Only those marked "read" may
 | `0x4D` | Cyble and Pulse | configure |
 | `0x5B` | Heat | configure |
 | `0x65` | Cyble | configure |
-| `0x66` | All | configure |
+| `0x66` | All | mode control |
 | `0x4A` | Cyble and Pulse | reset |
 | `0x38` | Cyble | flash write |
-| `0x6C` | Cyble | flash write (unconfirmed) |
+| `0x6C` | Cyble | part of the firmware-update sequence |
 | `0x6E` | Cyble | programming mode |
 
 `0x40` is one bit away from `0x41`, `0x42`, `0x44` and `0x48` and two bits away from `0x4A`, so a single flipped bit can turn a read into a clock change, an index write or a configuration change. A guard must allow exact command bytes and exact request lengths (19 bytes for a bare `0x40`), not a range of codes.
@@ -700,4 +700,4 @@ So `0xFF` does not mean "not reported". It is one value of an age-dependent "pas
 
 ## Sources
 
-Every public source is listed with its date in [SOURCES.md](SOURCES.md) (this folder) and in the radio-layer [SOURCES.md](../2026-11-30_radio-layer-prior-art/SOURCES.md) (P, C, E, D and S IDs).
+Every public source is listed with its date in [SOURCES.md](SOURCES.md) (this folder) and in the radio-layer [SOURCES.md](../../research/2026-11-30_radio-layer-prior-art/SOURCES.md) (P, C, E, D and S IDs).
