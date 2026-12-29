@@ -299,7 +299,7 @@ However, these enhanced features require **proprietary Itron commands** that are
 If the historical values don't make sense:
 
 1. Verify `history[-1]` (the newest recorded month) matches your reading from ~30 days ago
-2. Check that `current_month_usage` = `current_liters - history[-1]` (on a meter at 1 L per pulse; otherwise the history is in pulses)
+2. Check that `current_month_usage` = `current_liters - history[-1]` (on a water meter at 1 L per pulse; the history is always in pulses, while the liters topic is scaled)
 3. Ensure monthly_usage calculations are sequential increases (no decreases unless meter was replaced/reset)
 
 ### JSON Buffer Overflow

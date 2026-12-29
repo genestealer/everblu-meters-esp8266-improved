@@ -75,6 +75,9 @@ If a reading carries no pulse value, or one the protocol does not define, the fi
 
 | Pulse value code | Pulse weight | Divisor it implies | Example |
 |---|---|---|---|
+| 0 or 11 | 0.0001 L | 10000000 | counter=81415 → 0.008 m³ |
+| 1 or 12 | 0.001 L | 1000000 | counter=81415 → 0.081 m³ |
+| 2 or 13 | 0.01 L | 100000 | counter=81415 → 0.814 m³ |
 | 3 or 14 | 0.1 L | 10000 | counter=81415 → 8.142 m³ |
 | 4 or 15 | 1 L (0.001 m³) | 1000 | counter=81415 → 81.415 m³ |
 | 5 or 16 | 10 L (0.01 m³) | 100 | counter=81415 → 814.15 m³ |
