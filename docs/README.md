@@ -30,6 +30,8 @@ Start here. Pages are grouped by what you want to do. The [README](../README.md)
 
 | Page | Contents |
 | --- | --- |
+| [RADIAN read protocol](protocol/RADIAN_READ_PROTOCOL.md) | Addressing, read commands, frame layouts and field meanings |
+| [Firmware differences](protocol/FIRMWARE_DIFFERENCES.md) | Where the firmware differs from the read protocol and which issue plans each fix |
 | [FRAME_VALIDATION.md](FRAME_VALIDATION.md) | How each radio frame is checked before publishing |
 | [HISTORICAL_DATA.md](HISTORICAL_DATA.md) | Format of the 13-month history |
 | [FREQUENCY_CALIBRATION_SYSTEM.md](FREQUENCY_CALIBRATION_SYSTEM.md) | Frequency scans and calibration |

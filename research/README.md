@@ -8,6 +8,6 @@ Each folder is dated and covers one piece of work. Every statement in a note nam
 | --- | --- |
 | [2026-11-30_radio-layer-prior-art/](2026-11-30_radio-layer-prior-art/) | The radio layer (wake-up, line coding, envelope, CRC, timing) checked against every public source found: [RADIO_LAYER.md](2026-11-30_radio-layer-prior-art/RADIO_LAYER.md) gives a verdict per item, [SOURCES.md](2026-11-30_radio-layer-prior-art/SOURCES.md) lists the sources |
 
-The read-only protocol description (frames, fields and commands) will be added here once it has been reviewed for publication ([#194](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/194)).
+The read-only protocol description built on this research is in [docs/protocol/](../docs/protocol/RADIAN_READ_PROTOCOL.md): addressing, the read commands, frame layouts, field sizes, byte order and the meaning of `0xFF` and other "not available" values ([#194](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/194)). Its [SOURCES.md](../docs/protocol/SOURCES.md) lists the sources.
 
 Raw material (third-party apps and downloads, correspondence, captures and working notes) is kept out of Git in `research-data/`. Notes in this folder never include code or text copied from vendor software, and never describe commands that write to a meter: see [LEGAL_NOTICE.md](../docs/LEGAL_NOTICE.md#protocol-research-in-this-repository).

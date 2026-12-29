@@ -44,8 +44,10 @@ gitignore: true
 ignores:
   - "ESPHOME-release/**"
   - "docs/datasheets/**"
-  # docs/ is internal design notes / historical analysis (not shipped); not linted.
-  - "docs/**"
+  # docs/ is internal design notes / historical analysis (not shipped); not
+  # linted, apart from docs/protocol/ (the published protocol description).
+  - "docs/*.md"
+  - "docs/archive/**"
   # LICENSE.md is the verbatim MIT license text; not linted.
   - "LICENSE.md"
   # Third-party copies kept as close to upstream as possible (see their
