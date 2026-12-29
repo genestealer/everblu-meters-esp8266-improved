@@ -26,8 +26,8 @@
 // docs/protocol/RADIAN_READ_PROTOCOL.md (envelope 4.1, reply layout 6.1, field
 // types 6.4). Offsets count from the length byte. Rows run in frame order and
 // together cover every byte once; the static_asserts below check that. Fields
-// that nothing reads yet (meter ID, diagnostic word and others) are listed so
-// later changes can use them by name.
+// that nothing reads yet (diagnostic word, leak and backflow fields and others)
+// are listed so later changes can use them by name.
 
 /// Byte order of a field.
 enum class RadianOrder : uint8_t

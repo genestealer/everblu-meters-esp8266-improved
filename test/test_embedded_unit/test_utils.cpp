@@ -129,7 +129,8 @@ void test_meter_summary_ignores_a_null_reading(void)
 
 void test_meter_summary_falls_back_to_the_default_gas_divisor(void)
 {
-    // A misconfigured divisor must not divide by zero or report raw litres as m3.
+    // No divisor configured (0) and no pulse value decoded: divide by 100, as
+    // before #196, rather than divide by zero or report raw litres as m3.
     struct tmeter_data data = {};
     data.volume = 12345;
 
@@ -251,6 +252,13 @@ void test_meter_summary_uses_the_pulse_value(void)
 
     TEST_ASSERT_TRUE(logContains("Volume (m3)"));
     TEST_ASSERT_TRUE(logContains("12.345"));
+    TEST_ASSERT_TRUE(logContains("Pulse value (code)       : 4"));
+
+    // No pulse value decoded: no line for it.
+    data.has_pulse_value = false;
+    g_serialLog.clear();
+    printMeterDataSummary(&data, true, 0);
+    TEST_ASSERT_FALSE(logContains("Pulse value"));
 }
 
 // ---------------------------------------------------------------------------

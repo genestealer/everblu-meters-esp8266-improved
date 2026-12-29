@@ -21,6 +21,7 @@
 
 #include "core/crc_kermit.h"
 #include "core/radian_decoder.h"
+#include "core/radian_parser.h"
 #include "core/utils.h"
 
 namespace
@@ -135,6 +136,22 @@ void test_request_frame_carries_the_meter_identity(void)
     TEST_ASSERT_EQUAL_UINT8((123456 >> 16) & 0xFF, payload[5]);
     TEST_ASSERT_EQUAL_UINT8((123456 >> 8) & 0xFF, payload[6]);
     TEST_ASSERT_EQUAL_UINT8(123456 & 0xFF, payload[7]);
+}
+
+void test_reply_check_expects_the_reader_address_the_request_sends(void)
+{
+    // radian_reply_is_from_meter() writes our reader address out byte by byte.
+    // A reply echoing the address the request really carries (bytes 8 to 13)
+    // must pass, so the two cannot drift apart unnoticed.
+    uint8_t payload[64] = {0};
+    TEST_ASSERT_EQUAL_INT(PAYLOAD_LEN, roundTrip(20, 257750, payload, (int)sizeof(payload)));
+
+    uint8_t reply[124] = {0};
+    reply[0] = sizeof(reply);
+    reply[1] = 0x11;
+    memcpy(reply + 2, payload + 8, 6);  // reader address, echoed
+    memcpy(reply + 8, payload + 2, 6);  // meter address, as requested
+    TEST_ASSERT_TRUE(radian_reply_is_from_meter(reply, sizeof(reply), 20, 257750));
 }
 
 void test_request_frame_crc_is_valid_after_the_round_trip(void)

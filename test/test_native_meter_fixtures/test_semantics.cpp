@@ -93,7 +93,7 @@ void test_every_valid_capture_is_a_reply_from_its_own_meter(void)
         const uint32_t serial = fixture_serial(frame.name);
         TEST_ASSERT_TRUE_MESSAGE(radian_reply_is_from_meter(frame.bytes.data(), frame.bytes.size(), kYear, serial),
                                  frame.name.c_str());
-        // Any of the other two meters, or the right serial in another year, is refused.
+        // Another of the captured meters, or the right serial in another year, is refused.
         TEST_ASSERT_FALSE_MESSAGE(radian_reply_is_from_meter(frame.bytes.data(), frame.bytes.size(), kYear,
                                                              serial == 257750 ? 259301 : 257750),
                                   frame.name.c_str());

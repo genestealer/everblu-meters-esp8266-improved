@@ -228,7 +228,7 @@ public:
         uint8_t getMeterYear() const override { return 0; }
         uint32_t getMeterSerial() const override { return 0; }
         bool isMeterGas() const override { return false; }
-        int getGasVolumeDivisor() const override { return 100; }
+        int getGasVolumeDivisor() const override { return 0; }
         float getFrequency() const override { return 433.82f; }
         bool isAutoScanEnabled() const override { return true; }
         bool isAutoScanOnFailureEnabled() const override { return true; }

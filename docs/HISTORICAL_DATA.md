@@ -104,8 +104,8 @@ Navigate to **Developer Tools > States** and find the `sensor.water_meter_value`
 Access historical data in automations and templates:
 
 ```yaml
-# Get the most recent monthly boundary reading
-{{ state_attr('sensor.water_meter_value', 'history')[12] }}
+# Get the most recent recorded monthly boundary reading
+{{ state_attr('sensor.water_meter_value', 'history')[-1] }}
 
 # Get current month's usage so far
 {{ state_attr('sensor.water_meter_value', 'current_month_usage') }}
@@ -156,7 +156,7 @@ template:
 
 #### 4. Graph Historical Data
 
-Use ApexCharts or similar to visualize the 13-month history:
+Use ApexCharts or similar to visualize the 13-month history. Months the meter did not record are left out of the arrays, so on a module fitted less than 13 months ago the series is shorter. After a missing month in the middle the older bars are dated one month late:
 
 ```yaml
 type: custom:apexcharts-card
@@ -298,8 +298,8 @@ However, these enhanced features require **proprietary Itron commands** that are
 
 If the historical values don't make sense:
 
-1. Verify `history[12]` matches your reading from ~30 days ago
-2. Check that `current_month_usage` = `current_liters - history[12]`
+1. Verify `history[-1]` (the newest recorded month) matches your reading from ~30 days ago
+2. Check that `current_month_usage` = `current_liters - history[-1]`
 3. Ensure monthly_usage calculations are sequential increases (no decreases unless meter was replaced/reset)
 
 ### JSON Buffer Overflow
@@ -312,7 +312,7 @@ Potential improvements for future versions:
 
 1. **Date Estimation**: Use the system date when each reading occurs to estimate historical month labels
 2. **Persistent Storage**: Store historical readings in EEPROM/SPIFFS to detect when months roll over
-3. **Change Detection**: Detect when `history[12]` changes (new month boundary) and log/publish an event
+3. **Change Detection**: Detect when `history[-1]` changes (new month boundary) and log/publish an event
 4. **Statistics Integration**: Integrate with Home Assistant's long-term statistics for better historical graphing
 5. **Enhanced Protocol**: Reverse engineer the proprietary Itron protocol to get actual timestamps and all 181 intervals
 

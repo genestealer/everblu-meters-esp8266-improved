@@ -792,6 +792,33 @@ void test_parse_meter_report_keeps_a_history_with_unrecorded_months(void)
     TEST_ASSERT_EQUAL_UINT32(6200, data.history[12]);
 }
 
+void test_parse_meter_report_checks_history_against_an_index_of_zero(void)
+{
+    // An index of 0 is a reading, so a history far above it (more than
+    // 1,000,000 over) is dropped like for any other index; the reading is kept.
+    uint8_t frame[124];
+    make_reply_with_history(frame, 0, 2000000, 100);
+
+    const tmeter_data data = parse_meter_report(frame, sizeof(frame));
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
+    TEST_ASSERT_EQUAL(0, data.volume);
+    TEST_ASSERT_FALSE(data.history_available);
+}
+
+void test_parse_meter_report_compares_the_newest_recorded_month(void)
+{
+    // The newest month is 0 (not recorded), so the month before it is the one
+    // compared with the index: 1,000,001 above it drops the history.
+    uint8_t frame[124];
+    make_reply_with_history(frame, 10000, 5000, 100);
+    set_month(frame, 11, 10000 + 1000001);
+    set_month(frame, 12, 0);
+
+    const tmeter_data data = parse_meter_report(frame, sizeof(frame));
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
+    TEST_ASSERT_EQUAL(10000, data.volume);
+    TEST_ASSERT_FALSE(data.history_available);
+}
 void test_parse_meter_report_judges_a_spike_on_recorded_months_only(void)
 {
     // Recorded months 500100, 500110, 500120: 10 a month. The step up from the

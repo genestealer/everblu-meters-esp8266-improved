@@ -80,6 +80,8 @@ tmeter_data MeterReader::meterReadCallback()
     tmeter_data data{};
     if (!s_active_reader)
     {
+        // An index of 0 is a reading, so an empty result must say it is a failure.
+        data.failure = ReadFailure::NotAttempted;
         return data;
     }
 

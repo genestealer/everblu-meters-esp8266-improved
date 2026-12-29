@@ -1204,6 +1204,7 @@ void test_radian_parse_clock_and_type_are_best_effort(void)
 // Transmit-path tests, defined in test_transmit_frame.cpp
 void test_request_frame_round_trips_through_the_receiver(void);
 void test_request_frame_carries_the_meter_identity(void);
+void test_reply_check_expects_the_reader_address_the_request_sends(void);
 void test_request_frame_crc_is_valid_after_the_round_trip(void);
 void test_request_frame_round_trips_for_boundary_identities(void);
 void test_request_frame_starts_with_the_sync_pattern(void);
@@ -1277,6 +1278,7 @@ int main(int argc, char **argv)
     // Transmit path
     RUN_TEST(test_request_frame_round_trips_through_the_receiver);
     RUN_TEST(test_request_frame_carries_the_meter_identity);
+    RUN_TEST(test_reply_check_expects_the_reader_address_the_request_sends);
     RUN_TEST(test_request_frame_crc_is_valid_after_the_round_trip);
     RUN_TEST(test_request_frame_round_trips_for_boundary_identities);
     RUN_TEST(test_request_frame_starts_with_the_sync_pattern);

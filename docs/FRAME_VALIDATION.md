@@ -51,7 +51,7 @@ The frame carries up to 13 monthly volume snapshots. A snapshot of `0` is a mont
 
 Finally, the current reading is compared with the meter's own history. The firmware works out this month's usage so far (current volume minus the newest recorded snapshot) and rejects the **whole reading** if it is more than 100 times the largest monthly usage between recorded months. A corrupted current volume shows up as a jump like that.
 
-The check is skipped, and the reading accepted, when there is not enough to compare against: fewer than two recorded months, a history with no recorded usage, or a current volume lower than the newest snapshot. New meters and meters with no consumption are unaffected.
+The check is skipped, and the reading accepted, when there is not enough to compare against: fewer than two recorded months, a history with no recorded usage or a current volume lower than the newest recorded snapshot. New meters and meters with no consumption are unaffected.
 
 Source: `radian_reading_within_history_bounds()` in `src/core/radian_parser.cpp`, called from `src/core/cc1101.cpp`.
 

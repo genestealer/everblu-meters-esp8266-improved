@@ -780,7 +780,7 @@ void onUpdateData()
   if (!gasDivisorWarningLogged && gasDivisorOverridesMeter(volumeScale, meterIsGas, GAS_VOLUME_DIVISOR))
   {
     LOG_W("everblu_meter", "GAS_VOLUME_DIVISOR %d differs from the meter's pulse value (divisor %lu); keeping %d",
-          GAS_VOLUME_DIVISOR, (unsigned long)volumeScale.meterGasDivisor, GAS_VOLUME_DIVISOR);
+          (int)GAS_VOLUME_DIVISOR, (unsigned long)volumeScale.meterGasDivisor, (int)GAS_VOLUME_DIVISOR);
     gasDivisorWarningLogged = true;
   }
   formatVolume(valueBuffer, sizeof(valueBuffer), &meter_data, volumeScale);

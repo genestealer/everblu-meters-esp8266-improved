@@ -65,6 +65,8 @@ template:
           {{ (volume - (history.current_month_usage | float(0))) | round(0) if history and (history.months_available | int(0)) > 0 else 0 }}
         # The empty document published at boot has months_available 0; without
         # this the sensor would show the whole meter volume as last month's total.
+        # The history is in pulses: on a meter not at 1 L per pulse, multiply
+        # current_month_usage by its litres per pulse first.
         availability: >
           {{ states('sensor.everblu_meter_history') not in ['unavailable', 'unknown', 'none']
              and states('sensor.everblu_meter_volume') not in ['unavailable', 'unknown', 'none']

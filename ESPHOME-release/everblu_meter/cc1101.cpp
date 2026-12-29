@@ -1359,7 +1359,7 @@ struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size)
   data.battery_left = primary.battery_left == RADIAN_BATTERY_PAST_LIFE ? 0 : primary.battery_left;
   if (primary.battery_left == RADIAN_BATTERY_PAST_LIFE)
   {
-    LOG_W("everblu_meter", "[METER] Battery past its expected life (meter sent 0xFF): published as 0 months");
+    LOG_W("everblu_meter", "[METER] Meter reports its battery past its expected life (0xFF): 0 months left");
   }
   data.time_start = primary.time_start;
   data.time_end = primary.time_end;
@@ -1469,10 +1469,11 @@ struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size)
         }
       }
 
-      // 3) Cross-check newest historical value against current meter reading
-      //    (if available). History should never greatly exceed the current
-      //    reading because each entry is a past snapshot of the same counter.
-      if (history_ok && data.volume > 0 && num_recorded > 0)
+      // 3) Cross-check newest recorded month against current meter reading.
+      //    History should never greatly exceed the current reading because
+      //    each entry is a past snapshot of the same counter. An index of 0
+      //    is a reading too, so it is checked like any other.
+      if (history_ok && num_recorded > 0)
       {
         uint32_t newest = recorded[num_recorded - 1];
         if (newest > (uint32_t)data.volume)

@@ -295,7 +295,7 @@ enum class ReadFailure : uint8_t
   NotAttempted,  // Radio never keyed: meter identity missing or unusable
   NoReply,       // No frame arrived within the timeout window
   CrcFailed,     // A frame arrived but failed the RADIAN CRC (corrupted)
-  ParseRejected, // Frame passed CRC but the primary meter fields were invalid
+  ParseRejected, // Frame passed CRC but was not a data reply from this meter, its fields were invalid or it failed the history plausibility check
   SendRefused    // The send allow-list refused the request: a firmware bug, nothing was sent
 };
 

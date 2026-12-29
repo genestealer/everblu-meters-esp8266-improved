@@ -73,6 +73,8 @@ void test_parse_meter_report_drops_a_history_that_goes_down(void);
 void test_parse_meter_report_rejects_a_reading_far_above_its_history(void);
 void test_parse_meter_report_keeps_a_history_with_unrecorded_months(void);
 void test_parse_meter_report_judges_a_spike_on_recorded_months_only(void);
+void test_parse_meter_report_checks_history_against_an_index_of_zero(void);
+void test_parse_meter_report_compares_the_newest_recorded_month(void);
 void test_receive_recovers_a_radio_that_ignores_the_first_rx_strobe(void);
 void test_receive_gives_up_on_a_radio_that_never_enters_rx(void);
 
@@ -157,6 +159,8 @@ int main(int, char **)
     RUN_TEST(test_parse_meter_report_rejects_a_reading_far_above_its_history);
     RUN_TEST(test_parse_meter_report_keeps_a_history_with_unrecorded_months);
     RUN_TEST(test_parse_meter_report_judges_a_spike_on_recorded_months_only);
+    RUN_TEST(test_parse_meter_report_checks_history_against_an_index_of_zero);
+    RUN_TEST(test_parse_meter_report_compares_the_newest_recorded_month);
     RUN_TEST(test_receive_recovers_a_radio_that_ignores_the_first_rx_strobe);
     RUN_TEST(test_receive_gives_up_on_a_radio_that_never_enters_rx);
 

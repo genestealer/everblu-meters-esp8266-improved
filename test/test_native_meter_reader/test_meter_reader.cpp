@@ -1410,10 +1410,10 @@ void test_read_without_history_still_publishes_to_clear_the_sensor(void)
     TEST_ASSERT_FALSE(g_publisher.historyAvailableFlags[0]);
 }
 
-void test_misconfigured_gas_volume_divisor_falls_back_without_failing_the_read(void)
+void test_unset_gas_volume_divisor_does_not_fail_the_read(void)
 {
-    // getGasVolumeDivisor() <= 0 is only used to pick a fallback divisor for the
-    // human-readable log line; the read itself must still succeed and publish.
+    // A gas divisor of 0 means not configured: the units come from the meter's
+    // pulse value (or a divisor of 100 without one). The read must still publish.
     g_config.meterIsGas = true;
     g_config.gasVolumeDivisor = 0;
     fakeRadio().responses.push_back(FakeRadio::success(500));

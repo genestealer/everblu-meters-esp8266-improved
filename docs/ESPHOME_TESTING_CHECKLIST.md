@@ -138,7 +138,7 @@ Notes:
 ### Sensor Updates
 
 - [ ] Volume sensor shows reasonable value
-- [ ] Battery sensor shows years (positive number)
+- [ ] Battery sensor shows months left (0 once past its expected life)
 - [ ] RSSI sensor shows dBm (negative number)
 - [ ] LQI sensor shows 0-255
 - [ ] RSSI percentage shows 0-100%

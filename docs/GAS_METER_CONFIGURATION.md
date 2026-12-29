@@ -84,6 +84,7 @@ If a reading carries no pulse value, or one the protocol does not define, the fi
 The pulse value is shown in the log as `Pulse value (code)` with each reading. The history JSON stays in the meter's own units (pulses): divide it by the divisor in the table.
 
 ---
+
 ## Real-World Example
 
 This discovery of the correct divisor was determined through empirical testing with an actual EverBlu Cyble gas meter. The same frame carries pulse value 5 (10 L per pulse), so with no divisor set the firmware now arrives at the same divisor of 100 on its own.
@@ -154,6 +155,7 @@ This means the firmware is reading absolute consumption correctly; the differenc
    - If readings are 10x too low: decrease the divisor
 4. Rebuild and upload the firmware
 5. Verify against the physical meter display
+
 ### Symptom: Readings seem approximately correct but don't match the meter register exactly
 
 **Possible causes:**
@@ -188,13 +190,13 @@ This means the firmware is reading absolute consumption correctly; the differenc
 
 ## Advanced: Adapting for Non-Standard Configurations
 
-If your meter uses an uncommon pulse weight, you can calculate the correct divisor:
+The pulse value already covers every pulse weight from 0.1 L to 1000 L. Only if the pulse value is wrong for your meter (the volume does not follow the register), calculate a divisor to override it:
 
 ```
 GAS_VOLUME_DIVISOR = (RADIAN_counter_units / actual_volume_m³)
 ```
 
-**Example:** If your meter uses 0.1 m³ per unit:
+**Example:** a meter that is really at 0.1 m³ per unit:
 
 - RADIAN counter: 81,415 units
 - Actual volume: 8,141.5 m³

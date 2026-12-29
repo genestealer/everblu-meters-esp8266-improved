@@ -106,6 +106,13 @@ namespace
         get_meter_data_for_meter(20, 257750);
         return fakeRadio().calls.size() == 1 ? FakeRadio::success() : FakeRadio::success(0);
     }
+
+    // Every reply carries index 0, so acquisition itself meets one first.
+    tmeter_data readOnlyZeroIndex()
+    {
+        get_meter_data_for_meter(20, 257750);
+        return FakeRadio::success(0);
+    }
 }
 
 // A false start during the local sweep resumes outward from where it was, not upward.
@@ -125,6 +132,16 @@ void test_recovery_scan_counts_a_reply_with_index_zero_as_an_answer()
 {
     startWithStoredOffset(0.012f);
     FrequencyManager::setMeterReadCallback(readZeroIndex);
+
+    runRecoveryScan();
+
+    TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found);
+}
+
+void test_recovery_scan_acquires_on_a_reply_with_index_zero()
+{
+    startWithStoredOffset(0.012f);
+    FrequencyManager::setMeterReadCallback(readOnlyZeroIndex);
 
     runRecoveryScan();
 

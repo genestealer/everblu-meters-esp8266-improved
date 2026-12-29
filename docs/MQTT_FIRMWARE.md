@@ -114,7 +114,7 @@ All settings go in `include/private.h`. "Example value" is what `private.example
 | -------------------- | ------------------ | ---------- | ---------------------------------------------------- |
 | `METER_CODE`         | `"xx-xxxxxxx-xxx"` | required   | Code under the barcode, with dashes.                 |
 | `METER_TYPE`         | `"water"`          | `"water"`  | `"water"` (litres) or `"gas"` (m³).                  |
-| `GAS_VOLUME_DIVISOR` | `100`              | unset      | Gas only. Overrides the pulse value: index per m³.   |
+| `GAS_VOLUME_DIVISOR` | commented out      | from meter | Gas only. Overrides the pulse value: index per m³.   |
 
 ### Schedule and time
 
