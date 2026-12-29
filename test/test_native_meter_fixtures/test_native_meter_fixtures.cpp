@@ -1029,6 +1029,22 @@ void test_read_failure_messages_are_distinct(void)
     TEST_ASSERT_TRUE(strlen(read_failure_log_suffix(ReadFailure::ParseRejected)) > 0);
 }
 
+// A request the send allow-list refused is a firmware bug: the text must say
+// so, and must not send the user to METER_CODE or the radio.
+void test_send_refused_message_names_the_send_guard(void)
+{
+    for (bool retrying : {true, false})
+    {
+        const char *message = read_failure_message(ReadFailure::SendRefused, retrying);
+        TEST_ASSERT_NOT_NULL(strstr(message, "send guard"));
+        TEST_ASSERT_NOT_NULL(strstr(message, "firmware bug"));
+        TEST_ASSERT_NULL(strstr(message, "METER_CODE"));
+        TEST_ASSERT_NOT_EQUAL(0, strcmp(message, read_failure_message(ReadFailure::NotAttempted, retrying)));
+        TEST_ASSERT_NOT_EQUAL(0, strcmp(message, read_failure_message(ReadFailure::NoReply, retrying)));
+    }
+    TEST_ASSERT_NOT_NULL(strstr(read_failure_log_suffix(ReadFailure::SendRefused), "send guard"));
+}
+
 // A default-constructed tmeter_data (the value returned when no read is
 // attempted) must classify as "no failure recorded", not as a corrupted frame.
 void test_tmeter_data_defaults_to_no_failure(void)
@@ -1206,6 +1222,19 @@ void test_mutation_sample_damage_never_gives_a_wrong_reading(void);
 void test_mutation_noise_is_never_a_reading(void);
 void test_mutation_parser_output_is_always_in_range(void);
 
+void test_send_guard_allows_only_command_0x40(void);
+void test_send_guard_refuses_a_0x40_request_of_any_other_length(void);
+void test_send_guard_refuses_any_change_to_a_fixed_field(void);
+void test_send_guard_lets_only_the_meter_address_vary(void);
+void test_send_guard_refuses_a_wrong_crc(void);
+void test_send_guard_allows_every_request_the_builder_makes(void);
+void test_send_guard_refuses_any_bit_flip_on_air(void);
+void test_send_guard_refuses_a_short_or_padded_buffer(void);
+
+void test_field_parser_matches_the_old_parser_on_every_fixture(void);
+void test_field_parser_matches_the_old_parser_with_changed_bytes(void);
+void test_field_parser_matches_the_old_parser_on_null_input(void);
+
 int main(int argc, char **argv)
 {
     (void)argc;
@@ -1233,6 +1262,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_replay_raw_meter_fixtures);
     RUN_TEST(test_fixture_frames_reject_every_single_bit_flip);
     RUN_TEST(test_read_failure_messages_are_distinct);
+    RUN_TEST(test_send_refused_message_names_the_send_guard);
     RUN_TEST(test_tmeter_data_defaults_to_no_failure);
 
     // Transmit path
@@ -1257,5 +1287,20 @@ int main(int argc, char **argv)
     RUN_TEST(test_mutation_sample_damage_never_gives_a_wrong_reading);
     RUN_TEST(test_mutation_noise_is_never_a_reading);
     RUN_TEST(test_mutation_parser_output_is_always_in_range);
+
+    // Send allow-list (test_send_guard.cpp)
+    RUN_TEST(test_send_guard_allows_only_command_0x40);
+    RUN_TEST(test_send_guard_refuses_a_0x40_request_of_any_other_length);
+    RUN_TEST(test_send_guard_refuses_any_change_to_a_fixed_field);
+    RUN_TEST(test_send_guard_lets_only_the_meter_address_vary);
+    RUN_TEST(test_send_guard_refuses_a_wrong_crc);
+    RUN_TEST(test_send_guard_allows_every_request_the_builder_makes);
+    RUN_TEST(test_send_guard_refuses_any_bit_flip_on_air);
+    RUN_TEST(test_send_guard_refuses_a_short_or_padded_buffer);
+
+    // Field-table parser against the parser it replaced (test_field_parser.cpp)
+    RUN_TEST(test_field_parser_matches_the_old_parser_on_every_fixture);
+    RUN_TEST(test_field_parser_matches_the_old_parser_with_changed_bytes);
+    RUN_TEST(test_field_parser_matches_the_old_parser_on_null_input);
     return UNITY_END();
 }

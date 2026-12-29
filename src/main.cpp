@@ -689,7 +689,10 @@ void onUpdateData()
       g_retryFailureReason = meter_data.failure;
     }
 
-    if (_retry < max_retries - 1)
+    // A request the send guard refused would be refused again on every retry.
+    const bool sendRefused = meter_data.failure == ReadFailure::SendRefused;
+
+    if (_retry < max_retries - 1 && !sendRefused)
     {
       // Schedule retry using callback instead of recursion to prevent stack overflow
       _retry++;
@@ -722,7 +725,7 @@ void onUpdateData()
       TS_PRINTF("[ERROR] Max retries (%d) reached. Entering 1-hour cooldown period.\n", max_retries);
       publishSub("active_reading", "false", true);
       publishSub("cc1101_state", cc1101RadioConnected ? "Idle" : "unavailable", true);
-      publishSub("status_message", "Failed after max retries, cooling down for 1 hour", true);
+      publishSub("status_message", sendRefused ? lastErrorMessage : "Failed after max retries, cooling down for 1 hour", true);
       publishSub("last_error", lastErrorMessage, true);
 
       char buffer[16];
@@ -742,7 +745,7 @@ void onUpdateData()
       // successful read and by each scheduled reading (or each manual read while
       // scheduled readings are disabled), so we don't burn power scanning on every
       // cooldown when the meter is genuinely unreachable (e.g. dead battery).
-      if (autoScanOnFailureEnabled && !g_autoScanAfterFailureDone)
+      if (autoScanOnFailureEnabled && !g_autoScanAfterFailureDone && !sendRefused)
       {
         g_autoScanAfterFailureDone = true;
         startRecoveryScan(true);

@@ -20,6 +20,8 @@
 
 #include <unity.h>
 
+#include <cstring>
+
 #include <Arduino.h>
 
 #include "native_fakes.h"
@@ -268,6 +270,25 @@ void test_esphome_failed_read_reaches_the_cooldown(void)
     reader.getStatistics(attempts, successes, failures);
     TEST_ASSERT_EQUAL_UINT32(1, attempts);
     TEST_ASSERT_EQUAL_UINT32(1, failures);
+}
+
+void test_esphome_send_refused_publishes_the_send_guard_text(void)
+{
+    g_config.maxRetries = 3;
+    fakeRadio().responses.push_back(FakeRadio::failure(ReadFailure::SendRefused));
+
+    MeterReader reader(&g_config, &g_time, &g_publisher);
+    reader.begin();
+    g_publisher.reset();
+
+    reader.triggerReading(false);
+
+    TEST_ASSERT_FALSE(reader.isReadingInProgress());
+    TEST_ASSERT_EQUAL_STRING(read_failure_message(ReadFailure::SendRefused, false),
+                             g_publisher.lastError().c_str());
+    TEST_ASSERT_EQUAL_STRING(read_failure_message(ReadFailure::SendRefused, false),
+                             g_publisher.lastStatus().c_str());
+    TEST_ASSERT_NOT_NULL(strstr(g_publisher.lastError().c_str(), "send guard"));
 }
 
 void test_esphome_stop_reading_returns_to_idle(void)

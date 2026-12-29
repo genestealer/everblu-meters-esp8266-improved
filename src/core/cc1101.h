@@ -295,7 +295,8 @@ enum class ReadFailure : uint8_t
   NotAttempted,  // Radio never keyed: meter identity missing or unusable
   NoReply,       // No frame arrived within the timeout window
   CrcFailed,     // A frame arrived but failed the RADIAN CRC (corrupted)
-  ParseRejected  // Frame passed CRC but the primary meter fields were invalid
+  ParseRejected, // Frame passed CRC but the primary meter fields were invalid
+  SendRefused    // The send allow-list refused the request: a firmware bug, nothing was sent
 };
 
 /**
@@ -313,6 +314,10 @@ inline const char *read_failure_log_suffix(ReadFailure reason)
     return " - corrupted frame (failed CRC)";
   case ReadFailure::ParseRejected:
     return " - frame received but meter fields invalid";
+  case ReadFailure::SendRefused:
+    // read_failure_message() returns this text without the " - ", so the
+    // ESP8266 keeps one copy in RAM.
+    return " - Request blocked by send guard: firmware bug, report it";
   default:
     return "";
   }
@@ -345,6 +350,9 @@ inline const char *read_failure_message(ReadFailure reason, bool retrying)
     return retrying
                ? "Frame received but meter fields invalid - check meter Year/Serial"
                : "Frames received but meter fields invalid after max retries - check meter Year/Serial";
+  case ReadFailure::SendRefused:
+    // Not retried: the same request would be refused again.
+    return read_failure_log_suffix(reason) + 3;
   default:
     return retrying
                ? "No meter response (asleep/out of range/wrong Year/Serial)"

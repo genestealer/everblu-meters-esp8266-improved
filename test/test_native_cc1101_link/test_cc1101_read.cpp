@@ -26,6 +26,7 @@
 
 #include "native_cc1101_device.h"
 #include "core/cc1101.h"
+#include "core/crc_kermit.h"
 #include "core/meter_code_parser.h"
 #include "core/utils.h"
 
@@ -550,6 +551,44 @@ void test_every_recorded_capture_replays_through_the_radio(void)
 
 // Defined in cc1101.cpp; not part of the public header.
 struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size);
+extern void (*cc1101_test_change_request)(uint8_t *txbuffer, int txlen);
+
+namespace
+{
+    /// Replace the built request with a well-formed 0x41 request (one bit from
+    /// 0x40, correct length and CRC), line-coded the way the driver sends it.
+    void changeRequestTo0x41(uint8_t *txbuffer, int txlen)
+    {
+        uint8_t frame[19] = {0x13, 0x10, 0x00, 0x45, kFixtureMeterYear,
+                             (uint8_t)(kFixtureMeterSerial >> 16), (uint8_t)(kFixtureMeterSerial >> 8),
+                             (uint8_t)kFixtureMeterSerial, 0x00, 0x45, 0x20, 0x0A, 0x50, 0x14, 0x00, 0x0A,
+                             0x41, 0x00, 0x00};
+        const uint16_t crc = crc_kermit(frame, 17);
+        frame[17] = (uint8_t)(crc >> 8);
+        frame[18] = (uint8_t)(crc & 0xFF);
+        const uint8_t stopBits = txlen == 36 ? 2 : 3;
+        const int sync = 9; // the sync pattern before the line-coded frame stays as built
+        TEST_ASSERT_EQUAL_INT(txlen, sync + encode2serial_1_3(frame, sizeof(frame), txbuffer + sync, stopBits));
+    }
+}
+
+void test_read_never_transmits_a_request_the_allow_list_refuses(void)
+{
+    RawCapture capture;
+    if (!armRadioWithCapture(capture))
+    {
+        TEST_IGNORE_MESSAGE("raw_frames.lst not found; skipping radio replay");
+    }
+    nativeCC1101().txLog.clear(); // drop the boot-time GDO2 self-test bytes
+
+    cc1101_test_change_request = changeRequestTo0x41;
+    const tmeter_data data = readFixtureMeter();
+    cc1101_test_change_request = nullptr;
+
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::SendRefused);
+    TEST_ASSERT_EQUAL_UINT32(0, (uint32_t)nativeCC1101().txLog.size());
+    TEST_ASSERT_EQUAL_UINT32(0, nativeCC1101().txOnAir);
+}
 
 void test_parse_meter_report_marks_an_unreported_battery(void)
 {
@@ -570,6 +609,92 @@ void test_parse_meter_report_marks_an_unreported_battery(void)
     frame[31] = 120;
     data = parse_meter_report(frame, sizeof(frame));
     TEST_ASSERT_EQUAL(120, data.battery_left);
+}
+
+namespace
+{
+    /// A full 0x40 reply: volume @p volume, wake hours 6 to 18 and monthly
+    /// indexes (bytes 70 to 121) from @p first rising by @p step a month.
+    void make_reply_with_history(uint8_t *frame, uint32_t volume, uint32_t first, uint32_t step)
+    {
+        std::memset(frame, 0, 124);
+        for (int b = 0; b < 4; b++)
+        {
+            frame[18 + b] = (uint8_t)(volume >> (8 * b));
+        }
+        frame[31] = 100;
+        frame[44] = 6;
+        frame[45] = 18;
+        frame[48] = 7;
+        for (int month = 0; month < 13; month++)
+        {
+            const uint32_t index = first + step * (uint32_t)month;
+            for (int b = 0; b < 4; b++)
+            {
+                frame[70 + 4 * month + b] = (uint8_t)(index >> (8 * b));
+            }
+        }
+    }
+}
+
+void test_parse_meter_report_handles_short_frames(void)
+{
+    uint8_t frame[124];
+    make_reply_with_history(frame, 10000, 5000, 100);
+
+    // Too short for the parser at all.
+    tmeter_data data = parse_meter_report(frame, 29);
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::ParseRejected);
+    TEST_ASSERT_EQUAL(0, data.volume);
+
+    // Index present, but no battery, hours or history.
+    data = parse_meter_report(frame, 40);
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
+    TEST_ASSERT_EQUAL(10000, data.volume);
+    TEST_ASSERT_EQUAL(0, data.battery_left);
+    TEST_ASSERT_FALSE(data.history_available);
+
+    // One byte short of 12 monthly indexes: still no history.
+    data = parse_meter_report(frame, 117);
+    TEST_ASSERT_EQUAL(100, data.battery_left);
+    TEST_ASSERT_FALSE(data.history_available);
+    TEST_ASSERT_EQUAL_UINT32(0, data.history[0]);
+
+    // 12 monthly indexes: history from the oldest month, the 13th left at 0.
+    data = parse_meter_report(frame, 118);
+    TEST_ASSERT_TRUE(data.history_available);
+    TEST_ASSERT_EQUAL_UINT32(5000, data.history[0]);
+    TEST_ASSERT_EQUAL_UINT32(6100, data.history[11]);
+    TEST_ASSERT_EQUAL_UINT32(0, data.history[12]);
+}
+
+void test_parse_meter_report_drops_a_history_that_goes_down(void)
+{
+    uint8_t frame[124];
+    make_reply_with_history(frame, 10000, 5000, 100);
+    frame[70 + 4 * 5] = 0; // month 5: 5500 becomes 5376, below month 4
+
+    tmeter_data data = parse_meter_report(frame, sizeof(frame));
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
+    TEST_ASSERT_EQUAL(10000, data.volume); // the reading is kept
+    TEST_ASSERT_FALSE(data.history_available);
+    TEST_ASSERT_EQUAL_UINT32(0, data.history[0]);
+}
+
+void test_parse_meter_report_rejects_a_reading_far_above_its_history(void)
+{
+    // Newest month 6200 and at most 100 a month: more than 100 x 100 above it
+    // is an implausible spike and the whole reading is dropped.
+    uint8_t frame[124];
+    make_reply_with_history(frame, 6200 + 10001, 5000, 100);
+    tmeter_data data = parse_meter_report(frame, sizeof(frame));
+    TEST_ASSERT_EQUAL(0, data.volume);
+    TEST_ASSERT_FALSE(data.history_available);
+
+    make_reply_with_history(frame, 6200 + 10000, 5000, 100);
+    data = parse_meter_report(frame, sizeof(frame));
+    TEST_ASSERT_EQUAL(6200 + 10000, data.volume);
+    TEST_ASSERT_TRUE(data.history_available);
 }
 
 // ---------------------------------------------------------------------------

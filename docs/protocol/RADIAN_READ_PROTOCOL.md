@@ -34,7 +34,7 @@ A tag such as "[app-only]" or "[observed: 2016 capture]" follows each fact. Wher
 
 ## Conventions
 
-- "Byte n" counts from 0 in a decoded frame (after line decoding), so byte 0 is the length byte. These are the offsets used in `src/core/radian_parser.cpp`.
+- "Byte n" counts from 0 in a decoded frame (after line decoding), so byte 0 is the length byte. These are the offsets in the field table in `src/core/radian_parser.h`.
 - "Payload offset p" counts from the first byte after the 16-byte envelope, so payload offset p is byte 16 + p.
 - Integers inside payloads are unsigned and little-endian (least significant byte first) unless stated otherwise [verified: apps, our captures, 2016 capture].
 - Bit 0 is the least significant bit of a byte. A field that spans bytes continues from bit 7 of one byte into bit 0 of the next [verified: apps, our captures, 2016 capture].

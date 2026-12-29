@@ -19,6 +19,153 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// ---------------------------------------------------------------------------
+// Field table of the 0x40 reply
+// ---------------------------------------------------------------------------
+// One row per field of the full 124-byte reply to the bare 0x40 read, taken from
+// docs/protocol/RADIAN_READ_PROTOCOL.md (envelope 4.1, reply layout 6.1, field
+// types 6.4). Offsets count from the length byte. Rows run in frame order and
+// together cover every byte once; the static_asserts below check that. Fields
+// that nothing reads yet (pulse value, meter address, meter ID and others) are
+// listed so later changes can use them by name.
+
+/// Byte order of a field.
+enum class RadianOrder : uint8_t
+{
+    Bytes,    // raw bytes, or a single byte
+    LE,       // unsigned integer, least significant byte first
+    Reversed, // ASCII text stored last character first
+};
+
+/// Fields of the 0x40 reply, in frame order. Comments give the meaning.
+enum class Radian40Field : uint8_t
+{
+    Length,               // frame length L, including this byte and the CRC
+    Control,              // 0x11 for a data frame
+    ReaderAddress,        // reader address echoed from the request
+    MeterAddress,         // 0x00, product code, year, serial (24 bits, big-endian)
+    EnvelopeByte14,       // 0x00
+    EnvelopeByte15,       // varies by module generation; meaning unconfirmed
+    LeakThreshold,        // pulses per hour; 0 turns leak detection off
+    Index,                // meter index in pulses
+    DiagnosticWord,       // 16 alarm and status flags
+    ClockDay,             // meter clock: day of month
+    ClockMonth,           // meter clock: month
+    ClockYear,            // meter clock: year - 2000
+    ClockWeekday,         // meter clock: 0 open every day, else 1 Monday to 7 Sunday
+    ClockHour,            // meter clock: hour
+    ClockMinute,          // meter clock: minute
+    ClockSecond,          // meter clock: second
+    BatteryLifetime,      // months of battery life left
+    MeterId,              // ASCII meter ID, stored reversed, NUL padded
+    WatchdogCounter,      // expected 0
+    Group,                // group number
+    OpeningHour,          // daily listening window opens (0 to 23, meter time)
+    ClosingHour,          // daily listening window closes (0 to 23, meter time)
+    PulseValue,           // pulse weight code: volume = index x pulse weight
+    ProductGeneration,    // expected 1
+    InterrogationCounter, // radio reads, wraps at 255
+    ConfigurationCounter, // radio configurations
+    BackflowIndex,        // optional tail from here: backflow index in pulses
+    BackflowFlags,        // 14 monthly backflow flags
+    LeakDays,             // one byte per month: 13 down to 1 months ago, then this month
+    MonthlyIndexes,       // index at the end of each month, 13 down to 1 months ago
+    Crc,                  // CRC-16/KERMIT (section 4.2)
+    Count
+};
+
+/// One field: where it starts, how big each element is, how many elements
+/// and their byte order.
+struct RadianField
+{
+    Radian40Field id;
+    uint8_t offset;
+    uint8_t size;  // bytes per element
+    uint8_t count; // elements
+    RadianOrder order;
+};
+
+static constexpr RadianField RADIAN_40_FIELDS[] = {
+    {Radian40Field::Length, 0, 1, 1, RadianOrder::Bytes},
+    {Radian40Field::Control, 1, 1, 1, RadianOrder::Bytes},
+    {Radian40Field::ReaderAddress, 2, 6, 1, RadianOrder::Bytes},
+    {Radian40Field::MeterAddress, 8, 6, 1, RadianOrder::Bytes},
+    {Radian40Field::EnvelopeByte14, 14, 1, 1, RadianOrder::Bytes},
+    {Radian40Field::EnvelopeByte15, 15, 1, 1, RadianOrder::Bytes},
+    {Radian40Field::LeakThreshold, 16, 2, 1, RadianOrder::LE},
+    {Radian40Field::Index, 18, 4, 1, RadianOrder::LE},
+    {Radian40Field::DiagnosticWord, 22, 2, 1, RadianOrder::LE},
+    {Radian40Field::ClockDay, 24, 1, 1, RadianOrder::Bytes},
+    {Radian40Field::ClockMonth, 25, 1, 1, RadianOrder::Bytes},
+    {Radian40Field::ClockYear, 26, 1, 1, RadianOrder::Bytes},
+    {Radian40Field::ClockWeekday, 27, 1, 1, RadianOrder::Bytes},
+    {Radian40Field::ClockHour, 28, 1, 1, RadianOrder::Bytes},
+    {Radian40Field::ClockMinute, 29, 1, 1, RadianOrder::Bytes},
+    {Radian40Field::ClockSecond, 30, 1, 1, RadianOrder::Bytes},
+    {Radian40Field::BatteryLifetime, 31, 1, 1, RadianOrder::Bytes},
+    {Radian40Field::MeterId, 32, 10, 1, RadianOrder::Reversed},
+    {Radian40Field::WatchdogCounter, 42, 1, 1, RadianOrder::Bytes},
+    {Radian40Field::Group, 43, 1, 1, RadianOrder::Bytes},
+    {Radian40Field::OpeningHour, 44, 1, 1, RadianOrder::Bytes},
+    {Radian40Field::ClosingHour, 45, 1, 1, RadianOrder::Bytes},
+    {Radian40Field::PulseValue, 46, 1, 1, RadianOrder::Bytes},
+    {Radian40Field::ProductGeneration, 47, 1, 1, RadianOrder::Bytes},
+    {Radian40Field::InterrogationCounter, 48, 1, 1, RadianOrder::Bytes},
+    {Radian40Field::ConfigurationCounter, 49, 1, 1, RadianOrder::Bytes},
+    {Radian40Field::BackflowIndex, 50, 4, 1, RadianOrder::LE},
+    {Radian40Field::BackflowFlags, 54, 2, 1, RadianOrder::LE},
+    {Radian40Field::LeakDays, 56, 1, 14, RadianOrder::Bytes},
+    {Radian40Field::MonthlyIndexes, 70, 4, 13, RadianOrder::LE},
+    {Radian40Field::Crc, 122, 2, 1, RadianOrder::LE},
+};
+
+/// Length of the full 0x40 reply, tail included (sections 4.1 and 6.1).
+static constexpr size_t RADIAN_40_REPLY_LEN = 124;
+
+/// Field @p id of the 0x40 reply. Use with a constant id so it is resolved at
+/// compile time and the table never reaches the device's RAM.
+static constexpr RadianField radian_40_field(Radian40Field id)
+{
+    return RADIAN_40_FIELDS[(size_t)id];
+}
+
+/// First byte after the field.
+static constexpr size_t radian_field_end(RadianField field)
+{
+    return (size_t)field.offset + (size_t)field.size * field.count;
+}
+
+static constexpr bool radian_40_fields_are_contiguous(size_t i = 0)
+{
+    return i == (size_t)Radian40Field::Count
+               ? true
+               : RADIAN_40_FIELDS[i].id == (Radian40Field)i &&
+                     RADIAN_40_FIELDS[i].offset == (i == 0 ? 0 : radian_field_end(RADIAN_40_FIELDS[i - 1])) &&
+                     radian_40_fields_are_contiguous(i + 1);
+}
+
+static_assert(sizeof(RADIAN_40_FIELDS) / sizeof(RADIAN_40_FIELDS[0]) == (size_t)Radian40Field::Count,
+              "one row per field");
+static_assert(radian_40_fields_are_contiguous(), "rows in id order, each starting where the last ended");
+static_assert(radian_field_end(radian_40_field(Radian40Field::Crc)) == RADIAN_40_REPLY_LEN,
+              "the fields cover the whole 124-byte reply");
+
+/**
+ * @brief Read element @p element of an integer field (up to 4 bytes).
+ *
+ * The caller must already know the frame holds the field.
+ */
+static inline uint32_t radian_read_uint(const uint8_t *frame, RadianField field, uint8_t element = 0)
+{
+    const uint8_t *p = frame + field.offset + (size_t)element * field.size;
+    uint32_t value = 0;
+    for (uint8_t i = field.size; i > 0; i--)
+    {
+        value = (value << 8) | p[i - 1];
+    }
+    return value;
+}
+
 struct radian_primary_data
 {
     uint32_t volume;
@@ -49,6 +196,32 @@ struct radian_primary_data
 uint16_t radian_crc_kermit(const uint8_t *input_ptr, size_t num_bytes);
 bool radian_validate_crc(const uint8_t *decoded_buffer, size_t size);
 bool radian_parse_primary_data(const uint8_t *decoded_buffer, size_t size, struct radian_primary_data *out);
+
+/// Shortest buffer radian_parse_primary_data() accepts. The index ends at byte
+/// 22, but the parser has always asked for 30 bytes; kept so results do not change.
+static constexpr size_t RADIAN_40_PRIMARY_MIN_SIZE = 30;
+
+/// Number of 0x40 monthly indexes (13 months).
+static constexpr size_t RADIAN_40_HISTORY_MONTHS = radian_40_field(Radian40Field::MonthlyIndexes).count;
+
+/// History is read once 12 monthly indexes have been decoded (byte 118), as
+/// the firmware always has. A full reply carries all 13.
+static constexpr size_t RADIAN_40_HISTORY_MIN_SIZE =
+    radian_40_field(Radian40Field::MonthlyIndexes).offset +
+    (RADIAN_40_HISTORY_MONTHS - 1) * radian_40_field(Radian40Field::MonthlyIndexes).size;
+
+/**
+ * @brief Read the monthly indexes of a 0x40 reply.
+ *
+ * Reads every monthly index the decoded bytes hold in full, oldest first, and
+ * zero-fills the rest of @p history. Reads nothing when fewer than
+ * RADIAN_40_HISTORY_MIN_SIZE bytes were decoded. No checks are made on the
+ * values.
+ *
+ * @return Number of months read (0, 12 or 13).
+ */
+int radian_parse_monthly_history(const uint8_t *decoded_buffer, size_t size,
+                                 uint32_t history[RADIAN_40_HISTORY_MONTHS]);
 
 /**
  * @brief Plausibility check of a reading against its own monthly history.

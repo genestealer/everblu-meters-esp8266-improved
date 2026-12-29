@@ -322,6 +322,8 @@ The component exposes sensors for monitoring your meter:
 | `wake_time_local` / `sleep_time_local` | Wake/sleep time corrected to local time    | `HH:MM`                                                                                                                                                        |
 | `next_wake_time` / `next_sleep_time`   | Next time the meter starts/stops answering | ISO 8601 format                                                                                                                                                |
 
+If the send guard ever refuses a request (a firmware bug, please report it), `status` and `error` both show `Request blocked by send guard: firmware bug, report it` and the read is not retried.
+
 ### Binary Sensors
 
 | Sensor           | Description                      | Device Class |

@@ -252,6 +252,7 @@ try {
             "--print-summary",
             "--filter", "src/core/crc_kermit.cpp",
             "--filter", "src/core/radian_parser.cpp",
+            "--filter", "src/core/radian_send_guard.cpp",
             "--filter", "src/core/radian_decoder.cpp",
             "--filter", "src/core/utils.cpp",
             "--filter", "src/adapters/implementations/esphome_data_publisher.cpp",

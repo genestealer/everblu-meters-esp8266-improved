@@ -4,7 +4,6 @@ This page lists where the firmware (the MQTT build and the ESPHome component, wh
 
 None of these needs a new transmission to confirm. Most are planned as part of the protocol refactor:
 
-- [#195](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/195) (Protocol refactor: field-level frame parser and send allow-list)
 - [#196](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/196) (Protocol refactor: semantic fixes)
 - [#197](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/197) (Protocol refactor: new sensors from the existing 0x40 reply)
 - [#198](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/198) (Protocol refactor: variable receive length and new reads)
@@ -19,7 +18,6 @@ None of these needs a new transmission to confirm. Most are planned as part of t
 | Reader's final acknowledgement | After a good data frame the official handheld sends an 18-byte acknowledgement, but only to older modules (made before 2011). It never sends one to newer modules (section 3) | Never sends one | None for newer modules, which include ours. Older modules are untested; what they do without it is unknown | Not tracked |
 | Gap before the request | The handheld leaves about 30 ms between the wake-up and the request (section 3) | Sends its sync sequence straight after the wake-up | None seen: our meters answer. Whether the gap matters elsewhere is unknown | Not tracked |
 | Product code | `0x45` for Cyble, `0x4A` for Pulse modules (2.2) | Always sends `0x45` | A Pulse module is addressed with the wrong product code; whether it would answer is unknown | Not tracked |
-| Read-only guard | Only exact read requests may be sent; a guard should allow exact command bytes and lengths (5.7) | One fixed builder that only ever sends a bare `0x40`. No separate guard | Safe today. A guard is needed before any other command is added | #195 (Protocol refactor: field-level frame parser and send allow-list) |
 | Meter-code check value | The 3-digit suffix of the printed meter code is a check value over the year and serial (2.1) | Accepted and ignored | A mistyped meter code is not caught | Not tracked |
 | Frequency scans | Each read costs one wake-up and advances the meter's read counter (6.1) | Each scan step is a full wake-up and `0x40` read | A scan advances the read counter once per step and uses some of the meter's battery | Not tracked |
 
@@ -50,4 +48,4 @@ None of these needs a new transmission to confirm. Most are planned as part of t
 | Item | Protocol | Our firmware | Effect | Planned |
 | --- | --- | --- | --- | --- |
 | Receive filter | Not part of the protocol | Both receive stages use a 58 kHz filter. `docs/FREQUENCY_CALIBRATION_SYSTEM.md` and `docs/MQTT_FIRMWARE.md` say 270 kHz, the value set at start-up | The user docs are wrong | #199 (Protocol refactor: documentation clean-up) |
-| Code comments | Plain asynchronous framing; history at bytes 70 to 121 (section 3, 6.1) | Some comments describe a "1:3 encoding", a wider frequency correction than the 58 kHz filter allows and history at 66 to 117; a debug print starts at byte 66 | Misleading comments; the readings are not affected | Not tracked; [#224](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/224) (Rewrite the radian_trx-derived functions in src/core from the protocol description) replaces some of the functions they sit in |
+| Code comments | Plain asynchronous framing (section 3) | Some comments describe a "1:3 encoding" and a wider frequency correction than the 58 kHz filter allows | Misleading comments; the readings are not affected | Not tracked; [#224](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/224) (Rewrite the radian_trx-derived functions in src/core from the protocol description) replaces some of the functions they sit in |

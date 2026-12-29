@@ -17,6 +17,7 @@ void test_esphome_losing_home_assistant_stops_scheduled_reads(void);
 void test_esphome_manual_read_does_not_wait_for_home_assistant(void);
 void test_esphome_successful_read_publishes_the_same_sequence(void);
 void test_esphome_failed_read_reaches_the_cooldown(void);
+void test_esphome_send_refused_publishes_the_send_guard_text(void);
 void test_esphome_stop_reading_returns_to_idle(void);
 void test_esphome_reset_frequency_offset_retunes_and_publishes(void);
 void test_esphome_frequency_scan_publishes_the_new_offset(void);
@@ -50,6 +51,7 @@ int main(int, char **)
 
     RUN_TEST(test_esphome_successful_read_publishes_the_same_sequence);
     RUN_TEST(test_esphome_failed_read_reaches_the_cooldown);
+    RUN_TEST(test_esphome_send_refused_publishes_the_send_guard_text);
     RUN_TEST(test_esphome_stop_reading_returns_to_idle);
     RUN_TEST(test_esphome_reset_frequency_offset_retunes_and_publishes);
     RUN_TEST(test_esphome_frequency_scan_publishes_the_new_offset);
