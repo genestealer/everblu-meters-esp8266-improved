@@ -240,10 +240,27 @@ void test_send_guard_refuses_a_short_or_padded_buffer(void)
     const int len = Make_Radian_Master_req(encoded, 16, 39185, 3);
 
     TEST_ASSERT_TRUE(radian_send_allowed_encoded(encoded, (size_t)len, 3));
-    TEST_ASSERT_FALSE(radian_send_allowed_encoded(encoded, (size_t)len - 1, 3));
+    for (int cut = 0; cut < len; cut++)
+    {
+        char message[24];
+        snprintf(message, sizeof(message), "cut to %d bytes", cut);
+        TEST_ASSERT_FALSE_MESSAGE(radian_send_allowed_encoded(encoded, (size_t)cut, 3), message);
+    }
     TEST_ASSERT_FALSE(radian_send_allowed_encoded(encoded, (size_t)len + 1, 3)); // an extra 0xFF
-    TEST_ASSERT_FALSE(radian_send_allowed_encoded(encoded, 0, 3));
     TEST_ASSERT_FALSE(radian_send_allowed_encoded(nullptr, (size_t)len, 3));
-    TEST_ASSERT_FALSE(radian_send_allowed_encoded(encoded, (size_t)len, 1));
-    TEST_ASSERT_FALSE(radian_send_allowed_encoded(encoded, (size_t)len, 4));
+
+    // Only 2 or 3 stop bits are allowed, even for an otherwise correct request
+    // encoded with the stop-bit count the guard is given.
+    for (uint8_t stop_bits = 0; stop_bits <= 8; stop_bits++)
+    {
+        if (stop_bits == 2 || stop_bits == 3)
+        {
+            continue;
+        }
+        uint8_t frame[READ_LEN];
+        make_request(frame, 0x40);
+        char message[24];
+        snprintf(message, sizeof(message), "%u stop bits", (unsigned)stop_bits);
+        TEST_ASSERT_FALSE_MESSAGE(allowed_on_air(frame, READ_LEN, stop_bits), message);
+    }
 }

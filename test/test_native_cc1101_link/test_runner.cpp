@@ -63,7 +63,11 @@ void test_read_times_out_when_the_frame_start_never_arrives(void);
 void test_get_meter_data_resolves_the_configured_meter_code(void);
 void test_every_recorded_capture_replays_through_the_radio(void);
 void test_read_keeps_the_frequency_estimate_from_frame_sync(void);
+void test_read_never_transmits_a_request_the_allow_list_refuses(void);
 void test_parse_meter_report_marks_an_unreported_battery(void);
+void test_parse_meter_report_handles_short_frames(void);
+void test_parse_meter_report_drops_a_history_that_goes_down(void);
+void test_parse_meter_report_rejects_a_reading_far_above_its_history(void);
 void test_receive_recovers_a_radio_that_ignores_the_first_rx_strobe(void);
 void test_receive_gives_up_on_a_radio_that_never_enters_rx(void);
 
@@ -138,7 +142,11 @@ int main(int, char **)
     RUN_TEST(test_get_meter_data_resolves_the_configured_meter_code);
     RUN_TEST(test_every_recorded_capture_replays_through_the_radio);
     RUN_TEST(test_read_keeps_the_frequency_estimate_from_frame_sync);
+    RUN_TEST(test_read_never_transmits_a_request_the_allow_list_refuses);
     RUN_TEST(test_parse_meter_report_marks_an_unreported_battery);
+    RUN_TEST(test_parse_meter_report_handles_short_frames);
+    RUN_TEST(test_parse_meter_report_drops_a_history_that_goes_down);
+    RUN_TEST(test_parse_meter_report_rejects_a_reading_far_above_its_history);
     RUN_TEST(test_receive_recovers_a_radio_that_ignores_the_first_rx_strobe);
     RUN_TEST(test_receive_gives_up_on_a_radio_that_never_enters_rx);
 

@@ -357,6 +357,12 @@ static_assert(TX_STOP_BITS == 2 || TX_STOP_BITS == 3, "TX_STOP_BITS must be 2 or
 static uint16_t _wakeup_duration_ms = WAKEUP_DURATION_MS;
 static uint8_t _tx_stop_bits = TX_STOP_BITS;
 
+#ifdef EVERBLU_NATIVE_REAL_CC1101
+// Host tests only: called with the request after it is built, so a test can
+// change it and check the send allow-list keeps it off the air.
+void (*cc1101_test_change_request)(uint8_t *txbuffer, int txlen) = nullptr;
+#endif
+
 uint8_t cc1101_wakeup_blocks_for_ms(uint16_t ms)
 {
   return wakeup_blocks_for_ms(ms);
@@ -1968,6 +1974,10 @@ struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_s
 
   uint8_t txbuffer[100];
   const int txlen = Make_Radian_Master_req(txbuffer, meter_year, meter_serial, _tx_stop_bits);
+#ifdef EVERBLU_NATIVE_REAL_CC1101
+  if (cc1101_test_change_request != nullptr)
+    cc1101_test_change_request(txbuffer, txlen);
+#endif
 
   // Read-only guard: the buffer is checked here, before the radio is touched,
   // and is not changed again before it goes to the TX FIFO. Anything that is

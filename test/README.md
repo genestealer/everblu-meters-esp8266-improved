@@ -27,10 +27,11 @@ End-to-end replay of real radio captures.
   single-sample faults (floors at 90% and 95%, measured at 94% and 98%).
   It enters through the public decode, CRC and parse functions only, so it
   carries over to a rewritten decoder or parser.
-- `test_send_guard.cpp` checks the send allow-list: of all 256 command codes
-  only 0x40 passes, and a 0x40 request of any other length, with any fixed
-  field changed, with a wrong CRC or with any bit of its line coding flipped
-  is refused.
+- `test_send_guard.cpp` checks the send allow-list. Of all 256 command codes
+  only 0x40 passes. A 0x40 request of any other length, with any fixed field
+  changed, with a wrong CRC, with any bit of its line coding flipped or with
+  other stop bits is refused. `test_native_cc1101_link` checks that a refused
+  request never reaches the radio.
 - `test_field_parser.cpp` compares the field-table parser with a frozen copy of
   the fixed-offset parser it replaced (#195) on every capture, at every
   truncated length and with single bytes changed. Changing what the parser
