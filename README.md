@@ -64,7 +64,7 @@ To see what is planned, in progress and recently done, look at the [project boar
 
 ## Before you start
 
-**Supported meters.** Developed and tested on the [Itron EverBlu Cyble Enhanced](https://multipartirtaanugra.com/wp-content/uploads/2020/09/09.-Cyble-RF.pdf) (RADIAN protocol, 433 MHz), on both water and gas meters. Going by the regulatory paperwork, the AnyQuest Cyble Enhanced, EverBlu Cyble and AnyQuest Cyble Basic probably work too, but nobody has confirmed it yet. If you try one, please report back in [Discussions](https://github.com/genestealer/everblu-meters-esp8266-improved/discussions).
+**Supported meters.** Developed and tested on the [Itron EverBlu Cyble Enhanced](https://multipartirtaanugra.com/wp-content/uploads/2020/09/09.-Cyble-RF.pdf) (RADIAN protocol, 433 MHz), on both water and gas meters. Tested on modules made from 2011 onwards. Older modules are untested: the official handheld sends them an extra acknowledgement after the data frame that this firmware does not (see the [protocol description](research/2026-11-30_radian-protocol-spec/RADIAN_READ_PROTOCOL.md#3-radio-layer-summary)). Going by the regulatory paperwork, the AnyQuest Cyble Enhanced, EverBlu Cyble and AnyQuest Cyble Basic probably work too, but nobody has confirmed it yet. If you try one, please report back in [Discussions](https://github.com/genestealer/everblu-meters-esp8266-improved/discussions).
 
 ![Itron EverBlu Cyble Enhanced](docs/images/meter.jpg)
 

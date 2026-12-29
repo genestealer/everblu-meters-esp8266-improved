@@ -1,40 +1,48 @@
 # RADIAN read protocol for Itron EverBlu Cyble modules
 
-Status: draft for review ([#194](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/194)). Researched on 30 November 2026 and checked again in a second, independent pass. Radio-layer details updated from a recovered 2016 capture in December 2026.
+Status: draft for review ([#194](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/194)). Researched on 30 November 2026, then derived again independently from the same evidence on 28 December 2026. Where the two differ, this version follows the second.
 
 This note describes how an Itron EverBlu Cyble or Cyble Enhanced radio module is read over the 433 MHz RADIAN link: addressing, the read commands, frame layouts, field sizes, byte order and what "not available" values such as `0xFF` mean. It covers reading only. It is written in this project's own words (see [LEGAL_NOTICE.md](../../docs/LEGAL_NOTICE.md#protocol-research-in-this-repository)). The radio layer itself (wake-up, line coding, CRC and timing) is checked source by source in [RADIO_LAYER.md](../2026-11-30_radio-layer-prior-art/RADIO_LAYER.md); section 3 here summarises it.
 
 ## Evidence and status
 
-Every fact carries a status and the kind of evidence behind it.
+Evidence comes in three levels:
 
-Status:
+- **Level 1**: the study of Itron's Android meter-reading apps (a driver service and a configuration tool), radio captures we decoded ourselves and official Itron, Actaris or regulator documents. The two versions of the driver service that were studied define the protocol identically, so they count as one source. The configuration tool builds no frames itself, so it is a second source only for its own display rules.
+- **Level 2**: other people's code and decoders: `radian_trx`, the projects descended from it, rtl_433's RADIAN decoder and the constants our firmware inherited from them. They count as one source.
+- **Level 3**: wikis, forums, issue comments and contributors' own reports.
 
-- **verified**: checked and found correct by a second, independent pass.
-- **observed**: seen in radio captures or in what our firmware sends and meters accept, but not stated by any other source.
-- **unconfirmed**: not settled by any source. Treat it as a question, not an answer.
+Every fact carries one of these statuses:
 
-Evidence:
+- **verified**: two independent level-1 sources, or one level-1 source plus our own capture decode.
+- **observed**: our own capture decodes only. The captures are named.
+- **app-only**: the app study only.
+- **doc-only**: one official document only.
+- **community claim**: level 2 or level 3 support only.
+- **unconfirmed**: an inference or hypothesis with no direct support. Treat it as a question, not an answer.
 
-- **apps**: a study of how Itron's Android meter-reading apps (a driver service and a configuration tool) build read requests and interpret replies. Nothing from the apps is reproduced here.
-- **our captures**: frames received by this project's firmware, mainly the fixtures in [test/fixtures/meter_frames/](../../test/fixtures/meter_frames/) and frames posted in issues #32, #158 and #170.
-- **2016 capture**: the raw recording of a real Itron handheld reading 74 meters, attached to the Maison Simon wiki in 2016 and recovered from the Wayback Machine (see [Sources](#sources)). It was decoded three times independently, with a UART decoder and CRC-16/KERMIT: 251 frames pass the CRC.
-- **PR #165**: frames 7 and 8 read from a real meter in [PR #165](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/165).
-- IDs such as **C1** or **P1** refer to [SOURCES.md](../2026-11-30_radio-layer-prior-art/SOURCES.md) in the radio-layer folder.
+The evidence named in tags:
 
-A tag such as "[verified: apps]" or "[observed: 2016 capture]" follows each fact. Where a table has a status column or a status line, it applies to every row.
+- **apps**: the app study. Nothing from the apps is reproduced here.
+- **our captures**: frames received by this project's firmware from three 2020 water meters (the fixtures in [test/fixtures/meter_frames/](../../test/fixtures/meter_frames/)) and the frames posted in issues #32 (gas) and #170, decoded by us.
+- **2016 capture**: the raw recording of a real Itron handheld reading 74 meters, attached to the Maison Simon wiki in 2016 and recovered from the Wayback Machine. Decoded independently three times with a UART decoder and CRC-16/KERMIT: 251 frames pass the CRC as decoded and 31 more once the final stop bits cut off by the recording are restored, 282 in all.
+- **Sontex capture**: one RADIAN reply from a Sontex device, captured for rtl_433 (C2).
+- **PR #165**: its author reports reading frames 7 and 8 from his own meter. The frames in the PR are synthetic, built for tests, so they are not evidence about meters. Community claim.
+- IDs such as **C1** or **P1** refer to [SOURCES.md](../2026-11-30_radio-layer-prior-art/SOURCES.md) in the radio-layer folder. Other sources are in this folder's [SOURCES.md](SOURCES.md).
+
+A tag such as "[app-only]" or "[observed: 2016 capture]" follows each fact. Where a table has a status column or a status line, it applies to every row.
 
 ## Conventions
 
 - "Byte n" counts from 0 in a decoded frame (after line decoding), so byte 0 is the length byte. These are the offsets used in `src/core/radian_parser.cpp`.
 - "Payload offset p" counts from the first byte after the 16-byte envelope, so payload offset p is byte 16 + p.
-- Integers inside payloads are little-endian (least significant byte first) unless stated otherwise [verified: apps; observed: our captures].
-- Bit 0 is the least significant bit of a byte. A field that spans bytes continues from bit 7 of one byte into bit 0 of the next [verified: apps; observed: our captures].
+- Integers inside payloads are unsigned and little-endian (least significant byte first) unless stated otherwise [verified: apps, our captures, 2016 capture].
+- Bit 0 is the least significant bit of a byte. A field that spans bytes continues from bit 7 of one byte into bit 0 of the next [verified: apps, our captures, 2016 capture].
 - Meter codes in examples (`99-1234567`) are made up.
 
 ## 1. Where the Itron apps fit
 
-The Itron apps do not drive a radio. They pass each request to a separate Itron radio unit over Bluetooth or a network socket and get the reply payload back [verified: apps]. They hand the radio unit the meter's 6-byte address, a wake-up duration (2.0, 2.5 or 3.0 s, default 2.0 s), an exchange time (default 1.4 s) and the command payload. The reader's own on-air address is not among them [verified: apps].
+The Itron apps do not drive a radio. They pass each request to a separate Itron radio unit over Bluetooth (the driver service can also use a network socket) and get the reply payload back [app-only]. They hand the radio unit the meter's 6-byte address, a wake-up duration (2.0, 2.5 or 3.0 s; 2.0 s is the normal value), an exchange time (default 1.4 s) and the command payload. The reader's own on-air address is not among them [app-only].
 
 So the apps describe the commands and the reply payloads (sections 2 and 5 to 11) but not the on-air envelope, CRC, preamble or line coding. Those come from captures (sections 3 and 4).
 
@@ -42,7 +50,7 @@ So the apps describe the commands and the reply payloads (sections 2 and 5 to 11
 
 ### 2.1 Meter address
 
-A meter is addressed by six bytes built from its product code and serial number [verified: apps; observed: our captures]:
+A meter is addressed by six bytes built from its product code and serial number [verified: apps, our captures, 2016 capture]:
 
 | Address byte | Content |
 | --- | --- |
@@ -51,10 +59,10 @@ A meter is addressed by six bytes built from its product code and serial number 
 | 2 | Year: the first two digits of the serial as a binary number (`99` gives `0x63`) |
 | 3 to 5 | The remaining seven digits as a 24-bit binary number, **big-endian** |
 
-- The serial is 9 digits: a 2-digit year and a 7-digit number. The printed meter code `YY-NNNNNNN-SSS` adds a check value `SSS` [verified: apps].
-- `SSS` is a CRC-8 (polynomial `0x07`, initial value 0, no reflection) over address bytes 2, 3 and 4, XORed with address byte 5 and written as three decimal digits [verified: apps]. It reproduces every real meter code in this project's issues and docs. It is never sent on air. A reader can use it to catch a mistyped meter code.
+- The serial is 9 digits: a 2-digit year and a 7-digit number. So the number is at most 9 999 999, although the 3-byte field could hold 16 777 215 [app-only].
+- The printed meter code `YY-NNNNNNN-SSS` adds a check value `SSS`. It is a CRC-8 (polynomial `0x07`, initial value 0, no reflection) over address bytes 2, 3 and 4, XORed with address byte 5 and written as three decimal digits [app-only: configuration tool]. It gives the right value for a real label quoted on the Maison Simon wiki [community claim for the label]. The example code `16-0039185-107` used in this project's own docs and tests fails the check (it gives 117) because it was made up. The check value is never sent on air. A reader can use it to catch a mistyped meter code.
 - Big-endian is an exception here: integers inside payloads are little-endian.
-- The apps match a reply to the meter they asked for by rebuilding the serial from address bytes 2 to 5 [verified: apps]. How a meter decides that a request is meant for it is [unconfirmed].
+- The apps match a reply to the meter they asked for by rebuilding the serial from address bytes 2 to 5. Bytes 0 and 1 are not compared [app-only]. How a meter decides that a request is meant for it is [unconfirmed].
 
 Example: meter code `99-1234567-174` gives address `00 45 63 12 D6 87` (`0x12D687` = 1234567). The check value is the CRC-8 of `63 12 D6` (`0x29`) XOR `0x87`, which is `0xAE` = 174.
 
@@ -62,81 +70,101 @@ Example: meter code `99-1234567-174` gives address `00 45 63 12 D6 87` (`0x12D68
 
 | Code | Family | Status |
 | --- | --- | --- |
-| `0x45` | Cyble RF: water and gas Cyble, Cyble Basic and Cyble Enhanced | verified: apps; observed: water and gas captures |
-| `0x4A` | Pulse RF | verified: apps |
-| `0x55` | UltraMaxx and Heat | verified: apps |
-| `0x70` | Intelis | verified: apps |
+| `0x45` | Cyble RF: water and gas Cyble, Cyble Basic and Cyble Enhanced | verified: apps, our captures (water and gas), 2016 capture |
+| `0x4A` | Pulse RF and Pulse Enhanced | app-only |
+| `0x55` | UltraMaxx and heat option board | app-only |
+| `0x70` | Intelis | app-only |
 
-Our firmware always sends `0x45`. Whether a Pulse module would answer a request addressed with `0x45` is [unconfirmed].
+There is no separate gas product code [verified: apps, #32]. Our firmware always sends `0x45`. Whether a Pulse module would answer a request addressed with `0x45` is [unconfirmed].
 
-A Sontex RADIAN frame starts each address with the 2-byte M-Bus manufacturer code for Sontex [observed: C2]. Read the same way, Itron's `00 45` could be a 2-byte manufacturer or product field rather than a spacer followed by a product code. `0x0045` is not a valid M-Bus manufacturer code, so this is a hypothesis only [unconfirmed]. It does not change how addresses are built.
+The Sontex reply starts each address with `4D EE`, the M-Bus manufacturer code for Sontex [observed: Sontex capture]. So address bytes 0 and 1 may be a manufacturer or vendor field that Itron fills with `00 45`. That is a hypothesis only [unconfirmed]. It does not change how addresses are built.
 
 ### 2.3 The reader's address
 
-A request carries a second 6-byte address, the reader's. Our firmware sends `00 45 20 0A 50 14` and the meter echoes it as the first address of its reply [observed: our captures]. The real handheld in the 2016 capture used the same address in all 88 of its requests [observed: 2016 capture]. Whether a meter checks the reader address, or answers any value, is [unconfirmed].
+A request carries a second 6-byte address, the reader's. The meter copies it into the first address of its replies [observed: 2016 capture, our captures]. The real handheld in the 2016 capture used `00 45 20 0A 50 14` in all 147 good frames it sent [observed: 2016 capture]. Our firmware sends the same bytes, inherited from community code. Our meters answer them. The apps never send a reader address: the Itron radio unit adds its own [app-only]. Whether a meter answers any other reader address is [unconfirmed].
 
 ### 2.4 Module generations
 
-The apps choose how to read a module from its family and its serial [verified: apps]:
+The apps choose how to read a module from its family and its serial [app-only]:
 
 - A Cyble counts as "new generation" when its serial year is 11 or later, or when its serial falls in a short list of 2008 to 2010 ranges (the list is not reproduced here).
-- A Pulse module counts as "enhanced" when its year is 13 or later, or when its year is 11 or 12 and the last six digits of its serial are 100000 or more.
-- For new-generation Cybles the apps always include the 7-byte time field (5.2) in a read request, set to zero unless the user asks otherwise. For older Cybles they leave it out of `0x40`, `0x41` and `0x43` and never send `0x70` or `0x6A`.
+- A Pulse module counts as "new generation" when its year is 13 or later, or when its year is 11 or 12 and the last six digits of its serial are 100000 or more.
+- For new-generation modules the apps include the 7-byte time field (5.2) in read requests. To older modules they send only `0x40`, `0x41` and `0x43` (without the time field), never `0x70` or `0x6A`.
+
+Itron's 2010 notes date a new generation of EverBlu Cyble from production in February 2010 [doc-only: Itron 2010 notes].
 
 ### 2.5 Groups and broadcast
 
-Each module stores a one-byte group number (`0x40` reply byte 43). The radio unit can send one request naming up to eight meters and collect their replies in turn [verified: apps]. Whether the group number decides which meters answer is [unconfirmed]. No broadcast or wildcard meter address appears in the apps [verified: apps].
+Each module stores a one-byte group number (`0x40` reply byte 43). The radio unit can send one request naming up to eight meters and collect their replies in turn [app-only]. The group number is 0 in every reply we hold [observed: our captures, 2016 capture]. Whether it decides which meters answer is [unconfirmed]. No broadcast or wildcard meter address appears in the apps [app-only].
 
 ## 3. Radio layer (summary)
 
-Details and every source are in [RADIO_LAYER.md](../2026-11-30_radio-layer-prior-art/RADIO_LAYER.md).
+**What the official documents cover.** Itron and Actaris documents give the carrier, FSK modulation, the 2400 bit/s rate, the radiated power, the meter's wake check (10 ms every 2 s) and its listening window. Character framing, stop bits, the preamble, the sync sequence, the envelope bytes and the CRC come only from our own capture decodes. The timings between frames rest on community sources. Details and every source for this section are in [RADIO_LAYER.md](../2026-11-30_radio-layer-prior-art/RADIO_LAYER.md).
 
 | Item | Value | Status |
 | --- | --- | --- |
-| Carrier | 433.82 MHz nominal, FSK, radiated power 10 mW or less. Meters and CC1101 boards both drift: offsets of over 100 kHz have been needed (#158) | verified: P1, P7; observed: our captures |
-| Deviation | About ±5 kHz (CC1101 `DEVIATN` = `0x15`, 5.16 kHz). No primary source gives it | observed: our firmware; S2 |
-| Bit rate | 2400 bit/s both ways | observed: C1, C2, our captures |
-| Line coding | NRZ, with no Manchester coding or whitening | observed: C1, C2, our captures |
-| Character framing | 1 start bit (0), 8 data bits least significant bit first, then stop bits (1) | observed: C1, C2, 2016 capture |
-| Stop bits from the reader | 3, as the real handheld sends and as our firmware sends. C1 says 2 and 2.5 also work | observed: 2016 capture, C1 |
-| Stop bits from the meter | 2, plus about a quarter of a bit of idle | observed: our captures, 2016 capture, C2 |
-| Short preamble | About 80 alternating bits, then about 34 zero bits and 34 one bits, then the first start bit. A Sontex meter used 80, 37 and 41, so a receiver should not insist on exact counts | observed: C1, C2, C3 |
+| Carrier | 433.82 MHz nominal, FSK, radiated power 10 mW or less | verified: P1, P7, ANATEL |
+| Frequency drift | Meters and CC1101 boards both drift. Users have needed offsets of over 100 kHz (#158) | community claim |
+| Deviation | About ±5 kHz, measured as 4.8 to 5.4 kHz from the spectrum screenshot of the 2016 recording. No document gives it. Our firmware uses 5.16 kHz (CC1101 `DEVIATN` = `0x15`) | observed: 2016 capture (one screenshot) |
+| Bit rate | 2400 bit/s both ways. Our meters send about 0.4 % slow (about 2391 bit/s) | verified: ANATEL, 2016 capture; observed: our captures |
+| Line coding | NRZ, with no Manchester coding or whitening. Idle and stop bits are mark (1) | observed: 2016 capture, our captures, Sontex capture |
+| Character framing | 1 start bit (0), 8 data bits least significant bit first, no parity, then mark until the next start bit | observed: 2016 capture, our captures, Sontex capture |
+| Stop bits from the reader | The handheld leaves 3 mark bits between bytes (2613 of 2624 gaps). Our firmware sends 3 by default (2 as an option). Whether a meter accepts 2 is [unconfirmed]; C1 says 2 and 2.5 also work | observed: 2016 capture; community claim: C1 |
+| Stop bits from the meter | About 2 mark bits plus a short idle: 11.2 bit times per byte on our meters, 11.0 on most 2016 modules, 11.7 on 2005 and 2006 modules. A receiver must resynchronise on every start bit | observed: our captures, 2016 capture, Sontex capture |
+| Meter preamble | About 80 alternating bits (34 ms), then about 34 zero bits and 34 one bits, then the first start bit. The Sontex reply used 80, 37 and 41, so a receiver should not insist on exact counts | observed: 2016 capture, Sontex capture |
 
 The exchange:
 
-1. **Wake-up.** The reader sends continuous `0x55` (alternating bits) for about 2 s. Our default is 616 bytes (4928 bits, about 2.05 s), the figure given in C1. The module listens for 10 ms every 2 s [verified: P1]. The Itron radio unit can be told to use 2.0, 2.5 or 3.0 s [verified: apps].
-2. **Request.** Straight after the wake-up comes the synchronisation sequence (`0101`, 34 zeros, 34 ones), then the request frame (section 4) [observed: our firmware, C1].
-3. **Meter acknowledgement.** An 18-byte frame (envelope and CRC, no payload, control byte `0x06`) [observed: 2016 capture, C1]. Our firmware waits for it but never decodes it, so its contents on our meters are [unconfirmed]. It ends about 190 ms after the request ends [observed: our captures, C3].
-4. **Data.** About 110 ms later the meter sends the reply. A 124-byte reply lasts about 582 ms [observed: our captures, C3].
-5. **Reader acknowledgement.** The real handheld sends an 18-byte acknowledgement (control byte `0x06`, bytes 14 and 15 `00 0A`) after the data frame [observed: 2016 capture]. Our firmware does not. Reads work without it [observed: our captures]. Whether leaving it out has any effect on the meter is [unconfirmed].
+1. **Wake-up.** The reader sends about 2 s of alternating bits [verified: 2016 capture, apps]. The module listens for 10 ms every 2 s [verified: P1 and other Itron documents]. Our default is 616 bytes of `0x55`, about 2.05 s. That the exact figure is 4928 bits is a [community claim: C1].
+2. **Request.** In the 2016 capture about 30 ms pass between the end of the wake-up and the request, with a mark run of about 14.4 ms just before its first start bit [observed: 2016 capture]. Our firmware sends its sync (`0101`, 34 zeros, 34 ones) straight after the wake-up, a pattern inherited from community code [community claim: C1, C3]. Whether the gap matters is [unconfirmed].
+3. **Meter acknowledgement.** An 18-byte frame (envelope and CRC, no payload, control byte `0x06`) [observed: 2016 capture]. Older modules put `0x0A` in its byte 15 and newer ones `0x06` (4.1). Our firmware waits for it but never decodes it, so its contents on our meters are [unconfirmed]. The 2017 `radian_trx` timing comment puts its end about 190 ms after the request [community claim: C3]. No capture we hold measures the times between frames.
+4. **Data.** The meter then sends its reply. For a 124-byte reply the bytes alone last about 580 ms, or about 642 ms with the preamble and sync [observed: framing measured, duration computed]. The gap of about 110 ms after the acknowledgement is a [community claim: C3].
+5. **Reader acknowledgement.** The 2016 handheld sends an 18-byte acknowledgement (control byte `0x06`, bytes 14 and 15 `00 0A`) after a good data frame, but only to older modules. 54 of the 55 older modules that sent good data got one. None of the 8 newer modules did. When it had not received an older module's data, the handheld sent the request again and the meter answered again, so the acknowledgement works as a receipt [observed: 2016 capture]. Our firmware never sends it. Newer modules, our meters among them, answer normally without it [observed: 2016 capture, our captures]. What an older module does without it is [unconfirmed].
+
+**Compatibility.** Tested on EverBlu Cyble modules made from 2011 onwards. Older modules are untested: the official handheld sends them an extra acknowledgement after the data frame that this firmware does not.
+
+Retries: the handheld sent 1 to 3 requests to a meter that did not answer before moving on [observed: 2016 capture]. The apps repeat a whole read, wake-up included, when it fails [app-only].
 
 Listening window:
 
-- **Daily hours.** Two bytes give the opening and closing hour (0 to 23, meter time). They are bytes 44 and 45 of the `0x40` reply and the first two bytes of the wake-up profile in frames 1 and 10 [verified: apps]. Every capture that includes them shows 6 and 18 [observed: our captures]. The manufacturer's 2007 technical file says the window is programmable, by default 6h00 to 18h00 on a module fitted to a meter [verified: P1].
-- **Weekly mask.** Newer frames carry a one-byte weekday mask: bit 0 Monday to bit 6 Sunday open, bit 7 unused [verified: apps]. It is not in the `0x40` reply.
-- **Weekday byte of the `0x40` clock.** The apps read 0 there as "open all week" and any other value (the weekday, 1 = Monday to 7 = Sunday) as "open Monday to Saturday" [verified: apps]. Every capture carries the real weekday [observed: our captures]. The manufacturer also says wake-up is possible only Monday to Saturday [verified: P1]. Several users report no replies at weekends at all (E1, E4). Whether our meters answer on a Sunday has not been tested [unconfirmed].
-- **Meter clock.** The meter keeps its own clock. One meter's clock read an hour behind local time in August and September and matched it in November [observed: #158 logs], which fits a clock kept in local standard time. The apps' time handling uses standard time too [verified: apps].
+- **Daily hours.** Two bytes give the opening and closing hour (0 to 23, meter time). They are bytes 44 and 45 of the `0x40` reply and the first two bytes of the wake-up profile in frames 1 and 10 [verified: apps, our captures, 2016 capture]. Our meters send 6 and 18. In the 2016 capture 54 of 64 modules send 7 and 19, 9 send 0 and 0 and one sends 6 and 18 [observed: 2016 capture]. Modules fitted to a meter leave the factory set to 6h00 to 18h00; modules supplied on their own are set to 0h00 to 24h00 [verified: P1, Itron 2010 notes]. The configuration tool treats equal hours as "no daily limit", so 0 and 0 probably means that [unconfirmed]. The apps also expect the opening hour to be no later than the closing hour [app-only].
+- **Weekly mask.** Newer frames carry a one-byte weekday mask: bit 0 Monday to bit 6 Sunday open, bit 7 unused [app-only]. It is not in the `0x40` reply.
+- **Weekday byte of the `0x40` clock.** The apps read 0 there as "open every day" and any other value (the weekday, 1 = Monday to 7 = Sunday) as "open Monday to Saturday" [app-only]. Weekday 0 together with year byte 0 means the clock was never set (6.4) [observed: 2016 capture]. Every capture of our meters carries the real weekday [observed: our captures]. For modules made before 2010 Itron documents give Monday to Saturday [verified: P1, Itron 2010 notes]. A 2010 Itron note planned five days in seven for modules fitted from about April 2010, without saying which five [unconfirmed: one document, a plan]. Users report no replies at weekends (E1, E4) [community claim]. Whether our meters answer on a Sunday has not been tested [unconfirmed].
+- **Meter clock.** The module keeps its own clock, so the window is in the module's time [verified: P1, apps]. One user's meter read an hour behind local time in summer and matched it in winter (#158) [community claim], which fits a clock kept in standard time [unconfirmed].
 
 ## 4. Frame envelope and CRC
 
-The Itron radio unit builds and checks the envelope, so the apps never see bytes 0 to 15 or the CRC [verified: apps]. The layout below comes from captures.
+The Itron radio unit builds and checks the envelope, so the apps never see bytes 0 to 15 or the CRC [app-only]. The layout below comes from captures.
 
 ### 4.1 Layout
 
 | Byte | Size | Request (reader to meter) | Reply (meter to reader) | Status |
 | --- | --- | --- | --- | --- |
-| 0 | 1 | Length L: every byte including this one and the CRC | Same | observed: C1, C2, our captures |
-| 1 | 1 | Control: `0x10` | `0x11` for data, `0x06` for an acknowledgement | observed: C1, 2016 capture; C2 (`0x11` only) |
-| 2 to 7 | 6 | Meter address (2.1) | Reader address, echoed | observed |
-| 8 to 13 | 6 | Reader address (2.3) | Meter address | observed |
-| 14 | 1 | `0x00` | `0x00` | observed |
-| 15 | 1 | `0x0A` | Varies, see below | observed |
-| 16 to L-3 | L-18 | Command payload (section 5) | Reply payload (section 6) | verified: apps (payload starts at byte 16); observed |
-| L-2, L-1 | 2 | CRC, least significant byte first | Same | observed |
+| 0 | 1 | Length L: every byte including this one and the CRC | Same | observed: 2016 capture, our captures, Sontex capture |
+| 1 | 1 | Control: `0x10` | `0x11` for data, `0x06` for an acknowledgement | observed: 2016 capture, our captures; Sontex capture (`0x11` only) |
+| 2 to 7 | 6 | Meter address (2.1) | Reader address, echoed | verified: apps, captures |
+| 8 to 13 | 6 | Reader address (2.3) | Meter address | verified: apps, captures |
+| 14 | 1 | `0x00` | `0x00` | observed: 2016 capture, our captures, Sontex capture |
+| 15 | 1 | `0x0A` | Varies, see below | observed: 2016 capture, our captures, Sontex capture |
+| 16 to L-3 | L-18 | Command payload (section 5) | Reply payload (section 6) | verified: apps, captures (payload starts at byte 16) |
+| L-2, L-1 | 2 | CRC, least significant byte first | Same | observed: 2016 capture, our captures, Sontex capture |
 
-- **Byte 15.** All 88 handheld requests in the 2016 capture have `00 0A` in bytes 14 and 15, followed by the command `0x40`, as our firmware sends [observed: 2016 capture]. An earlier description of that capture gave `00 28`: that is the same bits read two positions off (`0x0A` shifted left by two). In replies byte 15 varies: `0x0A` in most 2016 data frames and acknowledgements, `0x01` in every data frame from our meters and in five 2016 data frames from newer serials, `0x06` in four 2016 acknowledgements and `0x0B` in a Sontex reply [observed: 2016 capture, our captures, C2]. What byte 15 means is [unconfirmed]. A reader should not check it.
-- **Byte 1.** C1 calls it a control byte. The 2016 capture shows `0x10` in requests, `0x06` in acknowledgements and `0x11` in data frames. A Sontex reply also carries `0x11` (C2), so these look like RADIAN link-layer codes rather than Itron's own. No other value is known [unconfirmed].
-- **Lengths.** `0x40` request 19 bytes (`0x13`); `0x70` request 29 bytes (`0x1D`); acknowledgement 18 bytes (`0x12`); full `0x40` reply 124 bytes (`0x7C`); frame 8 reply 139 bytes (`0x8B`). Other reply lengths are in 6.3.
+**Byte 15.** Status for the table: observed.
+
+| Frame | Byte 15 | Seen in |
+| --- | --- | --- |
+| Request from the reader | `0x0A` | all 88 handheld requests in the 2016 capture; every request from our firmware |
+| Reader's final acknowledgement | `0x0A` | 59 in the 2016 capture |
+| Meter acknowledgement, older modules (serial years 05 to 10) | `0x0A` | 63 in the 2016 capture |
+| Meter acknowledgement, newer modules (one late-2010 serial and years 11 to 13) | `0x06` | 8 in the 2016 capture (4 of them pass the CRC only once the cut-off stop bits are restored) |
+| Meter data frame, older modules | `0x0A` | 59 in the 2016 capture |
+| Meter data frame, newer modules | `0x01` | 5 in the 2016 capture; every frame from our meters; the #32 gas frame |
+| Sontex data frame | `0x0B` | the Sontex capture |
+
+- An earlier description of the 2016 recording gave `00 28` for request bytes 14 and 15. That is the same bits read two positions off (`0x0A` shifted left by two).
+- The split between older and newer modules matches Itron's 2010 notes on a new generation [doc-only: Itron 2010 notes]. It is not simply the apps' generation rule (2.4): one module that the rule calls old answers like a newer one, or the reverse [observed: 2016 capture]. What byte 15 means is [unconfirmed]. A reader should not check it.
+- **Byte 1.** C1 calls it a control byte. The 2016 capture shows `0x10` in requests, `0x06` in acknowledgements and `0x11` in data frames. The Sontex reply also carries `0x11`, so these look like RADIAN link-layer codes rather than Itron's own. No other value is known [unconfirmed].
+- **Lengths.** `0x40` request 19 bytes (`0x13`); `0x70` request 29 bytes (`0x1D`); acknowledgement 18 bytes (`0x12`); full `0x40` reply 124 bytes (`0x7C`). Other reply lengths are in 6.3.
 
 ### 4.2 CRC
 
@@ -149,7 +177,7 @@ The Itron radio unit builds and checks the envelope, so the apps never see bytes
 | Coverage | Bytes 0 to L-3, length and control bytes included |
 | Order on air | Least significant byte first (`0x2189` is sent as `89 21`) |
 
-Status: observed. It checks on every complete frame we have (8 replies from 3 meters), on the three worked frames in C1, on a Sontex reply (C2) and on 251 frames of the 2016 capture. The apps contain no CRC-16/KERMIT code. The CRC is computed on the bytes before line coding.
+Status: observed. It checks on 290 frames from three independent captures with no failures: 282 from the 2016 capture, every complete frame from our meters and the Sontex reply. The worked frames in C1 agree [community claim]. The apps contain no RADIAN CRC [app-only]. The CRC is computed on the bytes before line coding.
 
 ### 4.3 Worked example
 
@@ -167,14 +195,15 @@ A `0x40` read of the made-up meter `99-1234567`, as our firmware builds it:
 
 | Code | Purpose | Request payload | Reply payload | Reply L | Status |
 | --- | --- | --- | --- | --- | --- |
-| `0x40` | Full legacy reading: index, alarms, clock, battery, identity, wake hours, counters and an optional tail with backflow, leak days and 13 monthly indexes | 1 byte, or 8 with the time field | 34 bytes, or 106 with the tail | 52 to 124 | verified: apps; observed: our captures (124 bytes only) |
-| `0x41` | Index and diagnostic word only | 1 or 8 | 7 | 25 | verified: apps |
-| `0x43` | Meter clock only | 1 or 8 | 8 | 26 | verified: apps |
-| `0x6A` | Selected data blocks (5.4) | 11 + number of blocks | 1 + the blocks' sizes, at most 126 | 18 + payload | verified: apps |
-| `0x70` | One predefined frame, 0 to 10 (6.2) | 11 | See 6.3 | See 6.3 | verified: apps; observed: frames 7 and 8 (PR #165) |
+| `0x40` | Full legacy reading: index, alarms, clock, battery, identity, wake hours, counters and an optional tail with backflow, leak days and 13 monthly indexes | 1 byte, or 8 with the time field | 34 bytes, or 106 with the tail | 52 to 124 | verified: apps, our captures, 2016 capture |
+| `0x41` | Index and diagnostic word only | 1 or 8 | 7 | 25 | app-only |
+| `0x43` | Meter clock only | 1 or 8 | 8 | 26 | app-only (the apps never send it) |
+| `0x6A` | Selected data blocks (5.4) | 11 + number of blocks | 1 + the blocks' sizes, at most 126 | 18 + payload | app-only |
+| `0x70` | One predefined frame, 0 to 10 (6.2) | 11 | See 6.3 | See 6.3 | app-only |
 
-- The four tail items of the `0x40` reply are optional in the apps' frame definition, so shorter replies between 34 and 106 payload bytes would also be valid. No capture shows one [unconfirmed].
-- A full FDR read (section 8) is two separate exchanges, frame 7 then frame 8, each with its own wake-up [verified: apps; observed: PR #165].
+- The four tail items of the `0x40` reply are optional in the apps' frame definition, so shorter replies would also be valid [app-only]. Every reply we hold carries the full 106 bytes [observed: our captures, 2016 capture].
+- Older modules (2.4) are read with `0x40`, `0x41` and `0x43` only [app-only].
+- A full FDR read (section 8) is two separate exchanges, frame 7 then frame 8, each with its own wake-up [app-only].
 
 ### 5.2 Request payloads
 
@@ -191,7 +220,7 @@ A `0x40` read of the made-up meter `99-1234567`, as our firmware builds it:
 | --- | --- | --- |
 | 0 | 1 | `0x70` |
 | 1 | 7 | Time field, all zero |
-| 8 | 2 | Access field, zero |
+| 8 | 2 | Access field |
 | 10 | 1 | Frame number, 0 to 10 |
 
 `0x6A`:
@@ -200,19 +229,21 @@ A `0x40` read of the made-up meter `99-1234567`, as our firmware builds it:
 | --- | --- | --- |
 | 0 | 1 | `0x6A` |
 | 1 | 7 | Time field, all zero |
-| 8 | 2 | Access field, zero |
+| 8 | 2 | Access field |
 | 10 | 1 | Number of blocks n |
 | 11 | n | Block IDs, one byte each (5.4) |
 
-Status of all three layouts: verified: apps. Our firmware sends the `0x40` form without the time field to every meter and they answer [observed: our captures]. The `0x70` form with zero time and access fields worked for frames 7 and 8 [observed: PR #165].
+Status of all three layouts: app-only. The bare 1-byte `0x40` form is verified: all 88 handheld requests in the 2016 capture use it, as our firmware does. Our meters answer it.
 
-**Time field.** Seven bytes. All zero means "do not set the clock" [verified: apps]. Any non-zero byte asks the meter to set its clock. A reader must therefore always send seven zero bytes in `0x70` and `0x6A`. In `0x40`, `0x41` and `0x43` it must either leave the field out or send it as zeros. How a meter treats a partly non-zero field has not been tested [unconfirmed]: treat any non-zero byte as a clock change.
+**Time field.** Seven bytes. All zero means "do not set the clock" [app-only]. Any non-zero byte asks the meter to set its clock. A reader must therefore always send seven zero bytes in `0x70` and `0x6A`. In `0x40`, `0x41` and `0x43` it must either leave the field out or send it as zeros. How a meter treats a partly non-zero field has not been tested [unconfirmed]: treat any non-zero byte as a clock change.
 
-**Access field.** Two bytes. This project always sends zero. Frames 7 and 8 read with zero [observed: PR #165]. Whether other frames or blocks need anything else is [unconfirmed]. The field is not described further here.
+**Access field.** Two bytes. The Itron apps do not normally send zero here: they fill in a value of their own. A meter can refuse a request with error code 7 or 8 (5.5) [app-only]. This project has never sent `0x70` or `0x6A`. That zero is accepted rests only on the PR #165 author's report [community claim]. Whether meters check the field is [unconfirmed]. The field is not described further here.
 
 ### 5.3 Short replies (`0x41`, `0x43`)
 
-`0x41` reply [verified: apps]:
+No reply to either has been captured. Both layouts are app-only.
+
+`0x41` reply:
 
 | Byte | Size | Field |
 | --- | --- | --- |
@@ -220,7 +251,7 @@ Status of all three layouts: verified: apps. Our firmware sends the `0x40` form 
 | 17 to 20 | 4 | Index, uint32 LE (6.4) |
 | 21 to 22 | 2 | Diagnostic word with its two bytes swapped compared with `0x40`: byte 21 holds bits 8 to 15, byte 22 bits 0 to 7 |
 
-`0x43` reply [verified: apps]:
+`0x43` reply:
 
 | Byte | Size | Field |
 | --- | --- | --- |
@@ -229,7 +260,7 @@ Status of all three layouts: verified: apps. Our firmware sends the `0x40` form 
 
 ### 5.4 Block IDs for `0x6A`
 
-The reply payload is a one-byte status followed by the requested blocks in the order requested, back to back with no headers. The whole reply payload, status included, must not exceed 126 bytes for a Cyble [verified: apps]. Neither this project nor PR #165 has ever sent a block read to a meter, so whether a meter accepts one is [unconfirmed]. IDs are decimal and sizes are in bytes. Status for the table: verified: apps.
+The reply payload is a one-byte status followed by the requested blocks in the order requested, back to back with no headers. The apps refuse a request whose reply would exceed 126 bytes, status included, for a Cyble [app-only]. No block read has ever been captured, so whether a meter accepts one is [unconfirmed]. IDs are decimal and sizes are in bytes. Status for the table: app-only.
 
 | ID | Size | Block |
 | ---: | ---: | --- |
@@ -273,43 +304,78 @@ The reply payload is a one-byte status followed by the requested blocks in the o
 | 38 | 99 | Irrigation volume FDR |
 | 39 | 96 | Irrigation threshold FDR |
 
-On a Pulse module blocks 20 to 39 are numbered from the top down instead (255 for enhanced alarms down to 236). IDs 20 and 21 mean other things there [verified: apps]. The same ID can mean different things on a Cyble and a Pulse.
+On a Pulse module blocks 20 to 39 are numbered from the top down instead (255 for enhanced alarms down to 236). IDs 20 and 21 mean other things there [app-only]. So the product code must be known before asking for block 20 or above.
 
 ### 5.5 Error replies
 
-For `0x70` and `0x6A` a meter can answer with a one-byte payload instead of the frame. The apps read that byte as an error code [verified: apps]:
+For `0x70` and `0x6A` a meter can answer with a one-byte payload instead of the frame. The apps read that byte as an error code [app-only]. The meanings below are in our own words:
 
 | Code | Meaning |
 | ---: | --- |
-| 0 | Success |
-| 1 | Frame length error |
-| 2 | Block reference error |
-| 3 | Unknown |
-| 4 | Predefined frame not found |
-| 5 | Product type error |
-| 6 | State error |
-| 7, 8 | Access refused |
-| 9 | Empty frame |
+| 0 | Accepted |
+| 1 | The request has the wrong length |
+| 2 | The module does not know a requested block |
+| 3 | Unspecified error |
+| 4 | The module does not know the requested frame |
+| 5 | The request does not suit this product |
+| 6 | The module is in the wrong state for the request |
+| 7 | Refused: access field missing |
+| 8 | Refused: access field wrong |
+| 9 | Nothing to return |
 
-No capture shows a meter sending one of them [unconfirmed]. The first byte of every normal `0x70` and `0x6A` reply is a status byte, which the apps store without checking. Whether it uses the same table, with 0 for success, is [unconfirmed]. PR #165 rejects any non-zero status and frames 7 and 8 passed [observed: PR #165].
+- `0x40`, `0x41` and `0x43` have no error reply: a one-byte answer to them is simply a failed read [app-only].
+- No capture shows a meter sending an error code [unconfirmed].
+- The first byte of every normal `0x70` and `0x6A` reply is a status byte, which the apps store without checking. Whether it uses the same table, with 0 for success, is [unconfirmed]. The PR #165 author reports that his frames 7 and 8 carried status 0 [community claim].
 
 ### 5.6 What the Itron tools read
 
-Status: verified: apps.
+Status: app-only.
 
 | Module type | Read |
 | --- | --- |
-| Cyble or Pulse (older types) | `0x40` |
-| Cyble Basic, older serial | `0x40` |
-| Cyble Basic, new-generation serial (2.4) | `0x70` frame 1, then frame 0 |
+| Cyble or Pulse, older generation | `0x40` |
+| Cyble Basic, new generation (2.4) | `0x70` frame 1, then frame 0 |
 | Cyble Enhanced and Pulse Enhanced | `0x70` frame 0, then frame 3 |
 | On request, for the event log or FDR history | `0x70` frame 6, or frames 7 then 8 |
 
-The apps never send `0x40` to a module they class as new generation: they read frame 1 and build the `0x40` data from it [verified: apps]. Enhanced modules do answer `0x40` [observed: our captures]. Whether new-generation Basic modules answer it is [unconfirmed] (#156).
+The apps never send `0x40` to a module they class as new generation: they read frame 1 and build the `0x40` data from it [app-only]. New-generation modules with serial years 13 and 20 still answer a bare `0x40` with a full 124-byte reply [observed: 2016 capture, our captures]. Whether our meters are Basic or Enhanced modules is not recorded. Whether every new-generation Basic module answers `0x40` is [unconfirmed] (#156).
 
 ### 5.7 Commands this project never sends
 
-The apps also define commands that write to a meter or change its state. They are deliberately not described here. This project only reads: the firmware sends only `0x40`, without the time field. Any future change that sends another command must be limited to the read commands in 5.1, with the time and access fields zero, frame 0 left out and only the block IDs listed in 5.4. Every other command code must never be sent.
+This project only reads. Today the firmware sends one fixed request: a bare `0x40`.
+
+The apps define the command codes below [app-only]. Only those marked "read" may be sent, in the forms in 5.2 only: time and access fields as described there, never frame 0 and never blocks 18 or 19. This project does not read heat modules.
+
+**Never send any other code.** The other codes change a meter. Between them they can set its clock, overwrite its index or settings, erase its stored history, reset it, switch it into a programming mode or rewrite its firmware. Sent by mistake, they can change the billing data a utility relies on, wipe history or leave the meter unable to work. They are listed only so that a guard can refuse them. Their request layouts are deliberately not described.
+
+| Code | Product family | Class |
+| --- | --- | --- |
+| `0x40` | Cyble and Pulse | read |
+| `0x41` | Cyble and Pulse | read |
+| `0x43` | Cyble and Pulse; heat | read |
+| `0x6A` | Cyble and Pulse; Intelis | read |
+| `0x70` | Cyble and Pulse; Intelis | read |
+| `0x3E` | Heat | read |
+| `0x5C` | Heat | read |
+| `0x5D` | Heat | read |
+| `0x5E` | Heat | read |
+| `0x3C` | Cyble | privileged read |
+| `0x37` | Cyble and Pulse | write |
+| `0x44` | Cyble and Pulse | write |
+| `0x71` | Cyble and Pulse | write |
+| `0x69` | Cyble and Pulse; Intelis | write, reset |
+| `0x42` | Cyble and Pulse; heat | time set |
+| `0x48` | Cyble and Pulse | configure |
+| `0x4D` | Cyble and Pulse | configure |
+| `0x5B` | Heat | configure |
+| `0x65` | Cyble | configure |
+| `0x66` | All | configure |
+| `0x4A` | Cyble and Pulse | reset |
+| `0x38` | Cyble | flash write |
+| `0x6C` | Cyble | flash write |
+| `0x6E` | Cyble | programming mode |
+
+`0x40` is one bit away from `0x41`, `0x42`, `0x44` and `0x48` and two bits away from `0x4A`, so a single flipped bit can turn a read into a clock change, an index write or a configuration change. A guard must allow exact command bytes and exact request lengths (19 bytes for a bare `0x40`), not a range of codes.
 
 ## 6. Reply layouts
 
@@ -317,39 +383,37 @@ Offsets are frame bytes (envelope included). Field types are in 6.4.
 
 ### 6.1 `0x40` reply
 
-Status: verified: apps; observed: our captures (every offset matches the 124-byte frames).
-
-| Bytes | Size | Field | Type |
-| --- | --- | --- | --- |
-| 16 to 17 | 2 | Leak threshold | uint16 LE, pulses per hour |
-| 18 to 21 | 4 | Index | uint32 LE, pulses |
-| 22 to 23 | 2 | Diagnostic word | 16 flags (6.4) |
-| 24 to 30 | 7 | Meter clock | day, month, year - 2000, weekday, hour, minute, second |
-| 31 | 1 | Battery lifetime | months left (6.4, section 10) |
-| 32 to 41 | 10 | Meter ID | ASCII, stored reversed |
-| 42 | 1 | Watchdog counter | 0 in every capture; no other meaning is known |
-| 43 | 1 | Group | 2.5 |
-| 44 | 1 | Opening hour | 0 to 23 |
-| 45 | 1 | Closing hour | 0 to 23 |
-| 46 | 1 | Pulse value | pulse weight code (6.4) |
-| 47 | 1 | Product generation | 1 on every meter seen; the apps expect 1 |
-| 48 | 1 | Interrogation counter | radio reads, wraps from 255 to 0 |
-| 49 | 1 | Configuration counter | count of radio configurations |
-| *Optional tail* | | | |
-| 50 to 53 | 4 | Backflow index | uint32 LE, pulses |
-| 54 to 55 | 2 | Backflow monthly flags | 14 flags, 2 unused bits |
-| 56 to 68 | 13 | Leak days, 13 down to 1 months ago | one byte per month (6.4) |
-| 69 | 1 | Leak days, current month | as above |
-| 70 to 121 | 52 | Monthly indexes, 13 down to 1 months ago | 13 x uint32 LE, pulses |
-| 122 to 123 | 2 | CRC | 4.2 |
+| Bytes | Size | Field | Type | Status |
+| --- | --- | --- | --- | --- |
+| 16 to 17 | 2 | Leak threshold | uint16 LE, pulses per hour | layout verified; meaning app-only |
+| 18 to 21 | 4 | Index | uint32 LE, pulses | verified: apps, our captures, #32 |
+| 22 to 23 | 2 | Diagnostic word | 16 flags (6.4) | bit meanings app-only; values observed |
+| 24 to 30 | 7 | Meter clock | day, month, year - 2000, weekday, hour, minute, second | verified |
+| 31 | 1 | Battery lifetime | months left (6.4, section 10) | verified: apps, configuration tool, our captures |
+| 32 to 41 | 10 | Meter ID | ASCII, stored reversed | verified |
+| 42 | 1 | Watchdog counter | expected 0; no other meaning is known | app-only; observed 0 in 77 frames |
+| 43 | 1 | Group | 2.5 | app-only; observed 0 in 77 frames |
+| 44 | 1 | Opening hour | 0 to 23 | verified |
+| 45 | 1 | Closing hour | 0 to 23 | verified |
+| 46 | 1 | Pulse value | pulse weight code (6.4) | verified (codes 4 and 5) |
+| 47 | 1 | Product generation | the apps expect 1 | app-only; observed 1 in 77 frames |
+| 48 | 1 | Interrogation counter | radio reads, 8 bits | verified (steps by one per read) |
+| 49 | 1 | Configuration counter | count of radio configurations, 8 bits | app-only; observed 0 to 13 |
+| *Optional tail* | | | | |
+| 50 to 53 | 4 | Backflow index | uint32 LE, pulses | app-only |
+| 54 to 55 | 2 | Backflow monthly flags | 14 flags, 2 unused bits | app-only |
+| 56 to 68 | 13 | Leak days, 13 down to 1 months ago | one byte per month (6.4) | verified |
+| 69 | 1 | Leak days, current month | as above | verified |
+| 70 to 121 | 52 | Monthly indexes, 13 down to 1 months ago | 13 x uint32 LE, pulses | verified |
+| 122 to 123 | 2 | CRC | 4.2 | observed |
 
 - Without the tail the payload is 34 bytes (L = 52). With it the payload is 106 bytes (L = 124).
 - Ordering check [observed: our captures]: on one meter a month with four leak days is the current-month byte (69) in an April capture and the "3 months ago" byte (66) in a July capture. Its monthly indexes shift by the same three positions.
-- The apps treat a `0x40` reply as implausible unless the clock is a valid date and time, the wake hours are 0 to 23 and the product generation is 1 [verified: apps].
+- The apps treat a `0x40` reply as implausible unless the clock is a valid date and time, the wake hours are 0 to 23, the opening hour is no later than the closing hour and the product generation is 1 [app-only].
 
 ### 6.2 Predefined frames (`0x70`)
 
-Every predefined frame starts with the status byte at byte 16 (5.5). Only frames 7 and 8 have been read from a real meter [observed: PR #165]. All other layouts come from the apps alone [verified: apps]. The frame names are our own descriptions.
+Every predefined frame starts with the status byte at byte 16 (5.5). No real `0x70` reply has been captured: all the layouts below come from the apps [app-only]. The PR #165 author reports reading frames 7 and 8 from his own meter; the frames in the PR are synthetic [community claim]. The frame names are our own descriptions.
 
 **Frame 0, module settings.** L = 102 (104 on a Pulse). It holds the module's full settings, including a credential, so it is not described here and this project never reads it.
 
@@ -414,7 +478,7 @@ Every predefined frame starts with the status byte at byte 16 (5.5). Only frames
 | 38 | 10 | Five peak values, uint16 LE each |
 | 48 | 15 | Five peak dates, 3 bytes each |
 
-**Frame 7, full FDR first part.** The apps define L = 135. A real meter sent L = 137 (`0x89`) with two extra bytes before the CRC [observed: PR #165]. Nothing explains those two bytes [unconfirmed].
+**Frame 7, full FDR first part.** The apps define L = 135. The PR #165 author reports L = 137 (`0x89`) from his meter and the synthetic frames in the PR also carry two extra bytes before the CRC [community claim]. Which length real meters send is [unconfirmed].
 
 | Bytes | Size | Field |
 | --- | --- | --- |
@@ -426,9 +490,9 @@ Every predefined frame starts with the status byte at byte 16 (5.5). Only frames
 | 35 | 4 | FDR global index |
 | 39 | 88 | FDR values, newest part |
 | 127 | 6 | Water-intelligence flags |
-| 133 | 2 | Extra bytes seen on a real meter, meaning [unconfirmed] |
+| 133 | 2 | Extra bytes reported in PR #165 only, meaning [unconfirmed] |
 
-**Frame 8, full FDR second part.** L = 139 (`0x8B`), the same on a real meter [observed: PR #165].
+**Frame 8, full FDR second part.** L = 139 (`0x8B`). The PR #165 author reports the same length [community claim].
 
 | Bytes | Size | Field |
 | --- | --- | --- |
@@ -448,7 +512,7 @@ Every predefined frame starts with the status byte at byte 16 (5.5). Only frames
 
 ### 6.3 Frame sizes
 
-| Frame | Description | Payload | L (apps) | L seen on a meter |
+| Frame | Description | Payload | L (apps) | L reported in PR #165 (community claim) |
 | ---: | --- | ---: | ---: | ---: |
 | 0 | Module settings | 84 | 102 | |
 | 1 | Reading with FDR | 111 | 129 | |
@@ -466,31 +530,31 @@ All but frames 0, 4, 5 and 6 are longer than the 124 bytes our receiver captures
 
 ### 6.4 Field dictionary
 
-Status for the table: verified: apps, unless a row says otherwise. Bit fields are numbered from bit 0 of the first byte upwards (see Conventions). This is the only order under which the integer fields give the index the meter displays and only the gas capture sets the "other medium" flag [observed: our captures].
+Status for the table: app-only, unless a row says otherwise. Bit fields are numbered from bit 0 of the first byte upwards (see Conventions). This is the only order under which the integer fields give the index the meter displays and the diagnostic words of our meters and the 2016 modules make sense [verified: apps, captures].
 
 | Field | Size | Encoding and meaning |
 | --- | --- | --- |
-| Index | 4 | uint32 LE, pulses. Volume = index x pulse weight. The apps do not range-check a received index |
-| Pulse value | 1 | Pulse weight code. 0 to 7 and 11 to 18 are valid; each run means 0.0001, 0.001, 0.01, 0.1, 1, 10, 100 and 1000 L per pulse in turn (so 4 and 15 both mean 1 L). Any other value is unsupported |
+| Index | 4 | uint32 LE, pulses. Volume = index x pulse weight [verified: apps, our captures, #32]. The apps do not range-check a received index |
+| Pulse value | 1 | Pulse weight code. 0 to 7 and 11 to 18 are valid; each run means 0.0001, 0.001, 0.01, 0.1, 1, 10, 100 and 1000 L per pulse in turn (so 4 and 15 both mean 1 L). Codes 4 and 5 are verified (our water meters and the #32 gas meter). Any other value is unsupported. For Pulse modules the apps ignore this byte in a `0x40` reply and report raw pulses |
 | Medium type | 1 | 0 other, 3 gas, 4 and 10 to 13 heat and cooling, 6 hot water, 7 water, 22 cold water |
 | Leak threshold | 2 | uint16 LE, pulses per hour. 0 turns leak detection off. How the meter decides that a day is a leak day is [unconfirmed] |
-| Diagnostic word | 2 | Byte 0: bit 0 radio wake-up alarm, 1 memory alarm, 2 battery alarm, 3 stored removal alarm, 4 detection alarm, 5 current removal alarm, 6 module state flag (not described here), 7 daily leak event. Byte 1: bit 0 magnetic tamper alarm, 1 option flag (meaning not known), 2 fixed-network (EverBlu) capable, 3 daylight-saving handling, 4 other medium type, 5 hot-water medium, 6 fixed-network mode on, 7 daily backflow event |
-| Meter clock, 7 bytes | 7 | Day, month, year (add 2000), weekday, hour, minute, second, all binary. Weekday 0 means "open all week"; otherwise 1 = Monday to 7 = Sunday (section 3) |
+| Diagnostic word | 2 | Byte 0: bit 0 radio wake-up alarm, 1 memory alarm, 2 battery alarm, 3 stored removal alarm, 4 detection alarm, 5 current removal alarm, 6 module state flag (not described here), 7 daily leak event. Byte 1: bit 0 magnetic tamper alarm, 1 option flag (meaning not known), 2 fixed-network (EverBlu) capable, 3 daylight-saving handling, 4 medium is neither cold nor hot water, 5 hot-water medium, 6 fixed-network mode on, 7 daily backflow event. Our meters send `40 06` [observed: our captures]. Byte 1 bit 4 does not mean gas: it is set on 25 of 64 water modules in the 2016 capture [observed: 2016 capture] |
+| Meter clock, 7 bytes | 7 | Day, month, year (add 2000), weekday, hour, minute, second, all binary [verified]. Weekday 0 means "open every day"; otherwise 1 = Monday to 7 = Sunday (section 3). Weekday 0 together with year byte 0 means the clock was never set [observed: 2016 capture, one module] |
 | Meter clock, packed | 5 | The first 4 bytes as one LE word: bits 0 to 5 second, 6 to 11 minute, 12 to 16 hour, 17 to 21 day, 22 to 24 weekday, 25 to 28 month, 29 to 31 unused. Byte 4 is the year (add 2000) |
 | Packed date | 2 | Bits 0 to 4 day, 5 to 7 the low 3 bits of the year, 8 to 11 month, 12 to 15 the high 4 bits of the year (year = 2000 + the 7-bit value) |
 | Event-log date | 2 | Bits 0 to 4 day, 5 to 8 month, 9 to 15 year (add 2000) |
 | Peak date | 3 | Hour, then a packed date |
-| Battery lifetime | 1 | Months of battery life left, falling by one each calendar month [also observed: our captures]. The apps treat 0 to 250 as months. Higher values: section 10 |
-| Meter ID | 10 or 12 | ASCII, stored reversed: reverse the bytes, read NUL as a space and trim. A byte above `0x7F` makes the field invalid |
+| Battery lifetime | 1 | Months of battery life left, falling by one each calendar month [verified: apps, configuration tool, our captures]. The apps treat 0 to 250 as months. Higher values: section 10 |
+| Meter ID | 10 or 12 | ASCII, stored reversed: reverse the bytes, read NUL as a space and trim [verified: apps, our captures]. A byte above `0x7F` makes the field invalid |
 | Extended meter ID | 17 | As meter ID |
 | Wake-up profile | 3 | Opening hour, closing hour, weekday mask (bit 0 Monday to bit 6 Sunday open) |
-| Interrogation counter | 1 | Count of radio reads; wraps from 255 to 0 [also observed: our captures] |
+| Interrogation counter | 1 | Count of radio reads. It steps by one per read [observed: our captures]. As an 8-bit counter it wraps from 255 to 0; that step is inferred, not captured |
 | Configuration counter | 1 | Count of radio configurations |
-| Product generation | 1 | 1 on every meter seen |
+| Product generation | 1 | 1 on every module seen [observed: our captures, 2016 capture] |
 | Backflow | 6 | uint32 LE backflow index in pulses, then 14 monthly flags (flag 0 current month, flag k = k months ago), then 2 unused bits |
 | Leak days, 14-byte form | 14 | One byte per month: bits 0 to 6 the number of days with a leak, bit 7 "stored" (the month has been closed and recorded). Byte 0 is the current month, then 13, 12 down to 1 months ago |
-| Leak days, `0x40` form | 13 + 1 | The same per-month byte: 13 bytes for 13 down to 1 months ago, then the current month. The apps ignore bit 7 of the current-month byte, which is set in every capture [observed: our captures] |
-| Monthly indexes (`0x40`) | 52 | 13 x uint32 LE cumulative index in pulses, oldest month first. A non-zero value is always a reading. A zero is "not recorded" on a plain `0x40` read (section 10) |
+| Leak days, `0x40` form | 13 + 1 | The same per-month byte: 13 bytes for 13 down to 1 months ago, then the current month [verified: apps, our captures]. The apps ignore bit 7 of the current-month byte, which is set in every capture [observed: our captures] |
+| Monthly indexes (`0x40`) | 52 | 13 x uint32 LE cumulative index in pulses, oldest month first [verified: apps, our captures]. A zero is "not recorded" on a plain `0x40` read (section 10). A module whose clock was never set can hold arbitrary values in its oldest entries [observed: 2016 capture, one module] |
 | Enhanced alarms | 3 | Byte 0: bit 0 corrupt data, 1 battery, 2 stored removal, 3 detection, 4 current removal, 5 magnetic tamper, 6 checksum, 7 settings changed. Byte 1: bit 0 backflow this year, 1 leak this month, 2 leak this year, 3 this year's index below threshold, 4 this year's index above threshold, 5 last year's below, 6 last year's above, 7 peak this year. Byte 2: bit 0 meter blocked, 1 meter reversed, 2 clock changed, 3 radio wake-up alarm, 4 fixed-network mode on, 5 to 7 unused |
 | Water-intelligence flags | 6 | Three 2-byte groups (volume above threshold, volume below threshold, peaks above threshold), each with 13 monthly flags (flag k = k + 1 months ago) then 3 unused bits |
 | FDR settings | 3 | Byte 0 start hour (0 to 23). Byte 1 bits 0 to 4 start day (1 to 31; for weekly, 1 = Monday to 7 = Sunday), bits 5 and 6 period (0 monthly, 1 weekly, 2 daily, 3 hourly), bit 7 unused. Byte 2 bits 0 to 3 turn factor (0 to 4 = x1, x10, x100, x1000, x10000), bits 4 to 7 resolution (8.1) |
@@ -502,19 +566,23 @@ Status for the table: verified: apps, unless a row says otherwise. Bit fields ar
 
 ## 7. Leak data and frame 8
 
-Frame 8 adds the older half of the FDR (section 8) and the time-of-use and billing indexes. Everything else in it is also in the `0x40` reply: battery (`0x40` byte 31), leak threshold (16 to 17), counters (48 and 49), group (43) and 14 months of leak days (56 to 69; frame 8 puts the current month first, `0x40` puts it last) [verified: apps].
+Status for this section: app-only.
 
-- The apps always show the current month's leak days and hide a past month whose "stored" bit is clear [verified: apps].
-- The enhanced alarms (yearly backflow, monthly and yearly leak, tamper, meter blocked and others) are not in frame 8 or in `0x40`. They are in frames 1 to 5, 7 and 9 and in block 20 [verified: apps]. The `0x40` reply has only the older 16-flag diagnostic word.
+Frame 8 adds the older half of the FDR (section 8) and the time-of-use and billing indexes. Everything else in it is also in the `0x40` reply: battery (`0x40` byte 31), leak threshold (16 to 17), counters (48 and 49), group (43) and 14 months of leak days (56 to 69; frame 8 puts the current month first, `0x40` puts it last).
+
+- The apps always show the current month's leak days and hide a past month whose "stored" bit is clear.
+- The enhanced alarms (yearly backflow, monthly and yearly leak, tamper, meter blocked and others) are not in frame 8 or in `0x40`. They are in frames 1 to 5, 7 and 9 and in block 20. The `0x40` reply has only the older 16-flag diagnostic word.
 - From `0x40` alone a reader already has the leak threshold, 14 months of leak days and the "daily leak event" flag (byte 22 bit 7).
 
 ## 8. Full FDR (stored consumption history)
 
+Status for this section: app-only, unless stated otherwise. No real FDR reply has been captured.
+
 ### 8.1 What is stored
 
-- Each module keeps one FDR history: 180 bytes of consumption per interval (not cumulative indexes) plus a 4-byte global index [verified: apps].
-- The FDR settings (6.4) fix the period (monthly, weekly, daily or hourly), the start day and hour, the turn factor and the value width. A module has one period, chosen by whoever set it up. A read cannot change it [verified: apps].
-- Value width and depth [verified: apps]:
+- Each module keeps one FDR history: 180 bytes of consumption per interval (not cumulative indexes) plus a 4-byte global index.
+- The FDR settings (6.4) fix the period (monthly, weekly, daily or hourly), the start day and hour, the turn factor and the value width. A module has one period, chosen by whoever set it up. A read cannot change it.
+- Value width and depth:
 
 | Resolution code | Value type | Values in 180 bytes |
 | ---: | --- | ---: |
@@ -525,9 +593,9 @@ Frame 8 adds the older half of the FDR (section 8) and the time-of-use and billi
 | 4 | int8 | 180 |
 | 5 | irrigation, not supported by the apps | |
 
-- Reserved values [verified: apps]: uint16 65535 overflow and 65534 "negative, cannot be shown"; uint8 255 overflow and 254 negative; int16 -32768 overflow; int8 -128 overflow; int32 none. A value of 0 means either no consumption or not recorded (8.3, step 6).
-- The global index is the cumulative index, in pulses, at the end of the newest interval. The apps round it down to a multiple of the turn factor before applying the pulse weight [verified: apps].
-- The meter read in PR #165 is set to monthly with int32 values [observed: PR #165]. Why the PR reports 43 months of history rather than 45 is [unconfirmed].
+- Reserved values: uint16 65535 overflow and 65534 "negative, cannot be shown"; uint8 255 overflow and 254 negative; int16 -32768 overflow; int8 -128 overflow; int32 none. A value of 0 means either no consumption or not recorded (8.3, step 6).
+- The global index is the cumulative index, in pulses, at the end of the newest interval. The apps round it down to a multiple of the turn factor before applying the pulse weight.
+- The PR #165 author reports that his meter is set to monthly with int32 values and returns 43 months of history [community claim]. Why 43 rather than 45 is [unconfirmed].
 
 ### 8.2 How it is read
 
@@ -539,11 +607,11 @@ Frame 8 adds the older half of the FDR (section 8) and the time-of-use and billi
 | `0x70` frame 3 | Global index and the newest 24 bytes |
 | `0x6A` blocks 25 to 28 | The same pieces by block |
 
-The apps use frame 8's bytes only together with frame 7's [verified: apps]. The FDR settings needed to split the bytes into values come from frame 7 (or frames 1 to 3).
+The apps use frame 8's bytes only together with frame 7's. The FDR settings needed to split the bytes into values come from frame 7 (or frames 1 to 3).
 
 ### 8.3 Order and dating
 
-Status: verified: apps; observed: PR #165 (steps 1 to 3 give the same result).
+Status: app-only. The PR #165 code orders the values the same way [community claim].
 
 1. Join frame 8's 92 bytes and then frame 7's 88 bytes.
 2. Cut into values of the configured width (little-endian) and reverse the list. Item 0 is now the newest completed interval (the last value of frame 7).
@@ -557,71 +625,78 @@ The apps' own date arithmetic differs from these rules at a few edges (inside th
 ### 8.4 Daily and hourly history
 
 - Daily or hourly FDR exists only on a module set up that way. The FDR settings (frame 7 bytes 23 to 25, frame 1 byte 35, frames 2 and 3 byte 31) show which period a module uses.
-- At one byte per value an hourly history holds 7.5 days. With unsigned values, a x1 turn factor and 1 L per pulse, an hour is capped at 253 L [verified: apps].
+- At one byte per value an hourly history holds 7.5 days. With unsigned values, a x1 turn factor and 1 L per pulse, an hour is capped at 253 L.
 - Whether a module with daily or hourly FDR fills the 13 monthly indexes of the `0x40` reply is [unconfirmed].
 
 ## 9. Current flow
 
-- A 4-byte unsigned little-endian value in frame 6 (bytes 34 to 37) and in block 36 of a `0x6A` read [verified: apps]. It is not in the `0x40` reply or in frames 7 and 8.
-- The apps label the raw number as cubic metres per hour without scaling it by the pulse weight, unlike every other flow-like field [verified: apps]. Whether the meter's number really is in m³/h is [unconfirmed], as is whether it is instantaneous or averaged. No Itron app displays it.
+- A 4-byte unsigned little-endian value in frame 6 (bytes 34 to 37) and in block 36 of a `0x6A` read [app-only]. It is not in the `0x40` reply or in frames 7 and 8.
+- The apps label the raw number with the pulse weight's unit per hour, which is cubic metres per hour for every Cyble code, without scaling it by the pulse weight, unlike every other flow-like field [app-only]. Whether the meter's number really is in m³/h is [unconfirmed], as is whether it is instantaneous or averaged. No Itron app displays it.
 - A block read of ID 36 alone gives a 5-byte payload (L = 23). A capture of frame 6 or block 36 while water runs at a known rate would settle the unit.
 
 ## 10. "Not available" markers and `0xFF`
 
 | Field | Value | Meaning | Status |
 | --- | --- | --- | --- |
-| Battery lifetime | 0 to 250 | Months left | verified: apps |
-| Battery lifetime | Above 255 - 12 x (current year - serial year), up to 255. On any module read after its serial year this includes `0xFF` | Past its expected life (below) | verified: apps |
-| Battery alarm | Diagnostic word byte 0 bit 2; enhanced alarms byte 0 bit 1 | Set by the meter; the condition is not known | verified: apps |
-| Interrogation counter | 0 to 255 | All ordinary counts; `0xFF` is followed by `0x00` | verified: apps; observed: our captures |
-| Index | 0 and up | 0 is a valid reading | verified: apps |
-| Monthly index (`0x40`) | 0 | Not recorded. The apps count a zero as a reading only in data rebuilt from frame 1 | verified: apps |
-| Leak-day byte | bit 7 clear | Month not closed; its leak count is not valid. `0x80` is a recorded month with no leak days | verified: apps |
-| FDR value | 0 | Unknown until checked against the "stored" bit (8.3) | verified: apps |
-| FDR value | 65535, 255, -32768, -128 | Overflow | verified: apps |
-| FDR value | 65534, 254 | Negative consumption the unsigned form cannot hold | verified: apps |
-| Time field | seven zero bytes | Do not set the clock | verified: apps |
-| Clock weekday | 0 | Open all week, not "unknown" | verified: apps |
-| Meter ID | NUL bytes | Padding | verified: apps |
-| Pulse value | not 0 to 7 or 11 to 18 | Unsupported; do not scale | verified: apps |
-| Wake hours | above 23 | Invalid reply | verified: apps |
+| Battery lifetime | 0 to 250 | Months left | verified: apps, our captures |
+| Battery lifetime | Above 255 - 12 x (current year - serial year), up to 255. On any module read after its serial year this includes `0xFF` | Past its expected life (below) | app-only: configuration tool |
+| Battery alarm | Diagnostic word byte 0 bit 2; enhanced alarms byte 0 bit 1 | Set by the meter; the condition is not known | app-only |
+| Interrogation counter | 0 to 255 | All ordinary counts; `0xFF` is followed by `0x00` (inferred, not captured) | app-only |
+| Index | 0 and up | 0 is a valid reading | app-only |
+| Monthly index (`0x40`) | 0 | Not recorded. The apps count a zero as a reading only in data rebuilt from frame 1 | app-only |
+| Monthly index (`0x40`) | Arbitrary large values in the oldest entries, with year byte 0 in the clock | History never written | observed: 2016 capture, one module |
+| Leak-day byte | bit 7 clear | Month not closed; its leak count is not valid. `0x80` is a recorded month with no leak days | app-only; observed: #32 |
+| FDR value | 0 | Unknown until checked against the "stored" bit (8.3) | app-only |
+| FDR value | 65535, 255, -32768, -128 | Overflow | app-only |
+| FDR value | 65534, 254 | Negative consumption the unsigned form cannot hold | app-only |
+| Time field | seven zero bytes | Do not set the clock | app-only |
+| Clock weekday | 0 | Open every day, not "unknown"; with year byte 0 as well, the clock was never set | app-only; observed: 2016 capture |
+| Meter ID | NUL bytes | Padding | app-only |
+| Pulse value | not 0 to 7 or 11 to 18 | Unsupported; do not scale | app-only |
+| Wake hours | above 23, or opening after closing | Invalid reply | app-only |
 
-**Battery `0xFF` (#170).** The Itron configuration tool decides how to show the battery byte from the byte, the module's year (the first two digits of the serial) and the current calendar year [verified: apps]:
+**Battery `0xFF` (#170).** Status: app-only (configuration tool). The Itron configuration tool decides how to show the battery byte from the byte, the module's year (the first two digits of the serial) and the current calendar year:
 
 - Age in months = (current year - (2000 + serial year)) x 12, in whole calendar years.
 - If the byte is greater than 255 minus that age, the tool shows the battery as past its expected life instead of a number.
 - Otherwise it shows the byte as months below 24, or rounded to years from 24 up.
 - Nothing is flagged in the module's year of manufacture, when the serial is shorter than 9 digits or when the serial year is later than the current year. The test is strict: a byte equal to the limit is shown as a number.
 
-The byte falls by one each calendar month: one meter read 95 and then 92 three months later, another 174, 173 and then 171 [observed: our captures]. A byte that started no higher than 255 in the serial year cannot exceed the limit, so a higher value has passed zero and wrapped or has been rewritten. That is an inference: no capture shows the step [unconfirmed]. For a 2014 module read in 2026 the limit is 255 - 144 = 111, so `0xFF` shows as past its expected life. The #170 frame also has the battery-alarm bit set. It is the only capture with that bit and the only one the rule flags [observed: our captures].
+The byte falls by one each calendar month: one meter read 95 and then 92 three months later, another 174, 173 and then 171 [observed: our captures]. A byte that started no higher than 255 in the serial year cannot exceed the limit, so a higher value has passed zero and wrapped or has been rewritten. That is an inference: no capture shows the step [unconfirmed]. For a 2014 module read in 2026 the limit is 255 - 144 = 111, so `0xFF` shows as past its expected life. The #170 frame also has the battery-alarm bit set. It is the only capture with that bit and the only one the rule flags [observed: #170, of which only bytes 0 to 79 were posted].
 
 So `0xFF` does not mean "not reported". It is one value of an age-dependent "past expected life" range.
 
 ## 11. Water and gas
 
-- One Cyble family and one command set serve every medium, with product code `0x45` [verified: apps]. There is no gas-specific frame or history.
-- Frames 1, 2, 3, 7 and 9 and block 5 carry a medium type byte. The `0x40` reply does not; it has only the "other medium" and "hot water" flags (byte 23 bits 4 and 5) [verified: apps].
-- Units come from the pulse value (`0x40` byte 46): a gas Cyble counts pulses like a water Cyble [verified: apps]. The one gas capture (#32) has pulse value 5 (10 L per pulse) and the "other medium" flag set, which agrees [observed: our captures]. A fixed gas divisor of 100 (index / 100 = m³) is only right for pulse value 5 or 16.
-- Leak, backflow, peaks and thresholds are in pulses for every medium. In the gas capture they are all 0, so whether a gas module records them is [unconfirmed].
+- One Cyble family and one command set serve every medium, with product code `0x45` [verified: apps, #32]. There is no gas-specific frame or history [app-only].
+- Frames 1, 2, 3, 7 and 9 and block 5 carry a medium type byte. The `0x40` reply does not [app-only].
+- The diagnostic word's "neither cold nor hot water" flag (byte 23 bit 4) does not mean gas. It is set on 25 of 64 water modules in the 2016 capture [observed: 2016 capture].
+- Units come from the pulse value (`0x40` byte 46): a gas Cyble counts pulses like a water Cyble [verified: apps, #32]. The one gas capture (#32) has pulse value 5 (10 L per pulse) and its index times 10 L is close to the meter's displayed reading. A fixed gas divisor of 100 (index / 100 = m³) is only right for pulse value 5 or 16.
+- Leak, backflow, peaks and thresholds are in pulses for every medium [app-only]. In the gas capture they are all 0, so whether a gas module records them is [unconfirmed].
 
 ## 12. Open questions
 
 - What bytes 1, 14 and 15 of the envelope mean beyond the values seen (4.1).
 - What the meter's acknowledgement contains on our meters (section 3).
 - Whether the meter checks the reader address (2.3) and whether a Pulse module answers a request addressed with `0x45` (2.2).
-- How much timing slack the meter allows between the end of a request and the start of its reply.
-- Whether leaving out the reader's final acknowledgement has any effect on the meter (section 3).
-- Whether our meters answer on a Sunday (section 3).
-- The two extra bytes in a real frame 7 (6.2).
+- Whether meters require 3 mark bits between request bytes or also accept 2 (section 3).
+- What an older module does without the reader's final acknowledgement (section 3).
+- Whether the reader's final acknowledgement has its own preamble and sync (section 3).
+- The times between frames and how much slack the meter allows (needs a timed capture).
+- Which RF tone is mark.
+- The deviation and channel bandwidth from a primary document.
+- Whether our meters answer on a Sunday, what window hours 0 and 0 mean and which five days the post-2010 schedule uses (section 3).
+- Whether frame 7 is 135 bytes (apps) or 137 (PR #165) (6.2).
 - Whether the status byte of a normal reply uses the error-code table (5.5).
-- How a meter treats a partly non-zero time field (5.2).
-- Whether new-generation Basic modules answer `0x40` (5.6, #156).
+- How a meter treats a partly non-zero time field (5.2) and whether it checks the access field.
+- Whether every new-generation Basic module answers `0x40` (5.6, #156).
 - Whether a meter accepts a `0x6A` block read (5.4).
 - The current-flow unit and averaging period (section 9).
 - What makes a day count as a leak day (6.4).
-- Whether daily or hourly FDR modules fill the `0x40` monthly indexes (8.4) and why PR #165 reports 43 months (8.1).
-- What increments the watchdog counter (6.1) and what the frame code byte in `0x41` and `0x43` replies means (5.3).
-- Whether gas modules record leak and backflow data (section 11).
+- Whether daily or hourly FDR modules fill the `0x40` monthly indexes (8.4) and why the PR #165 meter reports 43 months (8.1).
+- What the watchdog counter, group, product generation and the two diagnostic flags described only by their expected values mean (6.1, 6.4).
+- What the frame code byte in `0x41` and `0x43` replies means (5.3).
+- Whether gas modules record leak, backflow and monthly history (section 11).
 
 ## Sources
 

@@ -16,7 +16,7 @@ Releases are created manually by tagging commits with version tags matching `v*.
 
 ### Added
 
-- **Read-only RADIAN protocol description** (`research/2026-11-30_radian-protocol-spec/RADIAN_READ_PROTOCOL.md`, [#194](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/194)): addressing, the read commands, frame layouts, field sizes, byte order and the meaning of `0xFF` and other "not available" values, each fact marked verified, observed or unconfirmed. Its sources, including the recovered 2016 recording of a real Itron handheld, are in a `SOURCES.md` beside it. `RADIO_LAYER.md` gains an editor's note: that recording shows the handheld sent `00 0A 40` and 3 stop bits, not `00 28`.
+- **Read-only RADIAN protocol description** (`research/2026-11-30_radian-protocol-spec/RADIAN_READ_PROTOCOL.md`, [#194](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/194)): addressing, the read commands, frame layouts, field sizes, byte order and the meaning of `0xFF` and other "not available" values. Each fact is marked verified, observed, app-only, doc-only, community claim or unconfirmed, by its evidence. It lists every command code the Itron apps define with its class, so that a guard can refuse everything except exact read requests. Its sources, including the recovered 2016 recording of a real Itron handheld, are in a `SOURCES.md` beside it. `RADIO_LAYER.md` gains an editor's note: that recording shows the handheld sent `00 0A 40` and 3 stop bits, not `00 28`. The README now says the firmware is tested on modules made from 2011 onwards: the handheld sends older modules a final acknowledgement that this firmware does not.
 
 ### Fixed
 
