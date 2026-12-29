@@ -34,7 +34,7 @@ The `history` text sensor contains a JSON object with monthly usage:
 
 ### Creating Template Sensors from History
 
-You can extract specific values in Home Assistant's `configuration.yaml`:
+You can extract specific values in Home Assistant's `configuration.yaml`. The history values are in the meter's own units (pulses), which are litres on a water meter at 1 L per pulse. On any other meter, scale `monthly_usage` and `current_month_usage` by the litres per pulse before using them as litres:
 
 ```yaml
 template:

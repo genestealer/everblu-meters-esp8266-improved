@@ -190,7 +190,7 @@ This means the firmware is reading absolute consumption correctly; the differenc
 
 ## Advanced: Adapting for Non-Standard Configurations
 
-The pulse value already covers every pulse weight from 0.1 L to 1000 L. Only if the pulse value is wrong for your meter (the volume does not follow the register), calculate a divisor to override it:
+The pulse value already covers every pulse weight the protocol defines, from 0.0001 L to 1000 L. Only if the pulse value is wrong for your meter (the volume does not follow the register), calculate a divisor to override it:
 
 ```
 GAS_VOLUME_DIVISOR = (RADIAN_counter_units / actual_volume_m³)

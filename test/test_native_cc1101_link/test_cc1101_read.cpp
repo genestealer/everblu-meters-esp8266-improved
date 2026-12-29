@@ -819,6 +819,7 @@ void test_parse_meter_report_compares_the_newest_recorded_month(void)
     TEST_ASSERT_EQUAL(10000, data.volume);
     TEST_ASSERT_FALSE(data.history_available);
 }
+
 void test_parse_meter_report_judges_a_spike_on_recorded_months_only(void)
 {
     // Recorded months 500100, 500110, 500120: 10 a month. The step up from the
