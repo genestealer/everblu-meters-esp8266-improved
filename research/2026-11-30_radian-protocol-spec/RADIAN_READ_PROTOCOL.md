@@ -99,7 +99,7 @@ Each module stores a one-byte group number (`0x40` reply byte 43). The radio uni
 
 ## 3. Radio layer (summary)
 
-**What the official documents cover.** Itron and Actaris documents give the carrier, FSK modulation, the 2400 bit/s rate, the radiated power, the meter's wake check (10 ms every 2 s) and its listening window. Character framing, stop bits, the preamble, the sync sequence, the envelope bytes and the CRC come only from our own capture decodes. The timings between frames rest on community sources. Details and every source for this section are in [RADIO_LAYER.md](../2026-11-30_radio-layer-prior-art/RADIO_LAYER.md).
+**What the official documents cover.** Itron, Actaris and regulator documents give the carrier, FSK modulation, the 2400 bit/s rate, the radiated power, the meter's wake check (10 ms every 2 s) and its listening window. Character framing, stop bits, the preamble, the sync sequence, the envelope bytes and the CRC come only from our own capture decodes. The timings between frames rest on community sources. Details and every source for this section are in [RADIO_LAYER.md](../2026-11-30_radio-layer-prior-art/RADIO_LAYER.md).
 
 | Item | Value | Status |
 | --- | --- | --- |
@@ -344,7 +344,7 @@ The apps never send `0x40` to a module they class as new generation: they read f
 
 This project only reads. Today the firmware sends one fixed request: a bare `0x40`.
 
-The apps define the command codes below [app-only]. Only those marked "read" may be sent, in the forms in 5.2 only: time and access fields as described there, never frame 0 and never blocks 18 or 19. This project does not read heat modules.
+The apps define the command codes below [app-only]. Only those marked "read" may be sent, in the forms in 5.2 only: time and access fields as described there, never frame 0 and never blocks 18 or 19. These rules apply to Cyble and Pulse modules (product codes `0x45` and `0x4A`) only. This project never reads heat or Intelis modules.
 
 **Never send any other code.** The other codes change a meter. Between them they can set its clock, overwrite its index or settings, erase its stored history, reset it, switch it into a programming mode or rewrite its firmware. Sent by mistake, they can change the billing data a utility relies on, wipe history or leave the meter unable to work. They are listed only so that a guard can refuse them. Their request layouts are deliberately not described.
 
@@ -372,7 +372,7 @@ The apps define the command codes below [app-only]. Only those marked "read" may
 | `0x66` | All | configure |
 | `0x4A` | Cyble and Pulse | reset |
 | `0x38` | Cyble | flash write |
-| `0x6C` | Cyble | flash write |
+| `0x6C` | Cyble | flash write (unconfirmed) |
 | `0x6E` | Cyble | programming mode |
 
 `0x40` is one bit away from `0x41`, `0x42`, `0x44` and `0x48` and two bits away from `0x4A`, so a single flipped bit can turn a read into a clock change, an index write or a configuration change. A guard must allow exact command bytes and exact request lengths (19 bytes for a bare `0x40`), not a range of codes.
