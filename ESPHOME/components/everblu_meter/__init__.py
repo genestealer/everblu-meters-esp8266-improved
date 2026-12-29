@@ -259,9 +259,8 @@ CONFIG_SCHEMA = (
             cv.Optional(CONF_METER_TYPE, default=METER_TYPE_WATER): cv.enum(
                 {METER_TYPE_WATER: False, METER_TYPE_GAS: True}
             ),
-            cv.Optional(CONF_GAS_VOLUME_DIVISOR, default=100): cv.int_range(
-                min=1, max=1000
-            ),
+            # Not set: the meter's pulse value gives the units. Set: an override.
+            cv.Optional(CONF_GAS_VOLUME_DIVISOR): cv.int_range(min=1, max=1000),
             cv.Optional(CONF_FREQUENCY, default=433.82): cv.float_range(
                 min=300.0, max=928.0
             ),
@@ -596,8 +595,8 @@ def volume_sensor_defaults(volume_cfg, meter_type):
     volume_cfg.setdefault("unit_of_measurement", "m³" if gas else "L")
     volume_cfg.setdefault("device_class", "gas" if gas else "water")
     volume_cfg.setdefault("icon", "mdi:gas-cylinder" if gas else "mdi:water")
-    # The gas volume is divided by gas_volume_divisor (up to 1000), so keep
-    # enough decimals to show a single count.
+    # The gas volume is in m³ (index x pulse weight / 1000, or index /
+    # gas_volume_divisor), so keep enough decimals to show a single litre.
     volume_cfg.setdefault("accuracy_decimals", 3 if gas else 0)
     volume_cfg.setdefault("state_class", STATE_CLASS_TOTAL_INCREASING)
     return volume_cfg
@@ -633,7 +632,8 @@ async def to_code(config):
     cg.add(var.set_meter_year(meter_code["year"]))
     cg.add(var.set_meter_serial(meter_code["serial"]))
     cg.add(var.set_meter_type(config[CONF_METER_TYPE]))
-    cg.add(var.set_gas_volume_divisor(config[CONF_GAS_VOLUME_DIVISOR]))
+    if CONF_GAS_VOLUME_DIVISOR in config:
+        cg.add(var.set_gas_volume_divisor(config[CONF_GAS_VOLUME_DIVISOR]))
     cg.add(var.set_frequency(config[CONF_FREQUENCY]))
     cg.add(var.set_auto_scan(config[CONF_AUTO_SCAN]))
     cg.add(var.set_auto_scan_on_failure(config[CONF_AUTO_SCAN_ON_FAILURE]))

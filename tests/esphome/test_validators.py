@@ -159,6 +159,18 @@ def test_wake_up_options_default_to_todays_burst_and_stop_bits():
     assert comp.validate_tx_stop_bits(_schema_default("tx_stop_bits")) == 3
 
 
+def test_gas_volume_divisor_has_no_default():
+    # Left out, to_code() sets nothing and the firmware takes the gas units
+    # from the meter's pulse value (#196); set, it is an override.
+    validators = getattr(comp.CONFIG_SCHEMA, "validators", [comp.CONFIG_SCHEMA])
+    for validator in validators:
+        for marker in getattr(validator, "schema", {}):
+            if str(marker) == "gas_volume_divisor":
+                assert not callable(getattr(marker, "default", None))
+                return
+    raise AssertionError("gas_volume_divisor not found in CONFIG_SCHEMA")
+
+
 # --- validate_pins -------------------------------------------------------
 
 

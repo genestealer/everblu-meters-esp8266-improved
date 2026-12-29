@@ -76,7 +76,7 @@ everblu_meter:
 
   # REQUIRED: Meter type
   meter_type: gas
-  gas_volume_divisor: 100  # Gas meters use divisor (100 or 1000)
+  # gas_volume_divisor: 100  # Optional: overrides the meter's pulse value
 
   # Optional: Link to time component
   time_id: ha_time

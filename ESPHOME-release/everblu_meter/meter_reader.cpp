@@ -32,15 +32,8 @@ static const unsigned long RETRY_DELAY_MS = 5000;
 // Produce a concise, MQTT-style summary of the latest reading for ESPHome logs
 static void logReadableSummary(const tmeter_data &data, const IConfigProvider *config)
 {
-    const bool isGas = config->isMeterGas();
-    int volumeDivisor = config->getGasVolumeDivisor();
-    if (volumeDivisor <= 0)
-    {
-        volumeDivisor = 100; // Sensible fallback for gas meters
-    }
-
-    // Use shared utility function to print meter data
-    printMeterDataSummary(&data, isGas, volumeDivisor);
+    // A divisor of 0 (not configured) takes the units from the meter's pulse value.
+    printMeterDataSummary(&data, config->isMeterGas(), config->getGasVolumeDivisor());
 
     // Print historical data if available
     if (data.history_available && MeterHistory::isHistoryValid(data.history))
@@ -497,8 +490,9 @@ void MeterReader::performReading()
     s_radioConnected = true;
     struct tmeter_data meter_data = meterReadCallback();
 
-    // Validate data. The read counter wraps through 0, so it cannot mark a failure.
-    if (meter_data.failure != ReadFailure::None || meter_data.volume == 0)
+    // Validate data. An index of 0 and a read counter of 0 are both real values,
+    // so only the failure code marks a failed read.
+    if (meter_data.failure != ReadFailure::None)
     {
         handleFailedRead(meter_data.failure);
         return;
@@ -531,6 +525,16 @@ void MeterReader::handleSuccessfulRead(const tmeter_data &data)
 
     // Emit a concise, MQTT-style summary into the ESPHome log
     logReadableSummary(data, m_config);
+
+    // gas_volume_divisor stays an override; say once if the meter disagrees.
+    const int configuredDivisor = m_config->getGasVolumeDivisor();
+    const VolumeScale scale = volumeScaleFor(&data, m_config->isMeterGas(), configuredDivisor);
+    if (!m_gasDivisorWarningLogged && gasDivisorOverridesMeter(scale, m_config->isMeterGas(), configuredDivisor))
+    {
+        LOG_W("everblu_meter", "gas_volume_divisor %d differs from the meter's pulse value (divisor %lu); keeping %d",
+              configuredDivisor, (unsigned long)scale.meterGasDivisor, configuredDivisor);
+        m_gasDivisorWarningLogged = true;
+    }
 
     // Publish meter data
     m_publisher->publishMeterReading(data, iso8601);

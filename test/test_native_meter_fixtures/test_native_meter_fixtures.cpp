@@ -278,9 +278,10 @@ void test_radian_parse_primary_volume_rejection(void)
     uint8_t buf[120];
     struct radian_primary_data out;
 
-    // volume == 0 must fail
+    // volume == 0 is a reading: a new or reset meter (#196)
     make_test_buf(buf, sizeof(buf), 0UL, 6, 18);
-    TEST_ASSERT_FALSE(radian_parse_primary_data(buf, sizeof(buf), &out));
+    TEST_ASSERT_TRUE(radian_parse_primary_data(buf, sizeof(buf), &out));
+    TEST_ASSERT_EQUAL_UINT32(0, out.volume);
 
     // volume == 0xFFFFFFFF must fail
     make_test_buf(buf, sizeof(buf), 0xFFFFFFFFUL, 6, 18);
@@ -349,8 +350,8 @@ void test_radian_parse_primary_data_edge_cases(void)
     make_test_buf(buf, sizeof(buf), 774431UL, 6, 18);
     TEST_ASSERT_FALSE(radian_parse_primary_data(buf, 20, &out));
 
-    // battery_left == 0xFF: some meters never report battery life (#170). The
-    // frame is still valid; the caller maps the sentinel to "not reported".
+    // battery_left == 0xFF: the battery has passed its expected life (#170). The
+    // frame is still valid; parse_meter_report() publishes it as 0 months.
     make_test_buf(buf, sizeof(buf), 774431UL, 6, 18);
     buf[31] = 0xFF;
     TEST_ASSERT_TRUE(radian_parse_primary_data(buf, sizeof(buf), &out));
@@ -1235,6 +1236,14 @@ void test_field_parser_matches_the_old_parser_on_every_fixture(void);
 void test_field_parser_matches_the_old_parser_with_changed_bytes(void);
 void test_field_parser_matches_the_old_parser_on_null_input(void);
 
+void test_every_valid_capture_is_a_reply_from_its_own_meter(void);
+void test_reply_check_needs_a_data_frame_to_our_reader(void);
+void test_pulse_value_codes_follow_the_protocol_table(void);
+void test_pulse_value_is_read_from_byte_46(void);
+void test_an_index_of_zero_is_a_reading(void);
+void test_recorded_months_skip_months_that_were_not_recorded(void);
+void test_reading_bounds_ignore_months_that_were_not_recorded(void);
+
 int main(int argc, char **argv)
 {
     (void)argc;
@@ -1302,5 +1311,14 @@ int main(int argc, char **argv)
     RUN_TEST(test_field_parser_matches_the_old_parser_on_every_fixture);
     RUN_TEST(test_field_parser_matches_the_old_parser_with_changed_bytes);
     RUN_TEST(test_field_parser_matches_the_old_parser_on_null_input);
+
+    // Field meanings (test_semantics.cpp)
+    RUN_TEST(test_every_valid_capture_is_a_reply_from_its_own_meter);
+    RUN_TEST(test_reply_check_needs_a_data_frame_to_our_reader);
+    RUN_TEST(test_pulse_value_codes_follow_the_protocol_table);
+    RUN_TEST(test_pulse_value_is_read_from_byte_46);
+    RUN_TEST(test_an_index_of_zero_is_a_reading);
+    RUN_TEST(test_recorded_months_skip_months_that_were_not_recorded);
+    RUN_TEST(test_reading_bounds_ignore_months_that_were_not_recorded);
     return UNITY_END();
 }

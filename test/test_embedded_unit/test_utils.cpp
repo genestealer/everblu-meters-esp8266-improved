@@ -171,6 +171,89 @@ void test_meter_summary_clamps_an_out_of_range_time_window(void)
 }
 
 // ---------------------------------------------------------------------------
+// Volume units from the pulse value (#196)
+// ---------------------------------------------------------------------------
+
+namespace
+{
+    std::string volumeText(int index, bool gas, int configuredDivisor, int pulseValue)
+    {
+        struct tmeter_data data = {};
+        data.volume = index;
+        if (pulseValue >= 0)
+        {
+            data.pulse_value = (uint8_t)pulseValue;
+            data.has_pulse_value = true;
+        }
+        char text[32];
+        formatVolume(text, sizeof(text), &data, volumeScaleFor(&data, gas, configuredDivisor));
+        return text;
+    }
+}
+
+void test_water_volume_follows_the_pulse_value(void)
+{
+    // 1 L per pulse (codes 4 and 15), every captured meter: unchanged.
+    TEST_ASSERT_EQUAL_STRING("12345", volumeText(12345, false, 0, 4).c_str());
+    TEST_ASSERT_EQUAL_STRING("12345", volumeText(12345, false, 0, 15).c_str());
+    // Larger and smaller pulses, with the decimals one pulse needs.
+    TEST_ASSERT_EQUAL_STRING("123450", volumeText(12345, false, 0, 5).c_str());
+    TEST_ASSERT_EQUAL_STRING("12345000", volumeText(12345, false, 0, 18).c_str());
+    TEST_ASSERT_EQUAL_STRING("1234.5", volumeText(12345, false, 0, 3).c_str());
+    TEST_ASSERT_EQUAL_STRING("1.2345", volumeText(12345, false, 0, 0).c_str());
+    // No pulse value, or one the protocol does not define: not scaled, as before.
+    TEST_ASSERT_EQUAL_STRING("12345", volumeText(12345, false, 0, -1).c_str());
+    TEST_ASSERT_EQUAL_STRING("12345", volumeText(12345, false, 0, 9).c_str());
+    // The gas divisor never applies to water.
+    TEST_ASSERT_EQUAL_STRING("123450", volumeText(12345, false, 100, 5).c_str());
+}
+
+void test_gas_volume_follows_the_pulse_value_unless_a_divisor_is_set(void)
+{
+    // No divisor configured: m3 = index x pulse weight / 1000.
+    TEST_ASSERT_EQUAL_STRING("123.450", volumeText(12345, true, 0, 5).c_str());  // 10 L, the #32 meter
+    TEST_ASSERT_EQUAL_STRING("123.450", volumeText(12345, true, 0, 16).c_str()); // also 10 L
+    TEST_ASSERT_EQUAL_STRING("12.345", volumeText(12345, true, 0, 4).c_str());   // 1 L
+    TEST_ASSERT_EQUAL_STRING("1234.500", volumeText(12345, true, 0, 6).c_str()); // 100 L
+    TEST_ASSERT_EQUAL_STRING("12345.000", volumeText(12345, true, 0, 7).c_str()); // 1000 L
+    // No usable pulse value: a divisor of 100, as before.
+    TEST_ASSERT_EQUAL_STRING("123.450", volumeText(12345, true, 0, -1).c_str());
+    TEST_ASSERT_EQUAL_STRING("123.450", volumeText(12345, true, 0, 10).c_str());
+    // A configured divisor is an override.
+    TEST_ASSERT_EQUAL_STRING("123.450", volumeText(12345, true, 100, 4).c_str());
+    TEST_ASSERT_EQUAL_STRING("12.345", volumeText(12345, true, 1000, -1).c_str());
+}
+
+void test_a_configured_gas_divisor_is_flagged_when_the_meter_disagrees(void)
+{
+    struct tmeter_data data = {};
+    data.pulse_value = 4; // 1 L per pulse: divisor 1000
+    data.has_pulse_value = true;
+
+    TEST_ASSERT_TRUE(gasDivisorOverridesMeter(volumeScaleFor(&data, true, 100), true, 100));
+    TEST_ASSERT_FALSE(gasDivisorOverridesMeter(volumeScaleFor(&data, true, 1000), true, 1000));
+    TEST_ASSERT_FALSE(gasDivisorOverridesMeter(volumeScaleFor(&data, true, 0), true, 0));
+    TEST_ASSERT_FALSE(gasDivisorOverridesMeter(volumeScaleFor(&data, false, 100), false, 100));
+
+    data.has_pulse_value = false; // nothing to compare with
+    TEST_ASSERT_FALSE(gasDivisorOverridesMeter(volumeScaleFor(&data, true, 100), true, 100));
+}
+
+void test_meter_summary_uses_the_pulse_value(void)
+{
+    struct tmeter_data data = {};
+    data.volume = 12345;
+    data.pulse_value = 4;
+    data.has_pulse_value = true;
+
+    SerialCapture capture;
+    printMeterDataSummary(&data, true, 0);
+
+    TEST_ASSERT_TRUE(logContains("Volume (m3)"));
+    TEST_ASSERT_TRUE(logContains("12.345"));
+}
+
+// ---------------------------------------------------------------------------
 // echo_debug routing
 // ---------------------------------------------------------------------------
 

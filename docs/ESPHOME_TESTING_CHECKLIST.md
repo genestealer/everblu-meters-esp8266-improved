@@ -378,15 +378,17 @@ Notes:
 
 - [ ] Set meter_type to gas
 
-- [ ] Set gas_volume_divisor to 100
+- [ ] Leave gas_volume_divisor unset
+- [ ] Log shows `Pulse value (code)` with each reading
 - [ ] Volume shows in m³
 - [ ] Device class is gas
 - [ ] Icon is gas meter
 
 ### Gas Volume Divisor
 
-- [ ] Try gas_volume_divisor=100
-- [ ] Try gas_volume_divisor=1000
+- [ ] Unset: volume matches the meter's pulse value
+- [ ] Try gas_volume_divisor=100 (an override)
+- [ ] Try gas_volume_divisor=1000; a warning is logged once if it differs from the meter's pulse value
 - [ ] Reading values make sense
 - [ ] Units display correctly
 

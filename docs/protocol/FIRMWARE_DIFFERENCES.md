@@ -4,7 +4,6 @@ This page lists where the firmware (the MQTT build and the ESPHome component, wh
 
 None of these needs a new transmission to confirm. Most are planned as part of the protocol refactor:
 
-- [#196](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/196) (Protocol refactor: semantic fixes)
 - [#197](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/197) (Protocol refactor: new sensors from the existing 0x40 reply)
 - [#198](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/198) (Protocol refactor: variable receive length and new reads)
 - [#199](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/199) (Protocol refactor: documentation clean-up)
@@ -26,17 +25,14 @@ None of these needs a new transmission to confirm. Most are planned as part of t
 | Item | Protocol | Our firmware | Effect | Planned |
 | --- | --- | --- | --- | --- |
 | Meter acknowledgement | An 18-byte frame with control byte `0x06` (section 3) | Waits for it but does not decode or check it | Harmless | Not tracked |
-| Reply header and addresses | A data reply has control byte `0x11`, the reader's address and then the meter's (4.1) | After the CRC, checks neither the control byte nor the addresses | Any frame with a valid CRC is accepted | #196 (Protocol refactor: semantic fixes) |
 | Reply length | The length byte gives the frame length; the 72-byte tail of the `0x40` reply is optional (5.1, 6.1) | Always captures 124 bytes and decides whether history is present from the number of decoded bytes, not the length byte | A shorter reply could have its history read from noise after the frame | #198 (Protocol refactor: variable receive length and new reads) |
 
 ## Fields of the `0x40` reply
 
 | Item | Protocol | Our firmware | Effect | Planned |
 | --- | --- | --- | --- | --- |
-| Units | Volume = index x the pulse weight given by byte 46 (6.1, 6.4, section 11) | Never reads byte 46. Water is taken as litres; gas is divided by a configured divisor (default 100) | Wrong units for any meter that is not at 1 L per pulse (water) or at the configured divisor (gas) | #196 (Protocol refactor: semantic fixes); #197 (Protocol refactor: new sensors from the existing 0x40 reply) publishes the pulse value |
-| Index 0 | A valid reading, for example on a new or reset meter (section 10) | Rejected as a failed read | A meter whose index is 0 cannot be read | #196 (Protocol refactor: semantic fixes) |
-| Battery `0xFF` | Past its expected life, not "not reported" (section 10) | Not published by the MQTT build (the last value stays); published as unknown by ESPHome | The end of battery life is hidden | #196 (Protocol refactor: semantic fixes); [#170](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/170) ([Bug]: Valid frame (CRC OK) discarded when water meter reports battery as 0xFF) |
-| Monthly history | A zero entry is a month that was not recorded; the other entries are still readings (6.4, section 10) | Counting stops at the first zero from the oldest month | A module fitted less than 13 months ago publishes no history | #196 (Protocol refactor: semantic fixes) |
+| Units | Volume = index x the pulse weight given by byte 46 (6.1, 6.4, section 11) | The volume sensor follows byte 46: litres for water, m³ for gas. A gas divisor set in the configuration overrides it. A code the protocol does not define is not used: water is then taken as litres and gas is divided by 100. The monthly history and the index in the MQTT `json` topic stay in pulses | On a meter that is not at 1 L per pulse, the history is in pulses while the volume is in litres or m³ | Not tracked; #197 (Protocol refactor: new sensors from the existing 0x40 reply) publishes the pulse value |
+| Battery past its life | Any byte above 255 - 12 x (current year - serial year) is past the expected life, `0xFF` included after the serial year (section 10) | Only `0xFF` is read as past its life and published as 0 months | A battery byte above the limit but below `0xFF` is published as a number of months | Not tracked |
 | Meter clock | Year 0 with weekday 0 means the clock was never set (6.4) | Accepts such a clock as valid when the day, month and time are in range | An unset clock is treated as a real one | Not tracked |
 | Working days | Weekday 0 in the clock means open every day; any other value means Monday to Saturday (section 3) | Does not read the weekday byte. The read schedule defaults to Monday to Friday | The meter's working days are not known to the firmware | [#188](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/188) ([Feature]: Read meter weekdays and additional RF data; investigate listening-schedule configuration), by reading the wake-up profile, under #198 |
 | Wake hours | 0 to 23, opening no later than closing (6.1) | Checks only that both are 0 to 23 | A reply with the hours the wrong way round is accepted | Not tracked |

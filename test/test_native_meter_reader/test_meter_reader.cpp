@@ -364,10 +364,11 @@ void test_success_after_failures_clears_the_error(void)
     TEST_ASSERT_EQUAL_STRING("Retry scheduled", g_publisher.lastStatus().c_str());
 }
 
-void test_zero_volume_reading_counts_as_a_failure(void)
+void test_zero_volume_reading_is_a_valid_reading(void)
 {
-    // A frame that decodes to zero volume carries no usable index, so it must
-    // be treated as a failed attempt rather than published as a real reading.
+    // An index of 0 is a real reading: a new or reset meter (#196,
+    // RADIAN_READ_PROTOCOL.md section 10). Failures are marked by
+    // tmeter_data::failure alone.
     tmeter_data zeroVolume = FakeRadio::success();
     zeroVolume.volume = 0;
     g_config.maxRetries = 1;
@@ -376,8 +377,34 @@ void test_zero_volume_reading_counts_as_a_failure(void)
     MeterReader reader = makeReader();
     reader.triggerReading(false);
 
-    TEST_ASSERT_EQUAL(0, (int)g_publisher.readings.size());
-    TEST_ASSERT_EQUAL_STRING("Failed after max retries", g_publisher.lastStatus().c_str());
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readings.size());
+    TEST_ASSERT_EQUAL(0, g_publisher.readings[0].data.volume);
+    TEST_ASSERT_EQUAL_STRING("Reading successful", g_publisher.lastStatus().c_str());
+}
+
+void test_a_gas_divisor_that_disagrees_with_the_meter_is_logged_once(void)
+{
+    // gas_volume_divisor stays an override, but a meter whose pulse value says
+    // otherwise gets one warning, not one per read.
+    g_config.meterIsGas = true;
+    g_config.gasVolumeDivisor = 100;
+    tmeter_data reading = FakeRadio::success(81415);
+    reading.pulse_value = 4; // 1 L per pulse: the meter implies a divisor of 1000
+    reading.has_pulse_value = true;
+    fakeRadio().responses.push_back(reading);
+
+    std::string log;
+    NativeSerial::capture() = &log;
+    MeterReader reader = makeReader();
+    reader.triggerReading(false);
+    reader.triggerReading(false);
+    NativeSerial::capture() = nullptr;
+
+    TEST_ASSERT_EQUAL(2, (int)g_publisher.readings.size());
+    const std::string warning = "differs from the meter's pulse value";
+    const size_t first = log.find(warning);
+    TEST_ASSERT_TRUE_MESSAGE(first != std::string::npos, "no warning logged");
+    TEST_ASSERT_TRUE_MESSAGE(log.find(warning, first + 1) == std::string::npos, "warning logged more than once");
 }
 
 void test_read_counter_of_zero_is_a_valid_reading(void)

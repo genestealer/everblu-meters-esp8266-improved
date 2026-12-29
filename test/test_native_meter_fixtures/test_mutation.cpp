@@ -585,7 +585,7 @@ void test_mutation_parser_output_is_always_in_range(void)
             continue;
 
         TEST_ASSERT_TRUE(size >= 30);
-        TEST_ASSERT_TRUE(d.volume > 0 && d.volume <= 1000000000UL);
+        TEST_ASSERT_TRUE(d.volume <= 1000000000UL);
         if (size >= 49)
         {
             TEST_ASSERT_TRUE(d.time_start <= 23 && d.time_end <= 23);

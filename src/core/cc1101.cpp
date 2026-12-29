@@ -1354,10 +1354,17 @@ struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size)
   // radian_parser.h.
   data.volume = (int)primary.volume;
   data.reads_counter = primary.reads_counter;
-  // Some meters never report battery life and send 0xFF (#170).
-  data.battery_left = primary.battery_left == 0xFF ? -1 : primary.battery_left;
+  // 0xFF is the battery past its expected life, not "not reported" (#170,
+  // protocol section 10): 0 months left.
+  data.battery_left = primary.battery_left == RADIAN_BATTERY_PAST_LIFE ? 0 : primary.battery_left;
+  if (primary.battery_left == RADIAN_BATTERY_PAST_LIFE)
+  {
+    LOG_W("everblu_meter", "[METER] Battery past its expected life (meter sent 0xFF): published as 0 months");
+  }
   data.time_start = primary.time_start;
   data.time_end = primary.time_end;
+  data.pulse_value = primary.pulse_value;
+  data.has_pulse_value = primary.has_pulse_value;
   data.history_available = primary.history_available;
 
   // Meter real-time clock and identifier string, decoded per the RADIAN
@@ -1424,21 +1431,21 @@ struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size)
       // battery, window, etc.) but mark history as unavailable so that the
       // caller can still use the primary data while ignoring the corrupted
       // historical block.
+      //
+      // A monthly index of 0 is a month the meter did not record (protocol 6.4),
+      // so the checks below compare recorded months only.
+      uint32_t recorded[RADIAN_40_HISTORY_MONTHS];
+      const int num_recorded = radian_recorded_months(data.history, num_values, recorded);
 
       bool history_ok = true;
 
       // 1) Volumes must be non-decreasing (meter is cumulative)
-      for (int i = 1; i < num_values; i++)
+      for (int i = 1; i < num_recorded; i++)
       {
-        if (data.history[i] < data.history[i - 1])
+        if (recorded[i] < recorded[i - 1])
         {
-          echo_debug(1, "[ERROR] Historical volume decreased at index %d (%u -> %u) - marking history invalid\n",
-                     i, data.history[i - 1], data.history[i]);
-          const int offset = MONTHLY.offset + (i * MONTHLY.size);
-          echo_debug(1, "[DEBUG] Historical bytes [%d-%d]: %02X %02X %02X %02X (index %d)\n",
-                     offset, offset + 3,
-                     decoded_buffer[offset], decoded_buffer[offset + 1],
-                     decoded_buffer[offset + 2], decoded_buffer[offset + 3], i);
+          echo_debug(1, "[ERROR] Historical volume decreased at recorded month %d (%u -> %u) - marking history invalid\n",
+                     i, recorded[i - 1], recorded[i]);
           history_ok = false;
           break;
         }
@@ -1446,15 +1453,15 @@ struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size)
 
       // 2) Guard against absurd per-month usage spikes. We use a very generous
       //     upper bound so that only clearly corrupt frames are rejected.
-      if (history_ok && num_values > 1)
+      if (history_ok && num_recorded > 1)
       {
         const uint32_t MAX_REASONABLE_USAGE = 500000000UL; // 500M L/month
-        for (int i = 1; i < num_values; i++)
+        for (int i = 1; i < num_recorded; i++)
         {
-          uint32_t delta = data.history[i] - data.history[i - 1];
+          uint32_t delta = recorded[i] - recorded[i - 1];
           if (delta > MAX_REASONABLE_USAGE)
           {
-            echo_debug(1, "[ERROR] Historical usage spike at index %d (delta=%u L) - marking history invalid\n",
+            echo_debug(1, "[ERROR] Historical usage spike at recorded month %d (delta=%u L) - marking history invalid\n",
                        i, delta);
             history_ok = false;
             break;
@@ -1465,9 +1472,9 @@ struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size)
       // 3) Cross-check newest historical value against current meter reading
       //    (if available). History should never greatly exceed the current
       //    reading because each entry is a past snapshot of the same counter.
-      if (history_ok && data.volume > 0 && num_values > 0)
+      if (history_ok && data.volume > 0 && num_recorded > 0)
       {
-        uint32_t newest = data.history[num_values - 1];
+        uint32_t newest = recorded[num_recorded - 1];
         if (newest > (uint32_t)data.volume)
         {
           uint32_t diff = newest - data.volume;
@@ -1501,6 +1508,8 @@ struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size)
       {
         echo_debug(1, "[ERROR] Current-month usage exceeds 100x the largest historical monthly usage - discarding reading\n");
         memset(&data, 0, sizeof(data));
+        // An index of 0 is a reading, so the discard must carry a failure.
+        data.failure = ReadFailure::ParseRejected;
         return data;
       }
     }
@@ -2290,8 +2299,19 @@ struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_s
     int frame_rssi_dbm = cc1100_rssi_convert2dbm(halRfReadReg(RSSI_ADDR));
     if (validate_radian_crc(meter_data, meter_data_size))
     {
-      echo_debug(1, "[METER] CRC valid - parsing meter data\n");
-      sdata = parse_meter_report(meter_data, meter_data_size);
+      if (radian_reply_is_from_meter(meter_data, meter_data_size, meter_year, meter_serial))
+      {
+        echo_debug(1, "[METER] CRC valid - parsing meter data\n");
+        sdata = parse_meter_report(meter_data, meter_data_size);
+      }
+      else
+      {
+        // A good frame, but not a data reply to us from the meter we asked
+        // (protocol 2.1, 2.3 and 4.1): bytes 1 to 13 above show which part differs.
+        LOG_E("everblu_meter", "[METER] Reply is not data from meter %02u-%07lu to this reader - discarding frame",
+              (unsigned)meter_year, (unsigned long)meter_serial);
+        sdata.failure = ReadFailure::ParseRejected;
+      }
     }
     else
     {

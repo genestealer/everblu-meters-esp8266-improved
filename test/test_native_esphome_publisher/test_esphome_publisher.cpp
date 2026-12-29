@@ -11,7 +11,6 @@
 #include <unity.h>
 
 #include <algorithm>
-#include <cmath>
 #include <string>
 
 #include "esphome/components/binary_sensor/binary_sensor.h"
@@ -199,14 +198,33 @@ void test_pub_volume_uses_the_gas_divisor_per_meter(void)
     TEST_ASSERT_EQUAL_FLOAT(81.415f, fineGasVolume.last());
 }
 
-void test_pub_reading_publishes_unreported_battery_as_unknown(void)
+void test_pub_volume_follows_the_meters_pulse_value(void)
 {
-    tmeter_data data = sampleReading();
-    data.battery_left = -1; // the meter sent 0xFF (#170)
-    publisher().publishMeterReading(data, "2026-04-27T09:59:49Z");
+    // #196: with no gas_volume_divisor set, the meter's pulse value gives the units.
+    FakeConfig config;
+    ESPHomeDataPublisher water(config);
+    config.meterIsGas = true;
+    config.gasVolumeDivisor = 0;
+    ESPHomeDataPublisher gas(config);
 
-    TEST_ASSERT_TRUE(std::isnan(g_sensors.battery.last()));
-    TEST_ASSERT_EQUAL_FLOAT(123456.0f, g_sensors.volume.last());
+    Sensor waterVolume, gasVolume;
+    water.set_volume_sensor(&waterVolume);
+    gas.set_volume_sensor(&gasVolume);
+    tmeter_data data = sampleReading();
+    data.volume = 81415;
+    data.has_pulse_value = true;
+
+    data.pulse_value = 5; // 10 L per pulse
+    water.publishMeterReading(data, "t");
+    gas.publishMeterReading(data, "t");
+    TEST_ASSERT_EQUAL_FLOAT(814150.0f, waterVolume.last());
+    TEST_ASSERT_EQUAL_FLOAT(814.15f, gasVolume.last());
+
+    data.pulse_value = 4; // 1 L per pulse
+    water.publishMeterReading(data, "t");
+    gas.publishMeterReading(data, "t");
+    TEST_ASSERT_EQUAL_FLOAT(81415.0f, waterVolume.last());
+    TEST_ASSERT_EQUAL_FLOAT(81.415f, gasVolume.last());
 }
 
 void test_pub_reading_publishes_each_sensor_once(void)

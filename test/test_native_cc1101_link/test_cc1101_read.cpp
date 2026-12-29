@@ -170,6 +170,12 @@ namespace
     {
         return get_meter_data_for_meter(kFixtureMeterYear, kFixtureMeterSerial);
     }
+
+    /// The meter a raw capture came from: its name is raw_<serial>_...
+    uint32_t captureSerial(const std::string &name)
+    {
+        return (uint32_t)strtoul(name.c_str() + 4, nullptr, 10);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -526,7 +532,9 @@ void test_every_recorded_capture_replays_through_the_radio(void)
         TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
         nativeCC1101ArmReply(capture.oversampled);
 
-        const tmeter_data data = readFixtureMeter();
+        // Ask the meter the capture came from: a reply is only accepted from
+        // the meter that was asked.
+        const tmeter_data data = get_meter_data_for_meter(kFixtureMeterYear, captureSerial(capture.name));
 
         char message[96];
         if (!capture.crcValid)
@@ -590,9 +598,29 @@ void test_read_never_transmits_a_request_the_allow_list_refuses(void)
     TEST_ASSERT_EQUAL_UINT32(0, nativeCC1101().txOnAir);
 }
 
-void test_parse_meter_report_marks_an_unreported_battery(void)
+void test_read_rejects_a_reply_from_another_meter(void)
 {
-    // Some meters send 0xFF for battery life (#170): keep the reading, flag the battery.
+    // A good frame, but from 259301 while 257750 was asked: replies are matched
+    // to the meter by its serial (RADIAN_READ_PROTOCOL.md 2.1).
+    RawCapture capture;
+    if (!loadRawCapture("raw_259301_a", capture))
+    {
+        TEST_IGNORE_MESSAGE("raw_frames.lst not found; skipping radio replay");
+    }
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    nativeCC1101ArmReply(capture.oversampled);
+
+    const tmeter_data data = readFixtureMeter();
+
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::ParseRejected);
+    TEST_ASSERT_EQUAL_INT(0, data.volume);
+}
+
+void test_parse_meter_report_reads_battery_0xff_as_past_its_life(void)
+{
+    // 0xFF is the battery past its expected life, not "not reported" (#170,
+    // RADIAN_READ_PROTOCOL.md section 10): keep the reading, 0 months left.
     uint8_t frame[124] = {};
     frame[18] = 0x10; // volume 10000 L, little-endian
     frame[19] = 0x27;
@@ -604,11 +632,43 @@ void test_parse_meter_report_marks_an_unreported_battery(void)
     tmeter_data data = parse_meter_report(frame, sizeof(frame));
     TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
     TEST_ASSERT_EQUAL(10000, data.volume);
-    TEST_ASSERT_EQUAL(-1, data.battery_left);
+    TEST_ASSERT_EQUAL(0, data.battery_left);
 
     frame[31] = 120;
     data = parse_meter_report(frame, sizeof(frame));
     TEST_ASSERT_EQUAL(120, data.battery_left);
+}
+
+void test_parse_meter_report_keeps_an_index_of_zero(void)
+{
+    // A new or reset meter reads 0 (section 10).
+    uint8_t frame[124] = {};
+    frame[31] = 120;
+    frame[44] = 6;
+    frame[45] = 18;
+
+    const tmeter_data data = parse_meter_report(frame, sizeof(frame));
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
+    TEST_ASSERT_EQUAL(0, data.volume);
+    TEST_ASSERT_EQUAL(120, data.battery_left);
+}
+
+void test_parse_meter_report_passes_on_the_pulse_value(void)
+{
+    uint8_t frame[124] = {};
+    frame[18] = 0x10;
+    frame[19] = 0x27;
+    frame[44] = 6;
+    frame[45] = 18;
+    frame[46] = 5; // 10 L per pulse
+
+    tmeter_data data = parse_meter_report(frame, sizeof(frame));
+    TEST_ASSERT_TRUE(data.has_pulse_value);
+    TEST_ASSERT_EQUAL_UINT8(5, data.pulse_value);
+    TEST_ASSERT_EQUAL(10000, data.volume); // the index itself is not scaled here
+
+    data = parse_meter_report(frame, 40);
+    TEST_ASSERT_FALSE(data.has_pulse_value);
 }
 
 namespace
@@ -690,11 +750,65 @@ void test_parse_meter_report_rejects_a_reading_far_above_its_history(void)
     tmeter_data data = parse_meter_report(frame, sizeof(frame));
     TEST_ASSERT_EQUAL(0, data.volume);
     TEST_ASSERT_FALSE(data.history_available);
+    // An index of 0 is a reading now, so the drop must be marked as a failure.
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::ParseRejected);
 
     make_reply_with_history(frame, 6200 + 10000, 5000, 100);
     data = parse_meter_report(frame, sizeof(frame));
     TEST_ASSERT_EQUAL(6200 + 10000, data.volume);
     TEST_ASSERT_TRUE(data.history_available);
+}
+
+namespace
+{
+    /// Set monthly index @p month (0 = oldest) of a frame from make_reply_with_history().
+    void set_month(uint8_t *frame, int month, uint32_t index)
+    {
+        for (int b = 0; b < 4; b++)
+        {
+            frame[70 + 4 * month + b] = (uint8_t)(index >> (8 * b));
+        }
+    }
+}
+
+void test_parse_meter_report_keeps_a_history_with_unrecorded_months(void)
+{
+    // A module fitted four months ago (oldest nine months 0) and one month
+    // missing in the middle: a 0 is a month not recorded, not a fall (6.4).
+    uint8_t frame[124];
+    make_reply_with_history(frame, 10000, 5000, 100);
+    for (int month = 0; month < 9; month++)
+    {
+        set_month(frame, month, 0);
+    }
+    set_month(frame, 11, 0);
+
+    const tmeter_data data = parse_meter_report(frame, sizeof(frame));
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
+    TEST_ASSERT_TRUE(data.history_available);
+    TEST_ASSERT_EQUAL_UINT32(0, data.history[0]);
+    TEST_ASSERT_EQUAL_UINT32(5900, data.history[9]);
+    TEST_ASSERT_EQUAL_UINT32(0, data.history[11]);
+    TEST_ASSERT_EQUAL_UINT32(6200, data.history[12]);
+}
+
+void test_parse_meter_report_judges_a_spike_on_recorded_months_only(void)
+{
+    // Recorded months 500100, 500110, 500120: 10 a month. The step up from the
+    // unrecorded zeros is not usage, so 5000 more is a 500-fold spike.
+    uint8_t frame[124];
+    make_reply_with_history(frame, 500120 + 5000, 499000, 100);
+    for (int month = 0; month < 10; month++)
+    {
+        set_month(frame, month, 0);
+    }
+    set_month(frame, 10, 500100);
+    set_month(frame, 11, 500110);
+    set_month(frame, 12, 500120);
+
+    const tmeter_data data = parse_meter_report(frame, sizeof(frame));
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::ParseRejected);
+    TEST_ASSERT_EQUAL(0, data.volume);
 }
 
 // ---------------------------------------------------------------------------

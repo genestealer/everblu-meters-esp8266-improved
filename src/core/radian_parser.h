@@ -26,8 +26,8 @@
 // docs/protocol/RADIAN_READ_PROTOCOL.md (envelope 4.1, reply layout 6.1, field
 // types 6.4). Offsets count from the length byte. Rows run in frame order and
 // together cover every byte once; the static_asserts below check that. Fields
-// that nothing reads yet (pulse value, meter address, meter ID and others) are
-// listed so later changes can use them by name.
+// that nothing reads yet (meter ID, diagnostic word and others) are listed so
+// later changes can use them by name.
 
 /// Byte order of a field.
 enum class RadianOrder : uint8_t
@@ -166,13 +166,22 @@ static inline uint32_t radian_read_uint(const uint8_t *frame, RadianField field,
     return value;
 }
 
+/// Control byte of a meter's data reply (section 4.1).
+static constexpr uint8_t RADIAN_CONTROL_DATA = 0x11;
+
+/// Battery lifetime byte sent once the battery has passed its expected life
+/// (section 10). It does not mean "not reported".
+static constexpr uint8_t RADIAN_BATTERY_PAST_LIFE = 0xFF;
+
 struct radian_primary_data
 {
-    uint32_t volume;
+    uint32_t volume; // the index, in pulses
     uint8_t reads_counter;
     uint8_t battery_left;
     uint8_t time_start;
     uint8_t time_end;
+    uint8_t pulse_value;  // pulse weight code (byte 46); see radian_pulse_weight_exponent()
+    bool has_pulse_value; // false when the frame was too short to hold it
     bool history_available;
 
     // Meter real-time clock, decoded from the frame per the RADIAN reference
@@ -196,6 +205,30 @@ struct radian_primary_data
 uint16_t radian_crc_kermit(const uint8_t *input_ptr, size_t num_bytes);
 bool radian_validate_crc(const uint8_t *decoded_buffer, size_t size);
 bool radian_parse_primary_data(const uint8_t *decoded_buffer, size_t size, struct radian_primary_data *out);
+
+/**
+ * @brief Check that a reply is a data frame from the meter that was asked.
+ *
+ * The control byte must be 0x11 (data), the first address must be the reader
+ * address our request carries and address bytes 2 to 5 of the second must be the
+ * meter's year and serial (sections 2.1, 2.3 and 4.1). Address bytes 0 and 1
+ * (0x00 and the product code) are not compared, as the Itron apps do not compare
+ * them either. Byte 15 is not checked: it differs between module generations.
+ */
+bool radian_reply_is_from_meter(const uint8_t *decoded_buffer, size_t size,
+                                uint8_t meter_year, uint32_t meter_serial);
+
+/**
+ * @brief Litres per pulse for a pulse value code (byte 46), as a power of ten.
+ *
+ * Codes 0 to 7 and 11 to 18 are defined; each run means 0.0001, 0.001, 0.01,
+ * 0.1, 1, 10, 100 and 1000 L per pulse in turn (section 6.4). Sets @p exponent
+ * so that one pulse is 10^exponent litres.
+ *
+ * @return false for any other code, which must not be used to scale a reading
+ *         (section 10). @p exponent is left unchanged.
+ */
+bool radian_pulse_weight_exponent(uint8_t code, int8_t *exponent);
 
 /// Shortest buffer radian_parse_primary_data() accepts. The index ends at byte
 /// 22, but the parser has always asked for 30 bytes; kept so results do not change.
@@ -224,6 +257,19 @@ int radian_parse_monthly_history(const uint8_t *decoded_buffer, size_t size,
                                  uint32_t history[RADIAN_40_HISTORY_MONTHS]);
 
 /**
+ * @brief The recorded months of a monthly history, oldest first.
+ *
+ * On a 0x40 read a monthly index of 0 means the month was not recorded, for
+ * example before the module was fitted (6.4, section 10). Copies the non-zero
+ * entries of the first @p months entries of @p history to @p recorded, in order,
+ * and zero-fills the rest of @p recorded.
+ *
+ * @return Number of recorded months.
+ */
+int radian_recorded_months(const uint32_t *history, int months,
+                           uint32_t recorded[RADIAN_40_HISTORY_MONTHS]);
+
+/**
  * @brief Plausibility check of a reading against its own monthly history.
  *
  * Computes the implied current-month usage (@p volume minus the newest history
@@ -233,14 +279,17 @@ int radian_parse_monthly_history(const uint8_t *decoded_buffer, size_t size,
  * corrupted current volume shows up as an absurd jump versus the meter's own
  * history, so such frames are discarded rather than published.
  *
+ * Months whose index is 0 were not recorded and are skipped, so usage is only
+ * taken between recorded months.
+ *
  * The check is intentionally skipped (returns true = accept) when there is
- * insufficient history to judge: @p history is NULL, fewer than 2 valid
+ * insufficient history to judge: @p history is NULL, fewer than 2 recorded
  * months, a @p spike_factor of 0, a largest monthly usage of 0, or a @p volume
- * that predates the newest snapshot.
+ * that predates the newest recorded month.
  *
  * @param volume        Current cumulative meter reading.
  * @param history       Array of monthly cumulative snapshots (oldest first).
- * @param num_months    Number of valid entries in @p history.
+ * @param num_months    Number of entries of @p history to look at.
  * @param spike_factor  Multiplier applied to the largest monthly usage (e.g. 100).
  * @return true to accept the reading, false to reject it as an implausible spike.
  */

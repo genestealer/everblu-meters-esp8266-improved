@@ -21,7 +21,7 @@ The EverBlu Cyble Enhanced RF module is used on both water and gas meters. This 
 - **Water Meters:** Readings in liters (L)
 - **Gas Meters:** Readings in cubic meters (m³)
 
-The RADIAN protocol transmits consumption data as a 4-byte integer representing the internal meter reading in **liters**. For gas meters, this firmware automatically converts to cubic meters (m³) using a configurable divisor.
+The RADIAN protocol transmits the meter's index: a 4-byte count of pulses. Each reading also carries the module's **pulse value** (byte 46 of the frame), which says how many litres one pulse is. The firmware uses it to publish litres for a water meter and cubic metres (m³) for a gas meter.
 
 ---
 
@@ -37,20 +37,17 @@ In `include/private.h`, set:
 
 This configures Home Assistant device class, icons, and unit symbols appropriately for a gas meter.
 
-### Step 2: Configure Volume Divisor
+### Step 2: Leave the Volume Divisor Unset
 
-In `include/private.h`, set the `GAS_VOLUME_DIVISOR`:
+Leave `GAS_VOLUME_DIVISOR` out of `include/private.h` (it is commented out in `private.example.h`). The firmware then works out m³ from the pulse value of each reading.
+
+Set it only to override the meter, for example if the published volume does not match the meter's register:
 
 ```cpp
-// Default: 100 (0.01 m³ per unit)
 #define GAS_VOLUME_DIVISOR 100
-
 ```
 
-The divisor value depends on your meter's pulse weight configuration:
-
-- **100:** 0.01 m³ per unit (typical for modern gas meters)
-- **1000:** 0.001 m³ per unit (legacy or alternative configuration)
+The volume in m³ is then the index divided by this number. If the divisor differs from the meter's pulse value, a warning is logged once after the first reading. In ESPHome the same override is the `gas_volume_divisor` option.
 
 ---
 
@@ -58,34 +55,38 @@ The divisor value depends on your meter's pulse weight configuration:
 
 ### How It Works
 
-The RADIAN protocol delivers a raw counter value in liters. The firmware converts this to cubic meters using:
+With no divisor set:
 
 ```
-volume_m³ = raw_counter_liters / GAS_VOLUME_DIVISOR
+volume_m³ = index × litres_per_pulse / 1000
 ```
 
-### Pulse Weight vs. Divisor
+With `GAS_VOLUME_DIVISOR` set:
 
-**Pulse Weight** is the amount of gas measured per one unit increment in the meter's counter.
+```
+volume_m³ = index / GAS_VOLUME_DIVISOR
+```
 
-| Pulse Weight | Unit | Divisor | Example |
+If a reading carries no pulse value, or one the protocol does not define, the firmware falls back to a divisor of 100, as earlier versions did.
+
+### Pulse Value and Divisor
+
+**Pulse weight** is the amount of gas measured per one unit increment in the meter's counter. The pulse value codes are defined in [protocol/RADIAN_READ_PROTOCOL.md](protocol/RADIAN_READ_PROTOCOL.md#64-field-dictionary) (section 6.4):
+
+| Pulse value code | Pulse weight | Divisor it implies | Example |
 |---|---|---|---|
-| 0.01 m³ | per unit | 100 | counter=81415 → 814.15 m³ |
-| 0.001 m³ | per unit | 1000 | counter=81415 → 81.415 m³ |
-| 1 L (0.001 m³) | per unit | 1000 | counter=81415 → 81.415 m³ |
+| 3 or 14 | 0.1 L | 10000 | counter=81415 → 8.142 m³ |
+| 4 or 15 | 1 L (0.001 m³) | 1000 | counter=81415 → 81.415 m³ |
+| 5 or 16 | 10 L (0.01 m³) | 100 | counter=81415 → 814.15 m³ |
+| 6 or 17 | 100 L (0.1 m³) | 10 | counter=81415 → 8141.5 m³ |
+| 7 or 18 | 1000 L (1 m³) | 1 | counter=81415 → 81415 m³ |
 
-### Where to Find Your Meter's Pulse Weight
-
-1. **Check the meter label** – Look for "Pulse weight" or "Gewicht pro Impuls"
-2. **Consult the manufacturer documentation** – EverBlu brochures often list this
-3. **Contact your utility provider** – They can confirm the configuration
-4. **Empirical verification** – Compare RADIAN readings to the physical meter display
+The pulse value is shown in the log as `Pulse value (code)` with each reading. The history JSON stays in the meter's own units (pulses): divide it by the divisor in the table.
 
 ---
-
 ## Real-World Example
 
-This discovery of the correct divisor was determined through empirical testing with an actual EverBlu Cyble gas meter.
+This discovery of the correct divisor was determined through empirical testing with an actual EverBlu Cyble gas meter. The same frame carries pulse value 5 (10 L per pulse), so with no divisor set the firmware now arrives at the same divisor of 100 on its own.
 
 ### Observed Data
 
@@ -142,17 +143,17 @@ This means the firmware is reading absolute consumption correctly; the differenc
 
 ### Symptom: Readings are exactly 10x too high or too low
 
-**Cause:** Incorrect divisor configuration
+**Cause:** A `GAS_VOLUME_DIVISOR` that does not match the meter, or a module whose pulse value does not match its meter
 
 **Solution:**
 
-1. Verify your meter's pulse weight from the label or manufacturer documentation
-2. Update `GAS_VOLUME_DIVISOR` accordingly:
-   - If readings are 10x too high: increase divisor (1000 → ?)
-   - If readings are 10x too low: decrease divisor (100 → ?)
-3. Rebuild and upload the firmware
-4. Verify against the physical meter display
-
+1. Check the log for the `Pulse value (code)` line and for a warning that the divisor differs from the meter's pulse value
+2. If you set `GAS_VOLUME_DIVISOR`, try removing it so the pulse value is used
+3. If the pulse value itself is wrong for your meter, set `GAS_VOLUME_DIVISOR`:
+   - If readings are 10x too high: increase the divisor
+   - If readings are 10x too low: decrease the divisor
+4. Rebuild and upload the firmware
+5. Verify against the physical meter display
 ### Symptom: Readings seem approximately correct but don't match the meter register exactly
 
 **Possible causes:**
@@ -207,7 +208,7 @@ Then set: `#define GAS_VOLUME_DIVISOR 10`
 
 | Task | Action |
 |------|--------|
-| Initial setup | Set `METER_TYPE "gas"` and `GAS_VOLUME_DIVISOR 100` |
+| Initial setup | Set `METER_TYPE "gas"` and leave `GAS_VOLUME_DIVISOR` unset |
 | Verify readings | Compare first RADIAN reading to meter register |
-| If readings are wrong | Check meter label for pulse weight, adjust divisor |
+| If readings are wrong | Check the pulse value in the log and the meter label, set the divisor only as an override |
 | Monitor over time | Verify monthly consumption trends match physical meter |

@@ -76,11 +76,11 @@ static const unsigned long OFFLINE_LED_BLINK_MS = 500UL;
 #define ENABLE_MQTT_DEBUGGING 0 // Set to 1 to enable MQTT debugging messages
 #endif
 
-// Define gas volume divisor if missing from the private.h file
-// Converts internal liter count to cubic meters for gas meters
-// Default: 100 (equivalent to 0.01 m³ per unit)
+// Gas volume divisor (index / divisor = m³) if missing from the private.h file.
+// 0 means not set: the units come from the meter's pulse value (frame byte 46).
+// A value above 0 overrides the pulse value.
 #ifndef GAS_VOLUME_DIVISOR
-#define GAS_VOLUME_DIVISOR 100
+#define GAS_VOLUME_DIVISOR 0
 #endif
 
 // Define the default reading schedule if missing from the private.h file.
@@ -676,8 +676,8 @@ void onUpdateData()
   strftime(iso8601, sizeof iso8601, "%FT%TZ", gmtime(&tnow));
 
   // Handle data retrieval failure (including first-layer protection rejecting
-  // corrupted frames and returning zeros).
-  if (meter_data.failure != ReadFailure::None || meter_data.volume == 0)
+  // corrupted frames). An index of 0 is a reading, so only the failure code counts.
+  if (meter_data.failure != ReadFailure::None)
   {
     TS_PRINTF("[ERROR] Unable to retrieve data from meter (attempt %d/%d)\n", _retry + 1, max_retries);
 
@@ -770,22 +770,20 @@ void onUpdateData()
   printMeterDataSummary(&meter_data, meterIsGas, GAS_VOLUME_DIVISOR);
 
   // Publish meter data to MQTT (using char buffers instead of String)
-  // NOTE: meter_data.volume is the raw counter value from the meter (liters for water;
-  // for gas, this raw counter is converted to cubic meters using GAS_VOLUME_DIVISOR).
+  // meter_data.volume is the meter's index in pulses. The liters topic carries
+  // litres for water and m³ for gas, scaled by the meter's pulse value (byte 46)
+  // unless GAS_VOLUME_DIVISOR overrides it for gas.
   char valueBuffer[32];
 
-  if (meterIsGas)
+  const VolumeScale volumeScale = volumeScaleFor(&meter_data, meterIsGas, GAS_VOLUME_DIVISOR);
+  static bool gasDivisorWarningLogged = false;
+  if (!gasDivisorWarningLogged && gasDivisorOverridesMeter(volumeScale, meterIsGas, GAS_VOLUME_DIVISOR))
   {
-    // Gas meters: publish value in m³ (volume / GAS_VOLUME_DIVISOR)
-    // Default divisor 100 = 0.01 m³ per unit (typical EverBlu Cyble gas module)
-    float cubicMeters = meter_data.volume / (float)GAS_VOLUME_DIVISOR;
-    snprintf(valueBuffer, sizeof(valueBuffer), "%.3f", cubicMeters);
+    LOG_W("everblu_meter", "GAS_VOLUME_DIVISOR %d differs from the meter's pulse value (divisor %lu); keeping %d",
+          GAS_VOLUME_DIVISOR, (unsigned long)volumeScale.meterGasDivisor, GAS_VOLUME_DIVISOR);
+    gasDivisorWarningLogged = true;
   }
-  else
-  {
-    // Water meters: publish value in liters
-    snprintf(valueBuffer, sizeof(valueBuffer), "%d", meter_data.volume);
-  }
+  formatVolume(valueBuffer, sizeof(valueBuffer), &meter_data, volumeScale);
   publishSub("liters", valueBuffer, true);
   delay(5);
 
@@ -827,12 +825,10 @@ void onUpdateData()
   publishSub("counter", valueBuffer, true);
   delay(5);
 
-  if (meter_data.battery_left >= 0)
-  {
-    snprintf(valueBuffer, sizeof(valueBuffer), "%d", meter_data.battery_left);
-    publishSub("battery", valueBuffer, true);
-    delay(5);
-  }
+  // 0 once the meter reports its battery past its expected life (0xFF)
+  snprintf(valueBuffer, sizeof(valueBuffer), "%d", meter_data.battery_left);
+  publishSub("battery", valueBuffer, true);
+  delay(5);
 
   snprintf(valueBuffer, sizeof(valueBuffer), "%d", meter_data.rssi_dbm);
   publishSub("rssi_dbm", valueBuffer, true);

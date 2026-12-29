@@ -62,7 +62,7 @@ public:
 #ifdef GAS_VOLUME_DIVISOR
                 return GAS_VOLUME_DIVISOR;
 #else
-                return 100;
+                return 0; // not set: use the meter's pulse value
 #endif
         }
 

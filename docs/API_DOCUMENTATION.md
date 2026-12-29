@@ -26,19 +26,21 @@ Water/gas meter data structure containing current readings and metadata.
 
 | Field               | Type         | Description                                                                   |
 | ------------------- | ------------ | ----------------------------------------------------------------------------- |
-| `volume`            | `int`        | Current consumption reading in liters (water) or liters (gas, pre-conversion) |
+| `volume`            | `int`        | The meter's index in pulses; litres on a meter at 1 L per pulse               |
 | `reads_counter`     | `int`        | Number of times meter has been read (wraps 255→0)                             |
-| `battery_left`      | `int`        | Estimated battery life remaining in months                                    |
+| `battery_left`      | `int`        | Months of battery life left; 0 once the meter sends 0xFF (past its life)      |
 | `time_start`        | `int`        | Reading window start time (24-hour format, e.g., 8 = 8am)                     |
 | `time_end`          | `int`        | Reading window end time (24-hour format, e.g., 18 = 6pm)                      |
 | `rssi`              | `int`        | Radio Signal Strength Indicator (raw value)                                   |
 | `rssi_dbm`          | `int`        | RSSI converted to dBm                                                         |
 | `lqi`               | `int`        | Link Quality Indicator (0-127; CRC_OK bit 7 masked off, lower is better)      |
 | `freqest`           | `int8_t`     | Frequency error estimate from CC1101, published as a diagnostic               |
-| `history[13]`       | `uint32_t[]` | Monthly historical readings (13 months), index 0 = oldest, 12 = most recent   |
+| `pulse_value`       | `uint8_t`    | Pulse value code from frame byte 46 (litres per pulse)                        |
+| `has_pulse_value`   | `bool`       | False when the frame was too short to hold the pulse value                    |
+| `history[13]`       | `uint32_t[]` | Monthly indexes in pulses, index 0 = oldest, 12 = newest; 0 = not recorded    |
 | `history_available` | `bool`       | True if historical data was successfully extracted                            |
 
-**Note on Gas Meters:** For gas meters, the `volume` field contains the raw reading in liters. The firmware automatically converts this to cubic meters (m³) using the `GAS_VOLUME_DIVISOR` configuration value (default: 100, equivalent to 0.01 m³ per unit).
+**Note on units:** `volume` is the meter's index. When it is published, `volumeScaleFor()` in `src/core/utils.cpp` scales it by the pulse value: litres for water, m³ for gas. For gas a `GAS_VOLUME_DIVISOR` (MQTT) or `gas_volume_divisor` (ESPHome) above 0 overrides the pulse value. Without a usable pulse value the index is taken as litres for water and divided by 100 for gas.
 
 ### Functions
 

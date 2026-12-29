@@ -370,16 +370,18 @@ inline const char *read_failure_message(ReadFailure reason, bool retrying)
  */
 struct tmeter_data
 {
-  int volume;             // Current consumption reading in liters (water) or cubic meters (gas)
+  int volume;             // The meter's index in pulses (litres for a 1 L/pulse meter); see volumeScaleFor()
   int reads_counter;      // Number of times meter has been read (wraps around 255→0)
-  int battery_left;       // Estimated battery life remaining in months, -1 when the meter does not report it
+  int battery_left;       // Months of battery life left; 0 once the meter reports it past its expected life (0xFF)
   int time_start;         // Reading window start time (24-hour format, e.g., 8 = 8am)
   int time_end;           // Reading window end time (24-hour format, e.g., 18 = 6pm)
   int rssi;               // Radio Signal Strength Indicator (raw value)
   int rssi_dbm;           // RSSI converted to dBm
   int lqi;                // Link Quality Indicator (0-127, lower is better; CRC_OK bit masked)
   int8_t freqest;         // Frequency offset estimate from CC1101 at frame sync (diagnostic only)
-  uint32_t history[13];   // Monthly historical readings (13 months), index 0 = oldest, 12 = most recent
+  uint8_t pulse_value;    // Pulse weight code from the frame (byte 46)
+  bool has_pulse_value;   // False when no pulse value was decoded
+  uint32_t history[13];   // Monthly indexes in pulses (13 months), index 0 = oldest, 12 = most recent; 0 = not recorded
   bool history_available; // True if historical data was successfully extracted
   char meter_time[32];    // Meter real-time clock "YYYY-MM-DD HH:MM:SS" (empty if not decoded)
   char meter_type[12];    // Meter type/identifier ASCII string, e.g. "133290AL02" (empty if not decoded)

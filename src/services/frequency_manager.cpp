@@ -303,7 +303,7 @@ bool FrequencyManager::readAt(float frequency, tmeter_data &data)
 void FrequencyManager::record(Quality &quality, const tmeter_data &data)
 {
     quality.attempts++;
-    if (data.failure == ReadFailure::None && data.volume > 0)
+    if (data.failure == ReadFailure::None)
     {
         quality.successes++;
         quality.error += abs((int)data.freqest);
@@ -347,7 +347,7 @@ void FrequencyManager::stepAcquire()
     }
     tmeter_data data{};
     if (!readAt(s_scan.current * CC1101_MIN_STEP_MHZ, data)) return;
-    if (data.failure == ReadFailure::None && data.volume > 0)
+    if (data.failure == ReadFailure::None)
     {
         s_scan.seed = s_scan.current;
         // Clip by whole steps rather than to the range bounds, so the frequency that

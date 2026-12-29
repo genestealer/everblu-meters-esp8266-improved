@@ -9,8 +9,10 @@
  * and the monthly-history loop of parse_meter_report() in core/cc1101.cpp, with
  * its log lines removed. Every captured frame is parsed by both, at every
  * truncated length and with single bytes changed, and the results must match
- * exactly. #196 (Protocol refactor: semantic fixes) changes some results on
- * purpose; it should update or retire this test.
+ * exactly. #196 (Protocol refactor: semantic fixes) changed some results on
+ * purpose. The copy follows it where marked "#196": an index of 0 is a
+ * reading. The pulse value (byte 46) is new, so it is checked on its own and
+ * left out of the comparison. Everything else must still match the old parser.
  */
 
 #include <unity.h>
@@ -46,7 +48,8 @@ namespace legacy
                       ((uint32_t)decoded_buffer[20] << 16) |
                       ((uint32_t)decoded_buffer[21] << 24);
 
-        if (out->volume == 0 || out->volume == 0xFFFFFFFFUL)
+        // #196: an index of 0 is a reading (a new or reset meter), so only all-ones is refused here.
+        if (out->volume == 0xFFFFFFFFUL)
         {
             memset(out, 0, sizeof(*out));
             return false;
@@ -190,6 +193,17 @@ namespace
         struct radian_primary_data after;
         const bool ok_before = legacy::radian_parse_primary_data(buffer, size, &before);
         const bool ok_after = ::radian_parse_primary_data(buffer, size, &after);
+
+        // #196: the pulse value is new. It is read exactly when the battery is.
+        const bool expect_pulse = ok_after && size >= 49;
+        if (after.has_pulse_value != expect_pulse || after.pulse_value != (expect_pulse ? buffer[46] : 0))
+        {
+            snprintf(why, why_len, "pulse value wrong at size %u", (unsigned)size);
+            return false;
+        }
+        after.has_pulse_value = false;
+        after.pulse_value = 0;
+
         if (ok_before != ok_after || std::memcmp(&before, &after, sizeof(before)) != 0)
         {
             snprintf(why, why_len, "primary data differs at size %u", (unsigned)size);

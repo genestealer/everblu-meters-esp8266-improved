@@ -8,7 +8,7 @@ Start with the **Diagnostic Report** button (MQTT and ESPHome). It prints the pi
 | "No ACK frame received" or "No data frame received"            | Meter asleep, too far, or off-tune   | [Meter does not answer](#meter-does-not-answer)                                      |
 | Frames received but every one fails CRC, RSSI above -50 dBm    | Device too close to the meter        | [Near-field saturation](#reads-fail-with-a-very-strong-signal-near-field-saturation) |
 | Volume is 0, tiny, negative or jumps around                    | Corrupt frame or a different layout  | [Wrong values](#volume-readings-are-wrong)                                           |
-| Gas reading is 10 or 100 times too high or low                 | Wrong `GAS_VOLUME_DIVISOR`           | [GAS_METER_CONFIGURATION.md](GAS_METER_CONFIGURATION.md)                             |
+| Gas reading is 10 or 100 times too high or low                 | Wrong `GAS_VOLUME_DIVISOR` override  | [GAS_METER_CONFIGURATION.md](GAS_METER_CONFIGURATION.md)                             |
 | Firmware will not compile, error mentions GDO2                 | GDO2 not configured                  | [GDO2 build error](#gdo2-build-or-validation-error)                                  |
 | ESP32 build: `No module named 'intelhex'`                      | Missing PlatformIO tool dependency   | [intelhex](#esp32-build-modulenotfounderror-no-module-named-intelhex)                |
 
