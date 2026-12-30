@@ -196,7 +196,7 @@ void test_simulated_meter_scans_reach_every_offset_that_can_be_stored(void)
 // Between one day's read and the next the band moves. Field reports put that
 // at 50 to 100 kHz (Robert's meter 59 kHz, nick-pike's about 95 kHz); the
 // smaller steps stay inside the local sweep, the larger force the wide one.
-// The last drift takes every captured band beyond the storable range.
+// The last drift takes most captured bands beyond the storable range.
 void test_simulated_meter_recovery_scan_follows_the_band_between_days(void)
 {
     const float drifts[] = {0.004f, -0.004f, 0.015f, -0.015f, 0.059f, -0.059f, 0.095f, -0.095f, 0.200f};

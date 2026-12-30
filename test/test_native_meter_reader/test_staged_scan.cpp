@@ -105,24 +105,30 @@ void test_staged_scan_falls_back_and_finds_a_narrow_carrier()
 
 // The sweep edges are whole frequency words. For some bases float rounding put the
 // edge word a few Hz outside the storable range, so a meter found there was saved and
-// then rejected on the next boot (#233 review). 433.883 MHz is one such base.
+// then rejected on the next boot (#233 review). 433.883 MHz does this at the bottom
+// edge and 433.819 MHz at the top.
 void test_staged_scan_offset_found_at_the_edge_of_the_range_survives_a_reboot()
 {
-    const float base = 433.883f;
+    const float bases[] = {433.883f, 433.819f};
     const float edges[] = {-1.0f, 1.0f};
-    for (float side : edges)
+    for (float base : bases)
     {
-        resetAllFakes();
-        FrequencyManager::setRadioInitCallback(cc1101_init);
-        FrequencyManager::setMeterReadCallback(readScanMeter);
-        FrequencyManager::begin(base);
-        fakeRadio().carrierFrequency = base + side * (FrequencyManager::WIDE_SCAN_RANGE_MHZ + 0.005f);
-        FrequencyManager::performDeepFrequencyScan();
-        TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found);
-        const float saved = FrequencyManager::getOffset();
-        TEST_ASSERT_TRUE(fabsf(saved) > FrequencyManager::WIDE_SCAN_RANGE_MHZ - 0.010f);
-        FrequencyManager::begin(base);
-        TEST_ASSERT_EQUAL_FLOAT(saved, FrequencyManager::getOffset());
+        for (float side : edges)
+        {
+            resetAllFakes();
+            FrequencyManager::setRadioInitCallback(cc1101_init);
+            FrequencyManager::setMeterReadCallback(readScanMeter);
+            FrequencyManager::begin(base);
+            // Narrow enough that only the edge word itself answers.
+            fakeRadio().carrierFrequency = base + side * FrequencyManager::WIDE_SCAN_RANGE_MHZ;
+            fakeRadio().carrierWidthMHz = 0.0006f;
+            FrequencyManager::performDeepFrequencyScan();
+            TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found);
+            const float saved = FrequencyManager::getOffset();
+            TEST_ASSERT_TRUE(fabsf(saved) > FrequencyManager::WIDE_SCAN_RANGE_MHZ - 0.010f);
+            FrequencyManager::begin(base);
+            TEST_ASSERT_EQUAL_FLOAT(saved, FrequencyManager::getOffset());
+        }
     }
 }
 
