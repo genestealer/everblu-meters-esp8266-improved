@@ -169,7 +169,7 @@ void FrequencyManager::startSweep(float centre, float range, float step)
     float high = fminf(centre + range, getBaseFrequency() + MAX_OFFSET);
     s_scan.start = (int32_t)ceilf(low / CC1101_MIN_STEP_MHZ);
     s_scan.end = (int32_t)floorf(high / CC1101_MIN_STEP_MHZ);
-    // Float rounding can leave an edge word a few Hz outside the storable range, and an
+    // Float rounding can leave an edge word a few Hz outside the storable range and an
     // offset saved there would be rejected on the next boot. Check each edge with the
     // same arithmetic that saves the offset.
     while (s_scan.start * CC1101_MIN_STEP_MHZ - getBaseFrequency() < MIN_OFFSET) s_scan.start++;

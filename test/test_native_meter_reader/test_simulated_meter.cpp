@@ -26,7 +26,7 @@ namespace
     // Each request wakes the meter and costs it battery. A deep scan is
     // 42 wide steps plus refinement and verification, so this leaves room
     // for the finer fallback pass without accepting a runaway sweep. A
-    // recovery scan first sweeps 33 local steps, and a meter found only by
+    // recovery scan first sweeps 33 local steps and a meter found only by
     // the finer pass near the edge of the range then needs about 270 in all
     // (#233).
     constexpr int MAX_DEEP_SCAN_REQUESTS = 250;

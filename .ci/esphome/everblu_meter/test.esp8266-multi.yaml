@@ -66,3 +66,6 @@ everblu_meter:
     frequency_offset: {name: Second Offset, device_id: ci_meter_device_2}
     tuned_frequency: {name: Second Tuned, device_id: ci_meter_device_2}
     frequency_estimate: {name: Second Estimate}
+    # One reply sensor on one meter only: a config using some of the reply keys
+    # must still build with USE_EVERBLU_REPLY_SENSORS.
+    leak: {name: Second Leak}

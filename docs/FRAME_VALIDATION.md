@@ -33,7 +33,7 @@ Source: `radian_reply_is_from_meter()` in `src/core/radian_parser.cpp`, called f
 After the CRC passes, the main fields are checked:
 
 - The volume (the meter's index) must not exceed 1,000,000,000. Larger values come from misaligned decoding, not a real meter. An index of `0` is a valid reading, for example from a new or reset meter.
-- The wake window hours (Time Start and Time End) must be between 0 and 23. If the opening hour is after the closing hour, the reading is kept but those hours are not used for the wake window or auto-align, and the log says so.
+- The wake window hours (Time Start and Time End) must be between 0 and 23. If the opening hour is after the closing hour, the reading is kept but those hours are not used for the wake window or auto-align. The log says so.
 - A meter clock with year 0 and weekday 0 was never set. The reading is kept, but the clock is dropped and not used to correct the wake window.
 - The battery and read-counter bytes are not checked: valid frames can carry `0xFF` in either. The read counter also wraps through `0`. A battery byte of `0xFF` means the battery has passed its expected life and is published as 0 months.
 - The meter type string is dropped if it contains non-printable characters.

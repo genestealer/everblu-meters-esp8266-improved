@@ -8,7 +8,7 @@
  * as it was before that change (develop at 34345ac): radian_parse_primary_data()
  * and the monthly-history loop of parse_meter_report() in core/cc1101.cpp, with
  * its log lines removed. Every captured frame is parsed by both, at every
- * truncated length and with single bytes changed, and the results must match
+ * truncated length and with single bytes changed and the results must match
  * exactly. #196 (Protocol refactor: semantic fixes) changed some results on
  * purpose. The copy follows it where marked "#196": an index of 0 is a
  * reading. The pulse value (byte 46) is new, so it is checked on its own and

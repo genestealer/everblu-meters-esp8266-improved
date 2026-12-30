@@ -3,7 +3,7 @@
  * @brief The send allow-list must pass the 0x40 read request and nothing else
  *
  * Other RADIAN command codes change a meter (clock, index, settings, history,
- * firmware), and 0x40 is one bit away from several of them
+ * firmware) and 0x40 is one bit away from several of them
  * (docs/protocol/RADIAN_READ_PROTOCOL.md, section 5.7). These tests try every
  * command code, every other length and every change to a fixed field, both on
  * the plain frame and on the line-coded buffer the radio is given.

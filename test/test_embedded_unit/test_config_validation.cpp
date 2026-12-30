@@ -149,7 +149,7 @@ void test_meter_code_check_digits_mismatch(void)
     TEST_ASSERT_TRUE(meterCodeCheckDigitsMismatch("99-1234567-430")); // 174 + 256: the suffix is decimal, not a byte
     TEST_ASSERT_TRUE(meterCodeCheckDigitsMismatch("99-1234567-999"));
 
-    // Nothing to check without a suffix, and an invalid code is reported by the parser.
+    // Nothing to check without a suffix and an invalid code is reported by the parser.
     TEST_ASSERT_FALSE(meterCodeCheckDigitsMismatch("99-1234567"));
     TEST_ASSERT_FALSE(meterCodeCheckDigitsMismatch("99-123456-174"));
     TEST_ASSERT_FALSE(meterCodeCheckDigitsMismatch(nullptr));

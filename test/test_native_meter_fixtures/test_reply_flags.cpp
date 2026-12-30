@@ -132,7 +132,7 @@ void test_meter_id_is_reversed_and_trimmed(void)
     put_meter_id(frame, blank);
     TEST_ASSERT_EQUAL_STRING("", meter_id_of(frame).c_str());
 
-    // All ten bytes are used, and byte 42 (the watchdog counter) is not.
+    // All ten bytes are used and byte 42 (the watchdog counter) is not.
     const uint8_t full[10] = {'0', '1', '2', '3', '4', '5', '6', '7', '8', '9'};
     put_meter_id(frame, full);
     frame[42] = 'X';
