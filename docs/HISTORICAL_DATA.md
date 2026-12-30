@@ -10,7 +10,7 @@ This implementation extracts these 13 monthly historical readings and publishes 
 
 ### Meter Payload
 
-The historical data is located in the meter's response payload at bytes [66-117]:
+The historical data is located in the meter's response payload at bytes [70-121]:
 
 - **13 consecutive uint32_t values** (4 bytes each, LSB first)
 - Each value represents the **total cumulative volume** at the end of that month
@@ -24,20 +24,20 @@ The historical data is located in the meter's response payload at bytes [66-117]
 ```
 Current reading: 721,390 liters (October 30, 2025)
 
-Historical readings (bytes 66-117):
-[66-69]:   583,606 liters  (End of Sept 2024)
-[70-73]:   590,305 liters  (End of Oct 2024)
-[74-77]:   597,686 liters  (End of Nov 2024)
-[78-81]:   605,696 liters  (End of Dec 2024)
-[82-85]:   614,107 liters  (End of Jan 2025)
-[86-89]:   621,401 liters  (End of Feb 2025)
-[90-93]:   629,195 liters  (End of Mar 2025)
-[94-97]:   639,030 liters  (End of Apr 2025)
-[98-101]:  652,789 liters  (End of May 2025)
-[102-105]: 667,441 liters  (End of Jun 2025)
-[106-109]: 684,214 liters  (End of Jul 2025)
-[110-113]: 700,917 liters  (End of Aug 2025)
-[114-117]: 713,744 liters  (End of Sept 2025)
+Historical readings (bytes 70-121):
+[70-73]:   583,606 liters  (End of Sept 2024)
+[74-77]:   590,305 liters  (End of Oct 2024)
+[78-81]:   597,686 liters  (End of Nov 2024)
+[82-85]:   605,696 liters  (End of Dec 2024)
+[86-89]:   614,107 liters  (End of Jan 2025)
+[90-93]:   621,401 liters  (End of Feb 2025)
+[94-97]:   629,195 liters  (End of Mar 2025)
+[98-101]:  639,030 liters  (End of Apr 2025)
+[102-105]: 652,789 liters  (End of May 2025)
+[106-109]: 667,441 liters  (End of Jun 2025)
+[110-113]: 684,214 liters  (End of Jul 2025)
+[114-117]: 700,917 liters  (End of Aug 2025)
+[118-121]: 713,744 liters  (End of Sept 2025)
 ```
 
 ## Home Assistant Integration
@@ -201,14 +201,14 @@ struct tmeter_data {
 
 ### Data Extraction (`src/cc1101.cpp`)
 
-The `parse_meter_report()` function extracts historical data from bytes [66-117] of the decoded meter payload:
+The `parse_meter_report()` function extracts historical data from bytes [70-121] of the decoded meter payload:
 
 ```cpp
 // Extract 13 months of historical volume data if buffer is large enough
 if (size >= 118) {
   data.history_available = true;
   for (int i = 0; i < 13; i++) {
-    int offset = 66 + (i * 4);
+    int offset = 70 + (i * 4);
 
     data.history[i] = ((uint32_t)decoded_buffer[offset]) |
 
@@ -320,5 +320,5 @@ Potential improvements for future versions:
 
 - **RADIAN Protocol**: Itron proprietary, basis for Wireless M-Bus EN 13757-4 Mode F
 - **Meter Model**: Itron EverBlu Cyble Enhanced (e.g., 2020-0123456)
-- **Payload Bytes**: [66-117] contain 13 × uint32_t historical volumes (LSB first)
+- **Payload Bytes**: [70-121] contain 13 × uint32_t historical volumes (LSB first)
 - **Home Assistant MQTT Discovery**: [MQTT Sensor Documentation](https://www.home-assistant.io/integrations/sensor.mqtt/)
