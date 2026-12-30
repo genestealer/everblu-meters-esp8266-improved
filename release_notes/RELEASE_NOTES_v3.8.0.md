@@ -91,6 +91,7 @@ These come from [#238](https://github.com/genestealer/everblu-meters-esp8266-imp
 - Protocol refactor: new sensors from the existing 0x40 reply (#197) by @genestealer in [#251](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/251)
 - Replace the maintainer's meter serials in docs and tests with made-up ones by @genestealer in [#252](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/252)
 - Search the whole storable offset range in frequency scans (#233) by @genestealer in [#253](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/253)
+- Fix the v3.8.0 release review findings by @genestealer in [#256](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/256)
 
 ## Issues closed
 

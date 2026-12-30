@@ -20,7 +20,7 @@ Releases are created manually by tagging commits with version tags matching `v*.
 release_type: minor
 base_branch: main
 release_branch: develop
-includes_prs: [240, 241, 242, 243, 244, 245, 250, 251, 252, 253]
+includes_prs: [240, 241, 242, 243, 244, 245, 250, 251, 252, 253, 256]
 notable_superseded_work:
   - "#240 (#238 follow-ups) was merged into main by mistake after v3.7.0 was tagged; #242 reverted it on main and #243 restored it on develop, so its changes ship once, in this release"
 scope_summary:
