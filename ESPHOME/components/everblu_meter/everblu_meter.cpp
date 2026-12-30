@@ -144,7 +144,6 @@ void EverbluMeterComponent::setup() {
   this->data_publisher_->set_reading_schedule_sensor(this->reading_schedule_sensor_);
   this->data_publisher_->set_reading_time_utc_sensor(this->reading_time_utc_sensor_);
 #ifdef USE_EVERBLU_REPLY_SENSORS
-  this->data_publisher_->set_meter_id_sensor(this->meter_id_sensor_);
   this->data_publisher_->set_pulse_value_sensor(this->pulse_value_sensor_);
   this->data_publisher_->set_leak_threshold_sensor(this->leak_threshold_sensor_);
   this->data_publisher_->set_leak_days_sensor(this->leak_days_sensor_);
@@ -620,7 +619,6 @@ void EverbluMeterComponent::dump_config() {
   LOG_BINARY_SENSOR("    ", "Active Reading", this->active_reading_sensor_);
   LOG_BINARY_SENSOR("    ", "Radio Connected", this->radio_connected_sensor_);
 #ifdef USE_EVERBLU_REPLY_SENSORS
-  LOG_TEXT_SENSOR("    ", "Meter ID", this->meter_id_sensor_);
   LOG_SENSOR("    ", "Pulse Value", this->pulse_value_sensor_);
   LOG_SENSOR("    ", "Leak Threshold", this->leak_threshold_sensor_);
   LOG_SENSOR("    ", "Leak Days", this->leak_days_sensor_);

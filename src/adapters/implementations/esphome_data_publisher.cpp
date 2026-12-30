@@ -108,14 +108,9 @@ void ESPHomeDataPublisher::publishMeterReading(const tmeter_data &data, const ch
         meter_model_sensor_->publish_state(data.meter_type);
     }
 
-    // Alarms, leak, backflow, meter ID and pulse value (#197). Fields the reply
-    // did not carry are left as they were.
+    // Alarms, leak, backflow and pulse value (#197). Fields the reply did not
+    // carry are left as they were.
 #ifdef USE_EVERBLU_REPLY_SENSORS
-    if (meter_id_sensor_ && data.meter_id[0] != '\0')
-    {
-        meter_id_sensor_->publish_state(data.meter_id);
-    }
-
     int8_t exponent = 0;
     if (pulse_value_sensor_ && data.has_pulse_value && radian_pulse_weight_exponent(data.pulse_value, &exponent))
     {

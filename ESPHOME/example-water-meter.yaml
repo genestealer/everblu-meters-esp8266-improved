@@ -227,8 +227,6 @@ everblu_meter:
 
   # Alarms, leak and meter details from the meter's reply (optional; the
   # integration guide lists the others)
-  meter_id:
-    name: "Meter ID"
   pulse_value:
     name: "Pulse Value"
   leak:

@@ -286,8 +286,6 @@ everblu_meter:
 
   # Alarms, leak, backflow and meter details from the meter's reply. What each
   # one means is in docs/ESPHOME_INTEGRATION_GUIDE.md
-  meter_id:
-    name: "Meter ID"
   pulse_value:
     name: "Pulse Value"
   leak_threshold:

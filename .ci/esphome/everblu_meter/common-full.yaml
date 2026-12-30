@@ -111,8 +111,6 @@ everblu_meter:
     name: "CI Read Time"
 
   # --- From the 0x40 reply (#197) ---
-  meter_id:
-    name: "CI Meter ID"
   pulse_value:
     name: "CI Pulse Value"
   leak_threshold:

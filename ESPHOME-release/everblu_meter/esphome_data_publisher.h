@@ -106,10 +106,9 @@ public:
     void set_reading_schedule_sensor(esphome::text_sensor::TextSensor *sensor) { reading_schedule_sensor_ = sensor; }
     void set_reading_time_utc_sensor(esphome::text_sensor::TextSensor *sensor) { reading_time_utc_sensor_ = sensor; }
 
-    // Alarms, leak, backflow, meter ID and pulse value from the 0x40 reply (#197).
+    // Alarms, leak, backflow and pulse value from the 0x40 reply (#197).
     // Compiled in only when the YAML configures one of them, so other configs keep their RAM.
 #ifdef USE_EVERBLU_REPLY_SENSORS
-    void set_meter_id_sensor(esphome::text_sensor::TextSensor *sensor) { meter_id_sensor_ = sensor; }
     void set_pulse_value_sensor(esphome::sensor::Sensor *sensor) { pulse_value_sensor_ = sensor; }
     void set_leak_threshold_sensor(esphome::sensor::Sensor *sensor) { leak_threshold_sensor_ = sensor; }
     void set_leak_days_sensor(esphome::sensor::Sensor *sensor) { leak_days_sensor_ = sensor; }
@@ -202,9 +201,8 @@ private:
     esphome::text_sensor::TextSensor *reading_schedule_sensor_{nullptr};
     esphome::text_sensor::TextSensor *reading_time_utc_sensor_{nullptr};
 
-    // Alarms, leak, backflow, meter ID and pulse value (#197)
+    // Alarms, leak, backflow and pulse value (#197)
 #ifdef USE_EVERBLU_REPLY_SENSORS
-    esphome::text_sensor::TextSensor *meter_id_sensor_{nullptr};
     esphome::sensor::Sensor *pulse_value_sensor_{nullptr};
     esphome::sensor::Sensor *leak_threshold_sensor_{nullptr};
     esphome::sensor::Sensor *leak_days_sensor_{nullptr};

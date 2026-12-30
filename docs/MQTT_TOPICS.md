@@ -21,7 +21,9 @@ With Home Assistant discovery enabled (`ENABLE_HA_DISCOVERY 1`, the default), ev
 | `Time End`   | `time_end`        | Radio sleep time, `HH:MM` on the meter's own clock.         |
 | `Timestamp`  | `timestamp`       | ISO 8601 timestamp of the last reading.                     |
 | `Meter Time` | `meter_time`      | The meter's own real-time clock, decoded from the frame.    |
-| `Meter Type` | `meter_type`      | The meter's type/identifier string, decoded from the frame. |
+| `Meter ID`   | `meter_type`      | The meter's ID, for example `20LA092331`. See below.        |
+
+`Meter ID` was called `Meter Type` before v3.8.0 and showed the ID backwards (`133290AL02`). Its topic and unique ID are unchanged, so Home Assistant keeps the same entity, but the value changes once on upgrade: update any automation that matches the old text.
 
 Two more topics have no entity of their own:
 
@@ -36,7 +38,6 @@ These come from the same reply as the reading. Each topic is retained and update
 
 | Entity                       | Topic suffix            | Description                                                                         |
 | ---------------------------- | ----------------------- | ----------------------------------------------------------------------------------- |
-| `Meter ID`                   | `meter_id`              | The meter's own ID, the right way round (`Meter Type` shows it backwards).          |
 | `Pulse Value`                | `pulse_value`           | Litres per pulse. Not published for a code the protocol does not define.            |
 | `Leak Threshold`             | `leak_threshold`        | Leak threshold in L/h, or m³/h for a gas meter. 0 means leak detection is off.      |
 | `Leak Days`                  | `leak_days`             | Days with a leak this month. Only from meters that send monthly history.            |

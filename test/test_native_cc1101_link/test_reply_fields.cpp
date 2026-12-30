@@ -45,8 +45,8 @@ void test_parse_meter_report_passes_on_the_reply_status(void)
     TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
     TEST_ASSERT_EQUAL_HEX16(0x8184, data.diagnostic_word);
     TEST_ASSERT_EQUAL_UINT16(8, data.leak_threshold);
-    TEST_ASSERT_EQUAL_STRING("20LA092331", data.meter_id);
-    TEST_ASSERT_EQUAL_STRING("133290AL02", data.meter_type); // unchanged
+    // The existing meter type entity carries the meter ID, read the right way round.
+    TEST_ASSERT_EQUAL_STRING("20LA092331", data.meter_type);
     TEST_ASSERT_TRUE(data.has_tail);
     TEST_ASSERT_EQUAL_UINT32(12345, data.backflow_index);
     TEST_ASSERT_EQUAL_UINT8(2, data.leak_days);
@@ -75,10 +75,24 @@ void test_parse_meter_report_without_the_tail(void)
     make_reply(frame);
     frame[22] = 0x80;
     frame[69] = 0x85;
+    std::memcpy(frame + 32, "133290AL02", 10);
+    frame[42] = 'X'; // the watchdog byte is not part of the ID
 
     const tmeter_data data = parse_meter_report(frame, 52); // L = 52: no tail
     TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
     TEST_ASSERT_EQUAL_HEX16(0x0080, data.diagnostic_word);
     TEST_ASSERT_FALSE(data.has_tail);
     TEST_ASSERT_EQUAL_UINT8(0, data.leak_days);
+    TEST_ASSERT_EQUAL_STRING("20LA092331", data.meter_type);
+}
+
+void test_parse_meter_report_meter_type_is_empty_for_an_unprintable_id(void)
+{
+    uint8_t frame[124];
+    make_reply(frame);
+    std::memcpy(frame + 32, "1332\x01" "0AL02", 10);
+
+    const tmeter_data data = parse_meter_report(frame, sizeof(frame));
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
+    TEST_ASSERT_EQUAL_STRING("", data.meter_type);
 }

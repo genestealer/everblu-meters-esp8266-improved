@@ -1385,12 +1385,13 @@ struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size)
   {
     LOG_W("everblu_meter", "[METER] Meter clock not set (year 0, weekday 0): wake window not corrected for clock error");
   }
-  snprintf(data.meter_type, sizeof(data.meter_type), "%s", primary.meter_type);
 
   // Alarms, leak, backflow and the meter ID (#197). Never gates the reading.
+  // meter_type carries the meter ID read the right way round (protocol 6.4);
+  // before #197 it held bytes 32 to 42 read forwards.
   struct radian_reply_status status;
   radian_parse_reply_status(decoded_buffer, size, &status);
-  snprintf(data.meter_id, sizeof(data.meter_id), "%s", status.meter_id);
+  snprintf(data.meter_type, sizeof(data.meter_type), "%s", status.meter_id);
   data.diagnostic_word = status.diagnostic_word;
   data.leak_threshold = status.leak_threshold;
   data.battery_past_life = primary.battery_left == RADIAN_BATTERY_PAST_LIFE;

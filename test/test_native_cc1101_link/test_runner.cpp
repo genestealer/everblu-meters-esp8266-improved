@@ -79,6 +79,7 @@ void test_parse_meter_report_compares_the_newest_recorded_month(void);
 void test_parse_meter_report_passes_on_the_reply_status(void);
 void test_parse_meter_report_flags_a_battery_past_its_life(void);
 void test_parse_meter_report_without_the_tail(void);
+void test_parse_meter_report_meter_type_is_empty_for_an_unprintable_id(void);
 void test_receive_recovers_a_radio_that_ignores_the_first_rx_strobe(void);
 void test_receive_gives_up_on_a_radio_that_never_enters_rx(void);
 
@@ -169,6 +170,7 @@ int main(int, char **)
     RUN_TEST(test_parse_meter_report_passes_on_the_reply_status);
     RUN_TEST(test_parse_meter_report_flags_a_battery_past_its_life);
     RUN_TEST(test_parse_meter_report_without_the_tail);
+    RUN_TEST(test_parse_meter_report_meter_type_is_empty_for_an_unprintable_id);
     RUN_TEST(test_receive_recovers_a_radio_that_ignores_the_first_rx_strobe);
     RUN_TEST(test_receive_gives_up_on_a_radio_that_never_enters_rx);
 

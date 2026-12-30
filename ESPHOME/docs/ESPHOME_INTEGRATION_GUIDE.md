@@ -338,7 +338,6 @@ The evidence for each field is from [RADIAN_READ_PROTOCOL.md](../../docs/protoco
 
 | Key                     | Type      | What it shows                                                                                                                                   | Evidence                          |
 | ----------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| `meter_id`              | text      | The meter's own ID (for example `20LA092331`), read the right way round. Empty IDs are not published                                            | verified                          |
 | `pulse_value`           | sensor, L | Litres per pulse (0.0001 to 1000). Not published when the meter sends a code the protocol does not define                                       | verified (codes 4 and 5)          |
 | `leak_threshold`        | sensor    | The meter's leak threshold, in L/h (water) or m³/h (gas). 0 means leak detection is off. How the meter uses it to count a leak day is not known | layout verified; meaning app-only |
 | `leak_days`             | sensor, d | Days with a leak so far this month. Only sent by meters that include monthly history                                                            | verified                          |
@@ -360,12 +359,10 @@ The other flags in the same field (module state, an option flag, fixed-network s
 
 `pulse_value` has 4 decimals so the smallest pulse value shows; set `accuracy_decimals: 0` if your meter is at 1 L per pulse or more.
 
-`meter_model_sensor` (the "meter type") shows the same ID backwards, as it always has. Use `meter_id` for the ID the right way round.
+The meter ID itself (for example `20LA092331`) is on the existing `meter_model_sensor` (named "Meter Type" in the examples). It has been read the right way round since v3.8.0; before that it showed the ID backwards (`133290AL02`), so its value changes once on upgrade. An ID holding a byte above `0x7E` or a control character other than NUL padding is not published. Keep the sensor's `name:` as it is: ESPHome builds the Home Assistant entity's ID from the name, so renaming it creates a new entity.
 
 ```yaml
 everblu_meter:
-  meter_id:
-    name: "Meter ID"
   pulse_value:
     name: "Pulse Value"
   leak:

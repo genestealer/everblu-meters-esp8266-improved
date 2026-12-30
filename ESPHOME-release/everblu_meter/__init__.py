@@ -109,8 +109,8 @@ CONF_NEXT_SLEEP_TIME = "next_sleep_time"
 CONF_METER_CLOCK_OFFSET = "meter_clock_offset"
 CONF_READING_SCHEDULE_SENSOR = "reading_schedule_sensor"
 CONF_READING_TIME_UTC_SENSOR = "reading_time_utc_sensor"
-# Alarms, leak, backflow, meter ID and pulse value from the 0x40 reply (#197)
-CONF_METER_ID = "meter_id"
+# Alarms, leak, backflow and pulse value from the 0x40 reply (#197). The meter
+# ID goes out on meter_model_sensor, read the right way round.
 CONF_PULSE_VALUE = "pulse_value"
 CONF_LEAK_THRESHOLD = "leak_threshold"
 CONF_LEAK_DAYS = "leak_days"
@@ -231,7 +231,6 @@ def _flag_schema(device_class, entity_category):
 # Any of these compiles the #197 sensor code in (USE_EVERBLU_REPLY_SENSORS), so a
 # config without them keeps its RAM.
 REPLY_SENSOR_KEYS = (
-    CONF_METER_ID,
     CONF_PULSE_VALUE,
     CONF_LEAK_THRESHOLD,
     CONF_LEAK_DAYS,
@@ -539,10 +538,6 @@ CONFIG_SCHEMA = (
             # From the 0x40 reply (#197). Units of the leak threshold and
             # backflow volume follow meter_type (see leak_threshold_defaults and
             # backflow_volume_defaults).
-            cv.Optional(CONF_METER_ID): text_sensor.text_sensor_schema(
-                icon="mdi:identifier",
-                entity_category="diagnostic",
-            ),
             cv.Optional(CONF_PULSE_VALUE): sensor.sensor_schema(
                 unit_of_measurement="L",
                 accuracy_decimals=4,
@@ -949,10 +944,6 @@ async def to_code(config):
     # From the 0x40 reply (#197)
     if any(key in config for key in REPLY_SENSOR_KEYS):
         cg.add_build_flag("-DUSE_EVERBLU_REPLY_SENSORS")
-
-    if (conf := config.get(CONF_METER_ID)) is not None:
-        sens = await text_sensor.new_text_sensor(conf)
-        cg.add(var.set_meter_id_sensor(sens))
 
     if (conf := config.get(CONF_PULSE_VALUE)) is not None:
         sens = await sensor.new_sensor(conf)

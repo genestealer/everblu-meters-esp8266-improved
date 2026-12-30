@@ -602,20 +602,15 @@ static ReplyFlagTopic replyFlagTopic(size_t index)
 }
 
 /**
- * @brief Publish the alarms, leak, backflow, meter ID and pulse value of a reading (#197)
+ * @brief Publish the alarms, leak, backflow and pulse value of a reading (#197)
  *
  * The leak threshold and backflow index are in pulses, so they are published in
  * the volume's units. Fields the reply did not carry keep their retained value.
+ * The meter ID goes out on the existing meter_type topic.
  */
 static void publishReplyStatus(const tmeter_data &data, const VolumeScale &volumeScale)
 {
   char value[24];
-  if (data.meter_id[0] != '\0')
-  {
-    publishSub("meter_id", data.meter_id, true);
-    delay(5);
-  }
-
   int8_t exponent = 0;
   if (data.has_pulse_value && radian_pulse_weight_exponent(data.pulse_value, &exponent))
   {
@@ -929,7 +924,7 @@ void onUpdateData()
   delay(5);
   publishSub("meter_time", meter_data.meter_time, true); // meter's own real-time clock
   delay(5);
-  publishSub("meter_type", meter_data.meter_type, true); // meter type/identifier string
+  publishSub("meter_type", meter_data.meter_type, true); // meter ID, read the right way round since #197
   delay(5);
   publishReplyStatus(meter_data, volumeScale);
 
@@ -1455,9 +1450,9 @@ void publishHADiscovery()
   publishDiscoveryMessage("sensor", "everblu_meter_time_start", buildDiscoveryJson("Wake Time", "time_start", "mdi:clock-start", nullptr, nullptr, nullptr, nullptr));
   publishDiscoveryMessage("sensor", "everblu_meter_time_end", buildDiscoveryJson("Sleep Time", "time_end", "mdi:clock-end", nullptr, nullptr, nullptr, nullptr));
   publishDiscoveryMessage("sensor", "everblu_meter_meter_time", buildDiscoveryJson("Meter Clock", "meter_time", "mdi:clock-digital", nullptr, nullptr, nullptr, "diagnostic"));
-  publishDiscoveryMessage("sensor", "everblu_meter_meter_type", buildDiscoveryJson("Meter Type", "meter_type", "mdi:barcode", nullptr, nullptr, nullptr, "diagnostic"));
+  // Named "Meter ID" since #197; unique id, object id and topic stay "meter_type" so Home Assistant keeps the entity
+  publishDiscoveryMessage("sensor", "everblu_meter_meter_type", buildDiscoveryJson("Meter ID", "meter_type", "mdi:barcode", nullptr, nullptr, nullptr, "diagnostic"));
   // From the 0x40 reply (#197): the leak threshold and backflow are in the volume's units
-  publishDiscoveryMessage("sensor", "everblu_meter_meter_id", buildDiscoveryJson("Meter ID", "meter_id", "mdi:identifier", nullptr, nullptr, nullptr, "diagnostic"));
   publishDiscoveryMessage("sensor", "everblu_meter_pulse_value", buildDiscoveryJson("Pulse Value", "pulse_value", "mdi:numeric", "L", nullptr, nullptr, "diagnostic"));
   publishDiscoveryMessage("sensor", "everblu_meter_leak_threshold", buildDiscoveryJson("Leak Threshold", "leak_threshold", "mdi:pipe-leak", meterIsGas ? "m³/h" : "L/h", nullptr, nullptr, "diagnostic"));
   publishDiscoveryMessage("sensor", "everblu_meter_leak_days", buildDiscoveryJson("Leak Days", "leak_days", "mdi:calendar-alert", "d", nullptr, "measurement", nullptr));

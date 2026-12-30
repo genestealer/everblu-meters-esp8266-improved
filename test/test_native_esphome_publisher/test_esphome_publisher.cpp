@@ -341,20 +341,18 @@ void test_pub_reading_without_sensors_is_safe(void)
 }
 
 // ---------------------------------------------------------------------------
-// Alarms, leak, backflow, meter ID and pulse value (#197)
+// Alarms, leak, backflow and pulse value (#197)
 // ---------------------------------------------------------------------------
 
 namespace
 {
     struct ReplySensors
     {
-        TextSensor meterId;
         Sensor pulseValue, leakThreshold, leakDays, backflowVolume;
         BinarySensor pastLife, leak, backflow, tamper, batteryAlarm;
 
         void wire(ESPHomeDataPublisher &p)
         {
-            p.set_meter_id_sensor(&meterId);
             p.set_pulse_value_sensor(&pulseValue);
             p.set_leak_threshold_sensor(&leakThreshold);
             p.set_leak_days_sensor(&leakDays);
@@ -371,7 +369,6 @@ namespace
     {
         tmeter_data data = sampleReading();
         data.diagnostic_word = 0x8080 | 0x0640; // daily leak and backflow, plus our meters' usual bits
-        snprintf(data.meter_id, sizeof(data.meter_id), "20LA092331");
         data.has_pulse_value = true;
         data.pulse_value = 4; // 1 L per pulse
         data.leak_threshold = 8;
@@ -391,7 +388,6 @@ void test_pub_reply_status_sensors_are_published(void)
     s.wire(p);
     p.publishMeterReading(replyWithStatus(), "t");
 
-    TEST_ASSERT_EQUAL_STRING("20LA092331", s.meterId.last());
     TEST_ASSERT_EQUAL_FLOAT(1.0f, s.pulseValue.last());
     TEST_ASSERT_EQUAL_FLOAT(8.0f, s.leakThreshold.last());
     TEST_ASSERT_EQUAL_FLOAT(3.0f, s.leakDays.last());
@@ -403,7 +399,6 @@ void test_pub_reply_status_sensors_are_published(void)
     TEST_ASSERT_FALSE(s.batteryAlarm.last());
 
     // One state per read, and a clear flag is published as off.
-    TEST_ASSERT_EQUAL_INT(1, s.meterId.count());
     TEST_ASSERT_EQUAL_INT(1, s.pulseValue.count());
     TEST_ASSERT_EQUAL_INT(1, s.leak.count());
     TEST_ASSERT_EQUAL_INT(1, s.tamper.count());
@@ -462,14 +457,12 @@ void test_pub_reply_status_omits_what_was_not_decoded(void)
     s.wire(p);
 
     tmeter_data data = replyWithStatus();
-    data.meter_id[0] = '\0';
     data.has_tail = false;
     data.leak_days = 0;
     data.backflow_index = 0;
     data.pulse_value = 9; // not a pulse value the protocol defines
     p.publishMeterReading(data, "t");
 
-    TEST_ASSERT_FALSE(s.meterId.published());
     TEST_ASSERT_FALSE(s.pulseValue.published());
     TEST_ASSERT_FALSE(s.leakDays.published());
     TEST_ASSERT_FALSE(s.backflowVolume.published());
