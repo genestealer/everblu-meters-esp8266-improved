@@ -59,10 +59,10 @@ def _set_target(platform, framework):
 
 
 def test_meter_code_valid_without_suffix():
-    result = comp.validate_meter_code("20-0257750")
-    assert result["year"] == 20
-    assert result["serial"] == 257750
-    assert result["raw"] == "20-0257750"
+    result = comp.validate_meter_code("21-1234567")
+    assert result["year"] == 21
+    assert result["serial"] == 1234567
+    assert result["raw"] == "21-1234567"
 
 
 def test_meter_code_valid_with_suffix(caplog):
@@ -103,7 +103,7 @@ def test_meter_code_without_suffix_does_not_warn(caplog):
         "20-12345",  # serial not 7 digits
         "20-1234567-12",  # suffix not 3 digits
         "201234567",  # no dashes
-        "20 0257750",  # contains space
+        "21 1234567",  # contains space
         "20-0000000",  # serial all zeros
     ],
 )

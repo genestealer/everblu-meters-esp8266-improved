@@ -98,7 +98,7 @@ Find the code printed **under the barcode** on the meter's label. You need it to
 
 ![Cyble meter label](docs/images/meter_label.jpg)
 
-- The format is `YY-SSSSSSS-NNN`, for example `23-1875247-234`: two-digit year, serial number, then an optional suffix.
+- The format is `YY-SSSSSSS-NNN`, for example `99-1234567-174`: two-digit year, serial number, then an optional suffix.
 - Keep the dashes when you enter it. The suffix can be left off.
 - Do not use the four-digit date printed below the barcode.
 
@@ -168,7 +168,7 @@ everblu_meter:
   cs_pin: GPIO15
   gdo0_pin: GPIO5
   gdo2_pin: GPIO4
-  meter_code: "23-1875247-234"   # your code from step 1
+  meter_code: "99-1234567-174"   # your code from step 1
   meter_type: water              # or gas
   time_id: ha_time
   volume:
