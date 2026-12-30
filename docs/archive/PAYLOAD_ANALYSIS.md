@@ -15,7 +15,7 @@ The byte offsets in the table are confirmed against two independent sources:
 
 ## Complete Payload Map
 
-Example column values are the verified `home_001` capture (volume 768,837 L; meter clock 27/04/2026 09:59:49), except the meter address in bytes [9-13], which is replaced with a made-up one.
+Example column values are the verified `home_001` capture (volume 768,837 L; meter clock 27/04/2026 09:59:49), except the meter address in bytes [9-13], which is replaced with a made-up one. `home_001` stops after byte 119, so the last two rows are not from it: `0B 00` in [118-121] completes the last history month and `7A 60` in [122-123] is the CRC of another capture, `home_002`.
 
 | Bytes    | Hex Value (home_001) | Status | Description |
 |----------|----------------------|--------|-------------|
