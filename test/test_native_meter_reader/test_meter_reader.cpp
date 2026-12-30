@@ -1952,7 +1952,9 @@ void test_wake_hours_the_wrong_way_round_are_not_used_for_scheduling(void)
 
     TEST_ASSERT_EQUAL(2, (int)g_publisher.readings.size());
     TEST_ASSERT_EQUAL(1, (int)g_publisher.readingTimes.size()); // not aligned again
-    TEST_ASSERT_FALSE(g_publisher.wakeWindows.empty());
+    // Day 1's window, sent again by the Next Wake refresh and still pointing ahead.
+    TEST_ASSERT_EQUAL(2, (int)g_publisher.wakeWindows.size());
+    TEST_ASSERT_TRUE(g_publisher.wakeWindows.back().nextWakeUtc > g_time.getCurrentTime());
     TEST_ASSERT_EQUAL(8 * 60, g_publisher.wakeWindows.back().window.wakeLocalMinute);
     TEST_ASSERT_EQUAL(18 * 60, g_publisher.wakeWindows.back().window.sleepLocalMinute);
 }
