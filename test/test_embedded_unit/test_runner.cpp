@@ -23,6 +23,8 @@ void test_meter_code_parse_rejects_missing_dash_format(void);
 void test_meter_code_parse_rejects_zero_serial(void);
 void test_meter_code_parse_rejects_serial_over_24bit(void);
 void test_meter_code_parse_rejects_short_serial(void);
+void test_meter_code_check_value_follows_the_protocol(void);
+void test_meter_code_check_digits_mismatch(void);
 
 // --- test_schedule_manager.cpp ---
 void test_schedule_monday_friday(void);
@@ -146,6 +148,8 @@ int main(int argc, char **argv)
     RUN_TEST(test_meter_code_parse_rejects_zero_serial);
     RUN_TEST(test_meter_code_parse_rejects_serial_over_24bit);
     RUN_TEST(test_meter_code_parse_rejects_short_serial);
+    RUN_TEST(test_meter_code_check_value_follows_the_protocol);
+    RUN_TEST(test_meter_code_check_digits_mismatch);
 
     RUN_TEST(test_schedule_monday_friday);
     RUN_TEST(test_schedule_monday_saturday);

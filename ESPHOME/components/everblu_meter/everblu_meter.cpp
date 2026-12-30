@@ -9,6 +9,7 @@
 #include "esphome/core/log.h"
 #endif
 
+#include "core/meter_code_parser.h"
 #include "core/version.h"
 
 // Include CC1101 header for SPI device setup
@@ -543,6 +544,10 @@ void EverbluMeterComponent::dump_config() {
                 this->meter_code_.c_str(), this->meter_year_, (unsigned long) this->meter_serial_,
                 this->is_gas_ ? "Gas" : "Water", EVERBLU_FW_VERSION, this->frequency_,
                 this->auto_scan_ ? "Enabled" : "Disabled");
+  if (everblu::core::meterCodeCheckDigitsMismatch(this->meter_code_.c_str())) {
+    ESP_LOGW(TAG, "Meter code %s: check digits do not match year and serial: check the code on the meter label",
+             this->meter_code_.c_str());
+  }
   ESP_LOGCONFIG(TAG,
                 "  Reading Schedule: %s\n"
                 "  Read Time: %02d:%02d\n"

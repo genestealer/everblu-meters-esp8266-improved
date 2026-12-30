@@ -1381,6 +1381,10 @@ struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size)
              primary.clock_year, primary.clock_month, primary.clock_day,
              primary.clock_hour, primary.clock_minute, primary.clock_second);
   }
+  else if (primary.clock_unset)
+  {
+    LOG_W("everblu_meter", "[METER] Meter clock not set (year 0, weekday 0): wake window not corrected for clock error");
+  }
   snprintf(data.meter_type, sizeof(data.meter_type), "%s", primary.meter_type);
 
   // Extract extended data if buffer is large enough

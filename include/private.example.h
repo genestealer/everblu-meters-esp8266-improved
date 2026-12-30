@@ -105,14 +105,14 @@
 // The 3-digit suffix is optional.
 //
 // Label format:  YY - SSSSSSS - NNN
-//                ^^   ^^^^^^^   ^^^ <- 3-digit suffix (optional, ignored if present)
+//                ^^   ^^^^^^^   ^^^ <- 3-digit suffix (optional; checked at boot, a mismatch logs a warning)
 //                |    serial section (leading zeros are allowed in input, but normalized after parsing)
 //                2-digit year
 //
 // Examples:
-//   Label text:  16-0039185-107
-//   With suffix:    METER_CODE  "16-0039185-107"
-//   Without suffix: METER_CODE  "16-0039185"
+//   Label text:  99-1234567-174
+//   With suffix:    METER_CODE  "99-1234567-174"
+//   Without suffix: METER_CODE  "99-1234567"
 //
 // Common mistakes:
 //   - Removing dashes

@@ -671,6 +671,28 @@ void test_parse_meter_report_passes_on_the_pulse_value(void)
     TEST_ASSERT_FALSE(data.has_pulse_value);
 }
 
+void test_parse_meter_report_drops_an_unset_meter_clock(void)
+{
+    // Year 0 with weekday 0 is a clock that was never set (#247, protocol 6.4).
+    // Its time must not correct the wake window, so no meter_time is passed on.
+    uint8_t frame[124] = {};
+    frame[18] = 0x10;
+    frame[19] = 0x27;
+    frame[24] = 1; // 01/01/2000 00:00:00, weekday 0
+    frame[25] = 1;
+    frame[44] = 6;
+    frame[45] = 18;
+
+    tmeter_data data = parse_meter_report(frame, sizeof(frame));
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
+    TEST_ASSERT_EQUAL(10000, data.volume);
+    TEST_ASSERT_EQUAL_STRING("", data.meter_time);
+
+    frame[27] = 6; // a Saturday: the same date is then a set clock
+    data = parse_meter_report(frame, sizeof(frame));
+    TEST_ASSERT_EQUAL_STRING("2000-01-01 00:00:00", data.meter_time);
+}
+
 namespace
 {
     /// A full 0x40 reply: volume @p volume, wake hours 6 to 18 and monthly

@@ -25,7 +25,7 @@ These settings have no usable default:
 #define SECRET_MQTT_USERNAME "mqtt-user"        // comment out both lines if your broker has no login
 #define SECRET_MQTT_PASSWORD "mqtt-password"
 
-#define METER_CODE "23-1875247-234"             // see "Meter code" below
+#define METER_CODE "99-1234567-174"             // see "Meter code" below
 #define METER_TYPE "water"                      // or "gas"
 
 #define GDO0 5                                  // CC1101 GDO0 pin
@@ -38,14 +38,14 @@ Copy the code printed **under the barcode** on the meter label, keeping the dash
 
 ![Cyble meter label](images/meter_label.jpg)
 
-- Label format: `YY-SSSSSSS-NNN`, for example `23-1875247-234`.
+- Label format: `YY-SSSSSSS-NNN`, for example `99-1234567-174`.
 - `YY` is the production year and `SSSSSSS` the serial number. The serial is used in MQTT topics and entity IDs.
-- The `-NNN` suffix is optional and ignored by the radio protocol.
-- Leading zeros in the serial are fine: `23-0123456-234` is valid. They are dropped after parsing, so topics use `123456`.
+- The `-NNN` suffix is optional and is not sent to the meter. It is a check value over the year and serial: when it is given and does not match, the firmware logs a warning at boot so a mistyped code can be spotted. The meter is still read.
+- Leading zeros in the serial are fine: `23-0123456-065` is valid. They are dropped after parsing, so topics use `123456`.
 
 ```cpp
-#define METER_CODE "23-1875247-234"  // with suffix
-#define METER_CODE "23-1875247"      // without suffix, also valid
+#define METER_CODE "99-1234567-174"  // with suffix
+#define METER_CODE "99-1234567"      // without suffix, also valid
 ```
 
 ### Gas meters
@@ -101,7 +101,7 @@ All settings go in `include/private.h`. "Example value" is what `private.example
 | `SECRET_WIFI_PASSWORD`              | -                 | required   | Wi-Fi password.                                                                                                                                                   |
 | `ENABLE_WIFI_PHY_MODE_11G`          | `0`               | `0`        | `1` forces 802.11g.                                                                                                                                               |
 | `SECRET_MQTT_SERVER`                | -                 | required   | Broker IP or host name.                                                                                                                                           |
-| `SECRET_MQTT_CLIENT_ID`             | `"everbluMeters"` | required   | Client ID. The meter serial is appended, so `everbluMeters` becomes `everbluMeters-1875247` and several devices can share one broker.                             |
+| `SECRET_MQTT_CLIENT_ID`             | `"everbluMeters"` | required   | Client ID. The meter serial is appended, so `everbluMeters` becomes `everbluMeters-1234567` and several devices can share one broker.                             |
 | `SECRET_MQTT_USERNAME` / `PASSWORD` | -                 | none       | Broker login. Comment out both if not used.                                                                                                                       |
 | `ENABLE_MQTT_DEBUGGING`             | `0`               | `0`        | `1` logs MQTT client activity.                                                                                                                                    |
 | `ENABLE_HA_DISCOVERY`               | `1`               | `1`        | `0` stops publishing `homeassistant/...` discovery topics. Data and command topics still work. Retained discovery topics stay on the broker until you clear them. |

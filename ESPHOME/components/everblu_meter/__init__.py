@@ -12,6 +12,8 @@ using the RADIAN protocol over 433 MHz with a CC1101 transceiver.
 # these are valid ESPHome usage, so disable just this rule for this file.
 # pyright: reportArgumentType=false
 
+import logging
+
 from esphome import pins
 import esphome.codegen as cg
 from esphome.components import (
@@ -40,6 +42,8 @@ from esphome.const import (
     Framework,
 )
 from esphome.core import CORE
+
+_LOGGER = logging.getLogger(__name__)
 
 DEPENDENCIES = ["time", "spi"]
 CODEOWNERS = ["@genestealer"]
@@ -186,18 +190,32 @@ CONF_GDO2_PIN = "gdo2_pin"
 CONF_DISABLE_GDO2 = "disable_gdo2_fifo_management"
 
 
+def meter_code_check_value(year, serial):
+    """Check value of the printed meter code (docs/protocol/RADIAN_READ_PROTOCOL.md 2.1).
+
+    CRC-8 (polynomial 0x07, initial value 0, no reflection) over the year and the
+    two high bytes of the serial, XORed with the low byte of the serial.
+    """
+    crc = 0
+    for byte in (year, (serial >> 16) & 0xFF, (serial >> 8) & 0xFF):
+        crc ^= byte
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x07) & 0xFF if crc & 0x80 else (crc << 1) & 0xFF
+    return crc ^ (serial & 0xFF)
+
+
 def validate_meter_code(value):
     """Parse the full meter code from the label, with dashes.
 
     The code printed under the barcode has the format: YY-SSSSSSS-NNN
     Enter the value with dashes. The 3-digit suffix is optional.
       - First 2 digits : year (passed to the radio protocol as meter_year)
-      - Last 3 digits  : suffix / check digits (optional - ignored if present)
+      - Last 3 digits  : suffix / check digits (optional; a mismatch only warns)
       - Middle digits  : serial number (leading zeros accepted; parsed as integer)
 
     Examples:
-      label '16-0039185-107' -> meter_code: '16-0039185-107'  (with suffix)
-      label '16-0039185-107' -> meter_code: '16-0039185'      (without suffix)
+      label '99-1234567-174' -> meter_code: '99-1234567-174'  (with suffix)
+      label '99-1234567-174' -> meter_code: '99-1234567'      (without suffix)
     """
     if not isinstance(value, str):
         value = str(value)
@@ -208,13 +226,13 @@ def validate_meter_code(value):
         raise cv.Invalid(
             f"meter_code '{code}' is too short ({len(code)} characters). "
             "Expected dashed format: YY-SSSSSSS or YY-SSSSSSS-NNN with exactly 7-digit serial. "
-            "Examples: '20-0257750', '16-0039185-107'"
+            "Examples: '99-1234567', '99-1234567-174'"
         )
     parts = code.split("-")
     if len(parts) not in (2, 3):
         raise cv.Invalid(
             "meter_code must use dashed format: YY-SSSSSSS or YY-SSSSSSS-NNN. "
-            "Example: '19-0000101-800'"
+            "Example: '99-1234567-174'"
         )
     year_str = parts[0]
     serial_str = parts[1]
@@ -243,6 +261,15 @@ def validate_meter_code(value):
         raise cv.Invalid(
             f"Parsed serial {serial} exceeds the protocol maximum of 16777215 (3 bytes / 0xFFFFFF). "
             "Verify the code from your meter label is correct."
+        )
+    # A wrong suffix was ignored before #246, so it warns rather than failing
+    # validation. The expected value is not printed: copying it in would hide a
+    # mistyped year or serial.
+    if suffix_str and int(suffix_str) != meter_code_check_value(year, serial):
+        _LOGGER.warning(
+            "meter_code '%s': check digits do not match year and serial: "
+            "check the code on the meter label",
+            code,
         )
     return {"raw": code, "year": year, "serial": serial}
 

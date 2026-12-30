@@ -23,7 +23,7 @@ On ESPHome they are set per meter, so meters sharing one radio can differ:
 
 ```yaml
 everblu_meter:
-  meter_code: "21-1234567-123"
+  meter_code: "21-1234567-180"
   wakeup_duration: 3s   # 2s (default), 2.5s or 3s
   tx_stop_bits: 2       # 3 (default) or 2
 ```

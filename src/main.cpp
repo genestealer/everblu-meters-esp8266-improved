@@ -854,23 +854,34 @@ void onUpdateData()
 
   // Wake window in real local time. An unset clock (manual read before NTP sync)
   // falls back to the raw hours inside MeterClock::compute().
-  g_wakeWindow = MeterClock::compute(meter_data.meter_time, meter_data.time_start, meter_data.time_end,
-                                     tnow, TIMEZONE_OFFSET_MINUTES);
-  g_haveWakeWindow = true;
-  if (g_wakeWindow.offsetKnown())
+  // Opening after closing breaks protocol 6.1 (#247): those hours are not used
+  // for scheduling, so the previous window and read time stay.
+  const bool wakeHoursInOrder = meter_data.time_start <= meter_data.time_end;
+  if (!wakeHoursInOrder)
   {
-    TS_PRINTF("[TIME] Meter clock offset: %ld min; wake window %02d:%02d-%02d:%02d local-offset\n",
-              (long)g_wakeWindow.clockOffsetMinutes,
-              g_wakeWindow.wakeLocalMinute / 60, g_wakeWindow.wakeLocalMinute % 60,
-              g_wakeWindow.sleepLocalMinute / 60, g_wakeWindow.sleepLocalMinute % 60);
+    TS_PRINTF("[WARNING] Meter wake hours the wrong way round (opens %02d:00, closes %02d:00): not used for scheduling\n",
+              timeStart, timeEnd);
   }
   else
   {
-    TS_PRINTF("[TIME] Meter clock offset unknown (%s); using raw wake window %02d:00-%02d:00\n",
-              g_wakeWindow.espTimeValid ? "no meter clock in frame" : "ESP time not set",
-              timeStart, timeEnd);
+    g_wakeWindow = MeterClock::compute(meter_data.meter_time, meter_data.time_start, meter_data.time_end,
+                                       tnow, TIMEZONE_OFFSET_MINUTES);
+    g_haveWakeWindow = true;
+    if (g_wakeWindow.offsetKnown())
+    {
+      TS_PRINTF("[TIME] Meter clock offset: %ld min; wake window %02d:%02d-%02d:%02d local-offset\n",
+                (long)g_wakeWindow.clockOffsetMinutes,
+                g_wakeWindow.wakeLocalMinute / 60, g_wakeWindow.wakeLocalMinute % 60,
+                g_wakeWindow.sleepLocalMinute / 60, g_wakeWindow.sleepLocalMinute % 60);
+    }
+    else
+    {
+      TS_PRINTF("[TIME] Meter clock offset unknown (%s); using raw wake window %02d:00-%02d:00\n",
+                g_wakeWindow.espTimeValid ? "no meter clock in frame" : "ESP time not set",
+                timeStart, timeEnd);
+    }
+    publishWakeWindowToMqtt();
   }
-  publishWakeWindowToMqtt();
 
   snprintf(valueBuffer, sizeof(valueBuffer), "%d", calculateLQIToPercentage(meter_data.lqi));
   publishSub("lqi_percentage", valueBuffer, true);
@@ -885,7 +896,7 @@ void onUpdateData()
 #if AUTO_ALIGN_READING_TIME
   // Optionally auto-align the daily scheduled reading time to the meter's wake window
   // Only apply when this read was triggered by the scheduler, not by manual MQTT command
-  if (g_isScheduledRead)
+  if (g_isScheduledRead && wakeHoursInOrder)
   {
     // Start from the configured read minute every time so repeated alignment
     // cannot keep adding the meter clock offset to the minute.
@@ -2025,7 +2036,7 @@ bool validateConfiguration()
   {
     TS_PRINTLN("[ERROR] Invalid METER_CODE in private.h");
     EVB_PRINTLN("       Expected dashed format: \"YY-SSSSSSS\" or \"YY-SSSSSSS-NNN\"");
-    EVB_PRINTLN("       Example: label '16-0039185-107' -> '16-0039185-107'");
+    EVB_PRINTLN("       Example: label '99-1234567-174' -> '99-1234567-174'");
     valid = false;
   }
   else
@@ -2034,6 +2045,10 @@ bool validateConfiguration()
     g_meterSerial = parsed_serial;
     EVB_PRINTF("✓ METER_CODE: %s (year=%d, serial=%lu)\n",
                METER_CODE, g_meterYear, (unsigned long)g_meterSerial);
+    if (everblu::core::meterCodeCheckDigitsMismatch(METER_CODE))
+    {
+      TS_PRINTLN("[WARNING] METER_CODE check digits do not match year and serial: check the code on the meter label");
+    }
   }
 
 // Validate FREQUENCY if defined (should be 300-500 MHz for 433 MHz band)

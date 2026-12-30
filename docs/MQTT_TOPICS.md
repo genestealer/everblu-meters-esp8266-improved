@@ -123,4 +123,4 @@ Data and command topics keep working. Discovery topics are retained, so if disco
 
 ## Several devices on one broker
 
-The firmware appends the meter serial to the MQTT client ID, so several devices can share one broker without kicking each other off. With `SECRET_MQTT_CLIENT_ID "everbluMeters"` and `METER_CODE "23-1234567-234"`, the client ID becomes `everbluMeters-1234567`.
+The firmware appends the meter serial to the MQTT client ID, so several devices can share one broker without kicking each other off. With `SECRET_MQTT_CLIENT_ID "everbluMeters"` and `METER_CODE "23-1234567-098"`, the client ID becomes `everbluMeters-1234567`.

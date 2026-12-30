@@ -24,7 +24,7 @@ REFRESH = re.compile(r"^[ \t]+refresh: .*\n", re.MULTILINE)
 API_KEY = re.compile(r'^(?P<prefix>[ \t]+key: )"[^"\n]*"', re.MULTILINE)
 # Some examples ship a deliberately invalid placeholder so users must fill it in.
 METER_CODE_PLACEHOLDER = '"XX-XXXXXXX-XXX"'
-DUMMY_METER_CODE = '"21-1234567-800"'
+DUMMY_METER_CODE = '"21-1234567-180"'
 
 SECRETS = "wifi_ssid: CI-WIFI\nwifi_password: CI-PASSWORD\n"
 

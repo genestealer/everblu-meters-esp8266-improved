@@ -34,7 +34,7 @@ time:
     id: ci_time
 everblu_meter:
   - id: first_meter
-    meter_code: "20-0257750"
+    meter_code: "21-1234567-180"
     frequency: 433.82
     spi_id: ci_spi
     time_id: ci_time
@@ -49,7 +49,7 @@ everblu_meter:
     tuned_frequency: {name: First Tuned, device_id: ci_meter_device_1}
     frequency_estimate: {name: First Estimate}
   - id: second_meter
-    meter_code: "20-0259301"
+    meter_code: "22-8765432-228"
     frequency: 433.84
     # Per-meter transmit options: the first meter keeps the defaults.
     wakeup_duration: 3s

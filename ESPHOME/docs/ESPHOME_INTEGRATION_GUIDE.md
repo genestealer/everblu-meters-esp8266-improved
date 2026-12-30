@@ -156,7 +156,7 @@ time:
     id: ha_time
 
 everblu_meter:
-  meter_code: "21-1234567-000" # Code under barcode with dashes; suffix optional
+  meter_code: "21-1234567-180" # Code under barcode with dashes; suffix optional
   gdo0_pin: 4                 # GPIO connected to CC1101 GDO0 (D2 on D1 mini)
   meter_type: water           # 'water' or 'gas'
   time_id: ha_time
@@ -169,7 +169,7 @@ everblu_meter:
 
 | Parameter    | Type   | Description                                                                                | Example                          |
 | ------------ | ------ | ------------------------------------------------------------------------------------------ | -------------------------------- |
-| `meter_code` | string | Code under barcode with dashes; 3-digit suffix optional (`YY-SSSSSSS` or `YY-SSSSSSS-NNN`) | `21-1234567-000` or `21-1234567` |
+| `meter_code` | string | Code under barcode with dashes; 3-digit suffix optional (`YY-SSSSSSS` or `YY-SSSSSSS-NNN`) | `21-1234567-180` or `21-1234567` |
 | `meter_type` | string | Type of meter: `water` or `gas`                                                            | `water`                          |
 
 ### Optional Parameters
@@ -261,7 +261,7 @@ Example label format: `YY-SSSSSSS-NNN`
 - Accepted: `YY-SSSSSSS` (no suffix) or `YY-SSSSSSS-NNN` (with suffix)
 - First 2 digits (`YY`) are parsed as year
 - Middle digits (`SSSSSSS`) are parsed as serial
-- Last 3 digits (`NNN`), if present, are the label suffix and are ignored by the radio protocol
+- Last 3 digits (`NNN`), if present, are a check value over the year and serial. They are not sent to the meter. When they do not match, validation and the boot log show a warning so a mistyped code can be spotted; the meter is still read
 
 #### Frequency
 
@@ -356,7 +356,7 @@ Simple configuration with essential sensors:
 
 ```yaml
 everblu_meter:
-  meter_code: "21-1234567-000"
+  meter_code: "21-1234567-180"
   gdo0_pin: 4
   meter_type: water
   time_id: ha_time
@@ -378,7 +378,7 @@ Minimal configuration for gas meter:
 
 ```yaml
 everblu_meter:
-  meter_code: "22-8765432-000"
+  meter_code: "22-8765432-228"
   meter_type: gas
   # gas_volume_divisor: 100  # Optional: overrides the meter's pulse value
   time_id: ha_time
@@ -398,7 +398,7 @@ Full monitoring with all sensors and custom scheduling:
 
 ```yaml
 everblu_meter:
-  meter_code: "23-1234567-000"
+  meter_code: "23-1234567-098"
   gdo0_pin: 4
   meter_type: water
 
@@ -580,7 +580,7 @@ Define multiple meters as a YAML list under `everblu_meter`:
 ```yaml
 everblu_meter:
   - id: water_meter
-    meter_code: "21-1234567-000"
+    meter_code: "21-1234567-180"
     cs_pin:
       number: GPIO15
       allow_other_uses: true
@@ -592,7 +592,7 @@ everblu_meter:
       name: "Water Volume"
 
   - id: gas_meter
-    meter_code: "22-8765432-000"
+    meter_code: "22-8765432-228"
     cs_pin:
       number: GPIO15
       allow_other_uses: true

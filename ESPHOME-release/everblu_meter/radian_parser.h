@@ -196,6 +196,7 @@ struct radian_primary_data
     uint8_t clock_minute;
     uint8_t clock_second;
     bool clock_valid;
+    bool clock_unset; // year 0 with weekday 0: never set (section 6.4); clock_valid is then false
 
     // ASCII meter type / identifier string, bytes [32..42] of the frame
     // (NUL-terminated in the reference). Empty when the bytes are not printable.

@@ -257,3 +257,62 @@ void test_reading_bounds_ignore_months_that_were_not_recorded(void)
     const uint32_t one[13] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 500120};
     TEST_ASSERT_TRUE(radian_reading_within_history_bounds(900000000, one, 13, 100));
 }
+
+// ---------------------------------------------------------------------------
+// Unset meter clock and wake hours (#247)
+// ---------------------------------------------------------------------------
+
+void test_year_0_with_weekday_0_is_an_unset_clock(void)
+{
+    // 6.4: year 0 with weekday 0 means the clock was never set. The reading stays.
+    std::vector<uint8_t> frame = home_002();
+    frame[26] = 0;
+    frame[27] = 0;
+
+    radian_primary_data out;
+    TEST_ASSERT_TRUE(radian_parse_primary_data(frame.data(), frame.size(), &out));
+    TEST_ASSERT_EQUAL_UINT32(799640, out.volume);
+    TEST_ASSERT_FALSE(out.clock_valid);
+    TEST_ASSERT_TRUE(out.clock_unset);
+
+    // Also when the rest of the clock is zero, as a never-set clock may read.
+    std::memset(&frame[24], 0, 7);
+    TEST_ASSERT_TRUE(radian_parse_primary_data(frame.data(), frame.size(), &out));
+    TEST_ASSERT_FALSE(out.clock_valid);
+    TEST_ASSERT_TRUE(out.clock_unset);
+
+    // Year 0 on a working weekday, or weekday 0 (open every day) in a real year, is a set clock.
+    frame = home_002();
+    frame[26] = 0;
+    TEST_ASSERT_TRUE(radian_parse_primary_data(frame.data(), frame.size(), &out));
+    TEST_ASSERT_TRUE(out.clock_valid);
+    TEST_ASSERT_FALSE(out.clock_unset);
+
+    frame = home_002();
+    frame[27] = 0;
+    TEST_ASSERT_TRUE(radian_parse_primary_data(frame.data(), frame.size(), &out));
+    TEST_ASSERT_TRUE(out.clock_valid);
+    TEST_ASSERT_FALSE(out.clock_unset);
+
+    // A frame too short to hold the clock says nothing about it.
+    frame[26] = 0;
+    TEST_ASSERT_TRUE(radian_parse_primary_data(frame.data(), 30, &out));
+    TEST_ASSERT_FALSE(out.clock_unset);
+}
+
+void test_no_capture_has_an_unset_clock_or_wake_hours_the_wrong_way_round(void)
+{
+    // Neither #247 check may touch a reply that is valid today.
+    const std::vector<Frame> frames = crc_valid_frames();
+    TEST_ASSERT_TRUE_MESSAGE(frames.size() >= 10, "fixtures not found");
+
+    for (const Frame &frame : frames)
+    {
+        radian_primary_data out;
+        TEST_ASSERT_TRUE_MESSAGE(radian_parse_primary_data(frame.bytes.data(), frame.bytes.size(), &out),
+                                 frame.name.c_str());
+        TEST_ASSERT_TRUE_MESSAGE(out.clock_valid, frame.name.c_str());
+        TEST_ASSERT_FALSE_MESSAGE(out.clock_unset, frame.name.c_str());
+        TEST_ASSERT_TRUE_MESSAGE(out.time_start <= out.time_end, frame.name.c_str());
+    }
+}

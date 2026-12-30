@@ -118,7 +118,7 @@ Previous configuration:
 
 ```yaml
 everblu_meter:
-  meter_code: "21-1234567-000"
+  meter_code: "21-1234567-180"
   gdo0_pin: 4
   time_id: ha_time
 ```
@@ -135,7 +135,7 @@ spi:
 everblu_meter:
   spi_id: main_bus
   cs_pin: GPIO15
-  meter_code: "21-1234567-000"
+  meter_code: "21-1234567-180"
   gdo0_pin: 4
   time_id: ha_time
 ```
@@ -185,7 +185,7 @@ spi:
 everblu_meter:
   spi_id: main_bus
   cs_pin: GPIO15
-  meter_code: "21-1234567-000"
+  meter_code: "21-1234567-180"
   meter_type: water
   gdo0_pin: 4
   time_id: ha_time
@@ -311,7 +311,7 @@ esp32:
 everblu_meter:
   spi_id: main_bus
   cs_pin: GPIO15
-  meter_code: "21-1234567-000"
+  meter_code: "21-1234567-180"
   gdo0_pin: 4
   meter_type: water
   time_id: ha_time
@@ -679,7 +679,7 @@ same tuning or that RSSI alone identifies a usable setting.
 
 ```yaml
 everblu_meter:
-  meter_code: "21-1234567-000"
+  meter_code: "21-1234567-180"
   meter_type: water
   gdo0_pin: 4
   time_id: ha_time
@@ -692,7 +692,7 @@ everblu_meter:
 
 ```yaml
 everblu_meter:
-  meter_code: "22-8765432-000"
+  meter_code: "22-8765432-228"
   meter_type: gas
   gdo0_pin: 4
   time_id: ha_time
@@ -706,7 +706,7 @@ everblu_meter:
 
 ```yaml
 everblu_meter:
-  meter_code: "21-1234567-000"
+  meter_code: "21-1234567-180"
   meter_type: water
   gdo0_pin: 4
   time_id: ha_time
