@@ -24,7 +24,7 @@ Example column values are the verified `home_001` capture (volume 768,837 L; met
 | [2]      | 00                  | ✓ Known | Spacer (`0x00`) |
 | [3-7]    | 45 20 0A 50 14      | ✓ Known | Receiver address (reader/master) |
 | [8]      | 00                  | ✓ Known | Spacer (`0x00`) |
-| [9-13]   | 45 14 03 EE D6      | ✓ Known | Sender address (meter): `0x45`, year `0x14`=20, serial `03EED6`=257238 |
+| [9-13]   | 45 14 12 D6 87      | ✓ Known | Sender address (meter): `0x45`, year `0x14`=20, serial `12D687`=1234567 |
 | [14]     | 00                  | ✓ Known | Spacer (`0x00`) |
 | [15-17]  | 01 08 00            | ? Unknown | Command/status header |
 | [18-21]  | 45 BB 0B 00         | ✓ **DECODED** | **Current volume (litres)** - uint32 LSB first<br>`0x000BBB45` = 768,837 litres |
@@ -171,9 +171,9 @@ Observed across three meters of the same model (captured together):
 
 | Meter serial | Type string |
 | ------------ | ----------- |
-| 257750       | `133290AL02` |
-| 259301       | `047290AL02` |
-| 259298       | `837290AL02` |
+| 1234567      | `133290AL02` |
+| 8765432      | `047290AL02` |
+| 7654321      | `837290AL02` |
 
 All three share the suffix `290AL02` and differ only in the leading three
 digits. Because these were confirmed to be the same meter model, `290AL02` is

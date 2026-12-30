@@ -8,7 +8,7 @@ namespace
     constexpr float BASE = 433.82f;
     constexpr float STEP = 26.0f / 65536.0f;
 
-    tmeter_data readMeter() { return get_meter_data_for_meter(20, 257750); }
+    tmeter_data readMeter() { return get_meter_data_for_meter(21, 1234567); }
 
     void startWithStoredOffset(float offset)
     {
@@ -94,7 +94,7 @@ namespace
     // One stray decode at the first frequency asked, then only near g_carrier.
     tmeter_data readOneStrayThenCarrier()
     {
-        get_meter_data_for_meter(20, 257750); // record the call
+        get_meter_data_for_meter(21, 1234567); // record the call
         if (fakeRadio().calls.size() == 1) return FakeRadio::success();
         return fabsf(fakeRadio().lastInitFrequency() - g_carrier) < 0.001f ? FakeRadio::success()
                                                                           : FakeRadio::failure(ReadFailure::NoReply);
@@ -103,14 +103,14 @@ namespace
     // An index of 0 is a reading (#196), so such a reply is an answer like any other.
     tmeter_data readZeroIndex()
     {
-        get_meter_data_for_meter(20, 257750);
+        get_meter_data_for_meter(21, 1234567);
         return fakeRadio().calls.size() == 1 ? FakeRadio::success() : FakeRadio::success(0);
     }
 
     // Every reply carries index 0, so acquisition itself meets one first.
     tmeter_data readOnlyZeroIndex()
     {
-        get_meter_data_for_meter(20, 257750);
+        get_meter_data_for_meter(21, 1234567);
         return FakeRadio::success(0);
     }
 }

@@ -144,14 +144,14 @@ void test_reply_check_expects_the_reader_address_the_request_sends(void)
     // A reply echoing the address the request really carries (bytes 8 to 13)
     // must pass, so the two cannot drift apart unnoticed.
     uint8_t payload[64] = {0};
-    TEST_ASSERT_EQUAL_INT(PAYLOAD_LEN, roundTrip(20, 257750, payload, (int)sizeof(payload)));
+    TEST_ASSERT_EQUAL_INT(PAYLOAD_LEN, roundTrip(21, 1234567, payload, (int)sizeof(payload)));
 
     uint8_t reply[124] = {0};
     reply[0] = sizeof(reply);
     reply[1] = 0x11;
     memcpy(reply + 2, payload + 8, 6);  // reader address, echoed
     memcpy(reply + 8, payload + 2, 6);  // meter address, as requested
-    TEST_ASSERT_TRUE(radian_reply_is_from_meter(reply, sizeof(reply), 20, 257750));
+    TEST_ASSERT_TRUE(radian_reply_is_from_meter(reply, sizeof(reply), 21, 1234567));
 }
 
 void test_request_frame_crc_is_valid_after_the_round_trip(void)

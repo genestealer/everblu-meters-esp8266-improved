@@ -24,7 +24,7 @@ namespace
         if (phaseAction == 2) fakeRadio().initSucceeds = false;
         if (phaseAction == 3) fakeRadio().carrierFrequency = 0;
     }
-    tmeter_data readScanMeter() { return get_meter_data_for_meter(20, 257750); }
+    tmeter_data readScanMeter() { return get_meter_data_for_meter(21, 1234567); }
 
     // Answer only once in two at the exact carrier, and both times everywhere else, so
     // the frequency with the lowest |FREQEST| is not the one that decodes reliably.
