@@ -40,8 +40,8 @@ Copy the code printed **under the barcode** on the meter label, keeping the dash
 
 - Label format: `YY-SSSSSSS-NNN`, for example `23-1875247-234`.
 - `YY` is the production year and `SSSSSSS` the serial number. The serial is used in MQTT topics and entity IDs.
-- The `-NNN` suffix is optional and ignored by the radio protocol.
-- Leading zeros in the serial are fine: `23-0123456-234` is valid. They are dropped after parsing, so topics use `123456`.
+- The `-NNN` suffix is optional and is not sent to the meter. It is a check value over the year and serial: when it is given and does not match, the firmware logs a warning at boot so a mistyped code can be spotted. The meter is still read.
+- Leading zeros in the serial are fine: `23-0123456-065` is valid. They are dropped after parsing, so topics use `123456`.
 
 ```cpp
 #define METER_CODE "23-1875247-234"  // with suffix

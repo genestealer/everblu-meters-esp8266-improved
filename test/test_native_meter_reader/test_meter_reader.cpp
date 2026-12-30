@@ -1921,6 +1921,29 @@ void test_auto_align_keeps_the_read_time_when_the_wake_window_is_empty(void)
     TEST_ASSERT_TRUE(g_publisher.readingTimes.empty());
 }
 
+void test_wake_hours_the_wrong_way_round_are_not_used_for_scheduling(void)
+{
+    // Opening after closing breaks protocol 6.1 (#247). The reading still counts,
+    // but those hours must not move the read time or give a wake window.
+    g_config.schedule = "Monday-Friday";
+    g_config.readHourUTC = 10;
+    g_config.readMinuteUTC = 0;
+    g_config.autoAlign = true;
+    tmeter_data reply = FakeRadio::success();
+    reply.time_start = 18;
+    reply.time_end = 6;
+    fakeRadio().responses.push_back(reply);
+
+    MeterReader reader = makeReader();
+    g_time.setUtc(2025, 6, 10, 10, 0, 0);
+    nativeClockAdvance(1000);
+    reader.loop();
+
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readings.size());
+    TEST_ASSERT_TRUE(g_publisher.readingTimes.empty());
+    TEST_ASSERT_TRUE(g_publisher.wakeWindows.empty());
+}
+
 void test_a_scan_requested_while_retries_are_pending_is_ignored(void)
 {
     // A scan would retune the radio under the pending retries, so the request

@@ -543,26 +543,37 @@ void MeterReader::handleSuccessfulRead(const tmeter_data &data)
 
     // Wake window in real local time. An unset ESP clock is passed as 0 so the
     // helper falls back to the raw hours and leaves the offset unknown.
-    const time_t utcForWindow = m_timeProvider->isTimeSynced() ? now : 0;
-    m_wakeWindow = MeterClock::compute(data.meter_time, data.time_start, data.time_end,
-                                       utcForWindow, m_config->getTimezoneOffsetMinutes());
-    m_haveWakeWindow = true;
-    if (m_wakeWindow.offsetKnown())
+    // Opening after closing breaks protocol 6.1 (#247): those hours are not used
+    // for scheduling, so the previous window and read time stay.
+    const bool wakeHoursInOrder = data.time_start <= data.time_end;
+    if (!wakeHoursInOrder)
     {
-        LOG_I("everblu_meter", "Meter clock offset %ld min; wake window %02d:%02d-%02d:%02d local",
-              (long)m_wakeWindow.clockOffsetMinutes,
-              m_wakeWindow.wakeLocalMinute / 60, m_wakeWindow.wakeLocalMinute % 60,
-              m_wakeWindow.sleepLocalMinute / 60, m_wakeWindow.sleepLocalMinute % 60);
+        LOG_W("everblu_meter", "Meter wake hours the wrong way round (opens %02d:00, closes %02d:00): not used for scheduling",
+              data.time_start, data.time_end);
     }
     else
     {
-        LOG_I("everblu_meter", "Meter clock offset unknown (%s); using raw wake window %02d:00-%02d:00",
-              m_wakeWindow.espTimeValid ? "no meter clock in frame" : "ESP time not set",
-              data.time_start, data.time_end);
+        const time_t utcForWindow = m_timeProvider->isTimeSynced() ? now : 0;
+        m_wakeWindow = MeterClock::compute(data.meter_time, data.time_start, data.time_end,
+                                           utcForWindow, m_config->getTimezoneOffsetMinutes());
+        m_haveWakeWindow = true;
+        if (m_wakeWindow.offsetKnown())
+        {
+            LOG_I("everblu_meter", "Meter clock offset %ld min; wake window %02d:%02d-%02d:%02d local",
+                  (long)m_wakeWindow.clockOffsetMinutes,
+                  m_wakeWindow.wakeLocalMinute / 60, m_wakeWindow.wakeLocalMinute % 60,
+                  m_wakeWindow.sleepLocalMinute / 60, m_wakeWindow.sleepLocalMinute % 60);
+        }
+        else
+        {
+            LOG_I("everblu_meter", "Meter clock offset unknown (%s); using raw wake window %02d:00-%02d:00",
+                  m_wakeWindow.espTimeValid ? "no meter clock in frame" : "ESP time not set",
+                  data.time_start, data.time_end);
+        }
+        publishWakeWindow();
     }
-    publishWakeWindow();
 
-    if (m_isScheduledRead && m_config->isAutoAlignReadingTime())
+    if (wakeHoursInOrder && m_isScheduledRead && m_config->isAutoAlignReadingTime())
     {
         autoAlignToWakeWindow();
     }

@@ -68,6 +68,7 @@ void test_read_rejects_a_reply_from_another_meter(void);
 void test_parse_meter_report_reads_battery_0xff_as_past_its_life(void);
 void test_parse_meter_report_keeps_an_index_of_zero(void);
 void test_parse_meter_report_passes_on_the_pulse_value(void);
+void test_parse_meter_report_drops_an_unset_meter_clock(void);
 void test_parse_meter_report_handles_short_frames(void);
 void test_parse_meter_report_drops_a_history_that_goes_down(void);
 void test_parse_meter_report_rejects_a_reading_far_above_its_history(void);
@@ -154,6 +155,7 @@ int main(int, char **)
     RUN_TEST(test_parse_meter_report_reads_battery_0xff_as_past_its_life);
     RUN_TEST(test_parse_meter_report_keeps_an_index_of_zero);
     RUN_TEST(test_parse_meter_report_passes_on_the_pulse_value);
+    RUN_TEST(test_parse_meter_report_drops_an_unset_meter_clock);
     RUN_TEST(test_parse_meter_report_handles_short_frames);
     RUN_TEST(test_parse_meter_report_drops_a_history_that_goes_down);
     RUN_TEST(test_parse_meter_report_rejects_a_reading_far_above_its_history);

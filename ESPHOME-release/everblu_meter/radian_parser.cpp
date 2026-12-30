@@ -62,6 +62,7 @@ bool radian_parse_primary_data(const uint8_t *decoded_buffer, size_t size, struc
     constexpr RadianField DAY = radian_40_field(Radian40Field::ClockDay);
     constexpr RadianField MONTH = radian_40_field(Radian40Field::ClockMonth);
     constexpr RadianField YEAR = radian_40_field(Radian40Field::ClockYear);
+    constexpr RadianField WEEKDAY = radian_40_field(Radian40Field::ClockWeekday);
     constexpr RadianField HOUR = radian_40_field(Radian40Field::ClockHour);
     constexpr RadianField MINUTE = radian_40_field(Radian40Field::ClockMinute);
     constexpr RadianField SECOND = radian_40_field(Radian40Field::ClockSecond);
@@ -129,11 +130,15 @@ bool radian_parse_primary_data(const uint8_t *decoded_buffer, size_t size, struc
         const uint8_t day = (uint8_t)radian_read_uint(decoded_buffer, DAY);
         const uint8_t month = (uint8_t)radian_read_uint(decoded_buffer, MONTH);
         const uint8_t year = (uint8_t)radian_read_uint(decoded_buffer, YEAR);
+        const uint8_t weekday = (uint8_t)radian_read_uint(decoded_buffer, WEEKDAY);
         const uint8_t hour = (uint8_t)radian_read_uint(decoded_buffer, HOUR);
         const uint8_t minute = (uint8_t)radian_read_uint(decoded_buffer, MINUTE);
         const uint8_t second = (uint8_t)radian_read_uint(decoded_buffer, SECOND);
 
-        if (day >= 1 && day <= 31 && month >= 1 && month <= 12 &&
+        // Year 0 with weekday 0: the clock was never set (section 6.4, #247).
+        out->clock_unset = year == 0 && weekday == 0;
+
+        if (!out->clock_unset && day >= 1 && day <= 31 && month >= 1 && month <= 12 &&
             hour <= 23 && minute <= 59 && second <= 59)
         {
             out->clock_day = day;

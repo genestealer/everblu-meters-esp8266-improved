@@ -22,7 +22,7 @@ namespace everblu
         // Parse METER_CODE in format "YY-SSSSSSS" or "YY-SSSSSSS-NNN".
         // YY = exactly 2-digit year
         // SSSSSSS = exactly 7-digit serial number (leading zeros allowed)
-        // NNN = optional 3-digit suffix (check digits, ignored if present)
+        // NNN = optional 3-digit suffix: check digits, compared by meterCodeCheckDigitsMismatch()
         // Returns true when format and numeric bounds are valid.
         inline bool parseMeterCode(const char *code, uint8_t *out_year, uint32_t *out_serial)
         {
@@ -88,6 +88,39 @@ namespace everblu
             }
 
             return true;
+        }
+
+        // Check value of the printed meter code (docs/protocol/RADIAN_READ_PROTOCOL.md 2.1):
+        // CRC-8 (polynomial 0x07, initial value 0, no reflection) over the year and the two
+        // high bytes of the serial, XORed with the low byte of the serial.
+        inline uint8_t meterCodeCheckValue(uint8_t year, uint32_t serial)
+        {
+            const uint8_t bytes[3] = {year, (uint8_t)(serial >> 16), (uint8_t)(serial >> 8)};
+            uint8_t crc = 0;
+            for (uint8_t b : bytes)
+            {
+                crc ^= b;
+                for (int bit = 0; bit < 8; bit++)
+                {
+                    crc = (crc & 0x80) ? (uint8_t)((crc << 1) ^ 0x07) : (uint8_t)(crc << 1);
+                }
+            }
+            return crc ^ (uint8_t)serial;
+        }
+
+        // True when a valid meter code carries a 3-digit suffix that is not the check
+        // value of its year and serial. False without a suffix or for an invalid code.
+        inline bool meterCodeCheckDigitsMismatch(const char *code)
+        {
+            uint8_t year = 0;
+            uint32_t serial = 0;
+            if (!parseMeterCode(code, &year, &serial) || strlen(code) != 14)
+            {
+                return false;
+            }
+            const unsigned suffix = (unsigned)(code[11] - '0') * 100 + (unsigned)(code[12] - '0') * 10 +
+                                    (unsigned)(code[13] - '0');
+            return suffix != meterCodeCheckValue(year, serial);
         }
 
     } // namespace core

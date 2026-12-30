@@ -1244,6 +1244,8 @@ void test_pulse_value_is_read_from_byte_46(void);
 void test_an_index_of_zero_is_a_reading(void);
 void test_recorded_months_skip_months_that_were_not_recorded(void);
 void test_reading_bounds_ignore_months_that_were_not_recorded(void);
+void test_year_0_with_weekday_0_is_an_unset_clock(void);
+void test_no_capture_has_an_unset_clock_or_wake_hours_the_wrong_way_round(void);
 
 int main(int argc, char **argv)
 {
@@ -1322,5 +1324,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_an_index_of_zero_is_a_reading);
     RUN_TEST(test_recorded_months_skip_months_that_were_not_recorded);
     RUN_TEST(test_reading_bounds_ignore_months_that_were_not_recorded);
+    RUN_TEST(test_year_0_with_weekday_0_is_an_unset_clock);
+    RUN_TEST(test_no_capture_has_an_unset_clock_or_wake_hours_the_wrong_way_round);
     return UNITY_END();
 }
