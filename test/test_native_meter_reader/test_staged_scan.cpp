@@ -89,7 +89,7 @@ namespace
 void test_staged_scan_falls_back_and_finds_a_narrow_carrier()
 {
     startManager();
-    const int32_t start = (int32_t)ceilf((BASE - 0.150f) / STEP);
+    const int32_t start = (int32_t)ceilf((BASE - FrequencyManager::WIDE_SCAN_RANGE_MHZ) / STEP);
     fakeRadio().carrierFrequency = (start + 12) * STEP;
     fakeRadio().carrierWidthMHz = STEP * 0.4f;
     FrequencyManager::performDeepFrequencyScan();

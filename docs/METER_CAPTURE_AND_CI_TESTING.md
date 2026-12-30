@@ -117,9 +117,10 @@ python scripts/extract-meter-fixture.py --input scan.log --scan-output test/fixt
 
 The host tests build a simulated meter from every curve in that folder and run
 the firmware's deep and recovery scans against it, including a meter that has
-drifted up to 95 kHz since its last read. A band that drifts out of reach of
-both the local sweep (20 kHz either side of the last tuning) and the wide one
-(base +/- 150 kHz) is not found; the test checks the scan then says so and
+drifted up to 95 kHz since its last read and one whose calibration was lost
+while it sat near the edge of the storable range (#233). A band that drifts
+beyond the wide sweep (base +/- 200 kHz, the whole range an offset can be
+saved in) is not found; the test checks the scan then says so and
 keeps the old tuning. If the log also holds decoded frames, the extractor only
 adds them with `--append`. See
 [test/fixtures/scan_curves/README.md](../test/fixtures/scan_curves/README.md).

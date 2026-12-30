@@ -232,7 +232,8 @@ const int ADAPT_THRESHOLD = ADAPTIVE_THRESHOLD;
  *
  * Saves discovered offset to persistent storage on success.
  */
-void performDeepFrequencyScan(float scanRangeMHz = 0.150f, float scanStepMHz = 0.010f);
+void performDeepFrequencyScan(float scanRangeMHz = FrequencyManager::WIDE_SCAN_RANGE_MHZ,
+                              float scanStepMHz = FrequencyManager::WIDE_SCAN_STEP_MHZ);
 static void startRecoveryScan(bool retryRead);
 
 /**

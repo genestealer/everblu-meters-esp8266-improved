@@ -615,7 +615,7 @@ Optional, from the reply the meter already sends: **pulse_value**, **leak_thresh
 - **request_reading_button** - Trigger a manual reading
 - **stop_reading_button** - Cancel the current read/retry sequence. Also requests best-effort cancellation of an in-progress deep frequency scan (it bails at the next step; see [#133](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/133))
 - **scan_button** - Search within ±20 kHz of this meter's saved tuning, then run a full Deep Scan if no response is found.
-- **deep_scan_button** - Search ±150 kHz around this meter's configured frequency, then refine around the first response.
+- **deep_scan_button** - Search ±200 kHz around this meter's configured frequency, then refine around the first response.
 - **reset_frequency_button** - Reset the frequency offset
 - **diagnostic_report_button** - Print a single copy-pasteable block covering the configured pins, the live SPI link self-test, the key CC1101 registers and the current GDO0/GDO2 levels. Press this first when raising an issue; it captures in one place everything needed to tell a wiring fault from an RF problem, and it works even when the radio never came up. The standalone MQTT build prints the same block from its own **Diagnostic Report** button
 
@@ -640,7 +640,7 @@ previous setting; a hardware fault may prevent the restore and is reported.
 
 Deep Scan follows the same policy in ESPHome and standalone MQTT:
 
-1. Search ±150 kHz at nominal 10 kHz intervals.
+1. Search ±200 kHz at nominal 10 kHz intervals: the whole range a saved offset can take.
 2. If the complete pass finds nothing, repeat once at nominal 2.5 kHz intervals.
 3. From a successful hit, sample nine settings spanning ±9.5 kHz around it at
   approximately 2.380 kHz intervals, twice each.

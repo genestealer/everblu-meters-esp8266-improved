@@ -1030,7 +1030,7 @@ void test_auto_scan_on_failure_is_rearmed_by_the_next_scheduled_read(void)
 void test_auto_scan_on_failure_escalates_to_a_full_sweep(void)
 {
     // Crystal drift can exceed the narrow +-20 kHz recovery window. When that
-    // window sweeps clean, the reader must widen to the full +-150 kHz sweep
+    // window sweeps clean, the reader must widen to the full +-200 kHz sweep
     // rather than leave the meter unreachable until a manual Deep Scan.
     g_config.maxRetries = 1;
     g_config.autoScanOnFailure = true;

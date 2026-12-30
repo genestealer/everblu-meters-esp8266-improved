@@ -331,7 +331,7 @@ void FrequencyManager::stepAcquire()
             s_scan.expandOnMiss = false;
             s_scan.finerFallback = true;
             LOG_I("everblu_meter", "Local scan empty - starting wide acquisition");
-            startSweep(getBaseFrequency(), 0.150f, 0.010f);
+            startSweep(getBaseFrequency(), WIDE_SCAN_RANGE_MHZ, WIDE_SCAN_STEP_MHZ);
             reportPhase("Wide acquisition");
         }
         else if (s_scan.finerFallback)
