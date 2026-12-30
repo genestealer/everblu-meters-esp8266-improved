@@ -89,7 +89,7 @@ namespace
 void test_staged_scan_falls_back_and_finds_a_narrow_carrier()
 {
     startManager();
-    const int32_t start = (int32_t)ceilf((BASE - 0.150f) / STEP);
+    const int32_t start = (int32_t)ceilf((BASE - FrequencyManager::WIDE_SCAN_RANGE_MHZ) / STEP);
     fakeRadio().carrierFrequency = (start + 12) * STEP;
     fakeRadio().carrierWidthMHz = STEP * 0.4f;
     FrequencyManager::performDeepFrequencyScan();
@@ -101,6 +101,35 @@ void test_staged_scan_falls_back_and_finds_a_narrow_carrier()
     TEST_ASSERT_GREATER_OR_EQUAL(2, starts);
     FrequencyManager::begin(BASE);
     TEST_ASSERT_FLOAT_WITHIN(STEP, fakeRadio().carrierFrequency, FrequencyManager::getTunedFrequency());
+}
+
+// The sweep edges are whole frequency words. For some bases float rounding put the
+// edge word a few Hz outside the storable range, so a meter found there was saved and
+// then rejected on the next boot (#233 review). 433.883 MHz does this at the bottom
+// edge and 433.819 MHz at the top.
+void test_staged_scan_offset_found_at_the_edge_of_the_range_survives_a_reboot()
+{
+    const float bases[] = {433.883f, 433.819f};
+    const float edges[] = {-1.0f, 1.0f};
+    for (float base : bases)
+    {
+        for (float side : edges)
+        {
+            resetAllFakes();
+            FrequencyManager::setRadioInitCallback(cc1101_init);
+            FrequencyManager::setMeterReadCallback(readScanMeter);
+            FrequencyManager::begin(base);
+            // Narrow enough that only the edge word itself answers.
+            fakeRadio().carrierFrequency = base + side * FrequencyManager::WIDE_SCAN_RANGE_MHZ;
+            fakeRadio().carrierWidthMHz = 0.0006f;
+            FrequencyManager::performDeepFrequencyScan();
+            TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found);
+            const float saved = FrequencyManager::getOffset();
+            TEST_ASSERT_TRUE(fabsf(saved) > FrequencyManager::WIDE_SCAN_RANGE_MHZ - 0.010f);
+            FrequencyManager::begin(base);
+            TEST_ASSERT_EQUAL_FLOAT(saved, FrequencyManager::getOffset());
+        }
+    }
 }
 
 // The response band is far wider than the tuning resolution, so the first frequency

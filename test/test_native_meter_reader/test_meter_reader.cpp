@@ -1030,7 +1030,7 @@ void test_auto_scan_on_failure_is_rearmed_by_the_next_scheduled_read(void)
 void test_auto_scan_on_failure_escalates_to_a_full_sweep(void)
 {
     // Crystal drift can exceed the narrow +-20 kHz recovery window. When that
-    // window sweeps clean, the reader must widen to the full +-150 kHz sweep
+    // window sweeps clean, the reader must widen to the full +-200 kHz sweep
     // rather than leave the meter unreachable until a manual Deep Scan.
     g_config.maxRetries = 1;
     g_config.autoScanOnFailure = true;
@@ -1048,6 +1048,21 @@ void test_auto_scan_on_failure_escalates_to_a_full_sweep(void)
     // What matters here is that it is beyond the narrow window's +-20 kHz reach.
     TEST_ASSERT_TRUE(FrequencyManager::getOffset() > 0.020f);
     TEST_ASSERT_FLOAT_WITHIN(0.011f, 0.060f, FrequencyManager::getOffset());
+}
+
+void test_deep_scan_button_searches_the_whole_storable_range(void)
+{
+    // The Deep Scan button (and the startup scan) passes its own range, so it must
+    // reach a meter that the stored offset limit allows but +-150 kHz did not (#233).
+    g_config.frequency = 433.82f;
+    fakeRadio().carrierFrequency = 433.82f + 0.180f;
+
+    MeterReader reader = makeReader();
+    reader.performFrequencyScan(true);
+    drainFrequencyScan(reader);
+
+    TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found);
+    TEST_ASSERT_FLOAT_WITHIN(0.011f, 0.180f, reader.getFrequencyOffset());
 }
 
 void test_auto_scan_on_failure_does_not_escalate_after_a_cancel(void)

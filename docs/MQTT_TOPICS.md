@@ -109,7 +109,7 @@ Each command appears in Home Assistant as a button on the device.
 | ------------------------ | ------------------- | --------- | ------------------------------------------------------------------- |
 | `Request Reading Now`    | `trigger_force`     | `update`  | Read the meter now, ignoring the retry cooldown.                    |
 | `Frequency Scan`         | `scan`              | `scan`    | Search near the saved tuning, then widen if nothing answers.        |
-| `Deep Frequency Scan`    | `deep_scan`         | `scan`    | Coarse and fine sweep across ±150 kHz, then refine and verify.      |
+| `Deep Frequency Scan`    | `deep_scan`         | `scan`    | Coarse and fine sweep across ±200 kHz, then refine and verify.      |
 | `Stop Frequency Scan`    | `stop_scan`         | `stop`    | Cancel at the next transaction boundary and restore the old tuning. |
 | `Reset Frequency Offset` | `reset_frequency`   | `reset`   | Erase the stored calibration and re-tune from the base frequency.   |
 | `Diagnostic Report`      | `diagnostic_report` | `report`  | Log and publish the wiring, SPI and radio report.                   |

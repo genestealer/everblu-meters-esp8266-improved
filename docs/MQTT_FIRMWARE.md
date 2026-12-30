@@ -158,7 +158,7 @@ The meter transmits around 433.82 MHz, but cheap CC1101 modules have crystal err
 - **Frequency offset compensation** in the CC1101 absorbs small errors on every read. The frequency estimate is published after each good read but no longer changes the stored offset.
 - **Scans** search for the meter when it cannot be heard at all:
   - **Frequency Scan** searches near the saved tuning first and widens if nothing answers.
-  - **Deep Frequency Scan** starts with a coarse sweep across ±150 kHz.
+  - **Deep Frequency Scan** starts with a coarse sweep across ±200 kHz.
   - **Stop Frequency Scan** cancels at the next transaction boundary and restores the previous tuning.
 
   Both scan types refine the window that answered and verify it before saving. Each step is a full radio transaction of a few seconds, so a scan can take several minutes. Progress is shown on the `Status` and `Radio State` entities.

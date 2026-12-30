@@ -285,10 +285,11 @@ everblu_meter:
 
 If your meter consistently transmits well off 433.82 MHz (for example some
 AnyQuest Cyble variants), you must **recentre** with `frequency:` before scanning.
-The scan window is clamped to ±150 kHz around the base frequency, so a carrier
-outside that range is never swept and `auto_scan` will not find it however long it
-runs. Move the base frequency towards the meter first, then scan: the remaining
-offset is then both discoverable and small enough to persist.
+The scan window is clamped to ±200 kHz around the base frequency (the largest offset
+that can be saved), so a carrier outside that range is never swept and `auto_scan`
+will not find it however long it runs. Move the base frequency towards the meter
+first, then scan: the remaining offset is then both discoverable and small enough to
+persist.
 
 ## Sensors
 

@@ -109,7 +109,7 @@ verification. ESPHome calibration profiles are independent per meter.
 
 | Trigger | Range | Step | Duration |
 |---|---|---|---|
-| Deep Scan or startup | ±150 kHz around meter base | Nominal 10 kHz, then 2.5 kHz if empty | Variable; fixed cost once a response is found |
+| Deep Scan or startup | ±200 kHz around meter base | Nominal 10 kHz, then 2.5 kHz if empty | Variable; fixed cost once a response is found |
 | Scan or failed-read recovery | ±20 kHz around saved tuning, then Deep Scan if empty | Nominal 1 kHz locally | Variable |
 
 The scanner uses integer frequency words and a bounded finer acquisition fallback.

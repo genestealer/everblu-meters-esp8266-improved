@@ -56,6 +56,7 @@ void test_statistics_are_republished_periodically(void);
 void test_auto_scan_on_failure_runs_once_per_failure_streak(void);
 void test_auto_scan_on_failure_is_rearmed_by_a_success(void);
 void test_staged_scan_falls_back_and_finds_a_narrow_carrier();
+void test_staged_scan_offset_found_at_the_edge_of_the_range_survives_a_reboot();
 void test_staged_scan_refines_on_both_sides_of_the_first_response();
 void test_staged_scan_cost_does_not_scale_with_the_response_band();
 void test_staged_scan_samples_the_seed_when_the_window_is_clipped();
@@ -71,6 +72,7 @@ void test_follow_meter_scan_finds_a_meter_with_a_wide_band();
 void test_follow_meter_scan_finds_a_meter_whose_band_ends_at_the_first_hit();
 void test_simulated_meter_matches_its_capture(void);
 void test_simulated_meter_deep_scan_finds_every_captured_meter(void);
+void test_simulated_meter_scans_reach_every_offset_that_can_be_stored(void);
 void test_simulated_meter_recovery_scan_follows_the_band_between_days(void);
 void test_simulated_meter_trusts_recorded_outcomes_over_rssi(void);
 void test_recovery_scan_asks_the_saved_tuning_first();
@@ -87,6 +89,7 @@ void test_a_radio_fault_that_starts_a_recovery_scan_shows_the_scan(void);
 void test_freq_legacy_offset_is_adopted_on_esp8266_preferences(void);
 void test_auto_scan_on_failure_is_rearmed_by_the_next_scheduled_read(void);
 void test_auto_scan_on_failure_escalates_to_a_full_sweep(void);
+void test_deep_scan_button_searches_the_whole_storable_range(void);
 void test_auto_scan_on_failure_does_not_escalate_after_a_cancel(void);
 void test_auto_scan_on_failure_stays_off_when_disabled(void);
 void test_a_scan_that_stores_a_new_offset_takes_one_confirmation_read(void);
@@ -225,6 +228,7 @@ int main(int, char **)
     RUN_TEST(test_auto_scan_on_failure_is_rearmed_by_a_success);
     RUN_TEST(test_auto_scan_on_failure_is_rearmed_by_the_next_scheduled_read);
     RUN_TEST(test_auto_scan_on_failure_escalates_to_a_full_sweep);
+    RUN_TEST(test_deep_scan_button_searches_the_whole_storable_range);
     RUN_TEST(test_auto_scan_on_failure_does_not_escalate_after_a_cancel);
     RUN_TEST(test_auto_scan_on_failure_stays_off_when_disabled);
     RUN_TEST(test_a_scan_that_stores_a_new_offset_takes_one_confirmation_read);
@@ -306,6 +310,7 @@ int main(int, char **)
     RUN_TEST(test_freq_scan_result_is_a_plain_tmeter_data_by_value);
 
     RUN_TEST(test_staged_scan_falls_back_and_finds_a_narrow_carrier);
+    RUN_TEST(test_staged_scan_offset_found_at_the_edge_of_the_range_survives_a_reboot);
     RUN_TEST(test_staged_scan_refines_on_both_sides_of_the_first_response);
     RUN_TEST(test_staged_scan_cost_does_not_scale_with_the_response_band);
     RUN_TEST(test_staged_scan_samples_the_seed_when_the_window_is_clipped);
@@ -321,6 +326,7 @@ int main(int, char **)
     RUN_TEST(test_follow_meter_scan_finds_a_meter_whose_band_ends_at_the_first_hit);
     RUN_TEST(test_simulated_meter_matches_its_capture);
     RUN_TEST(test_simulated_meter_deep_scan_finds_every_captured_meter);
+    RUN_TEST(test_simulated_meter_scans_reach_every_offset_that_can_be_stored);
     RUN_TEST(test_simulated_meter_recovery_scan_follows_the_band_between_days);
     RUN_TEST(test_simulated_meter_trusts_recorded_outcomes_over_rssi);
     RUN_TEST(test_recovery_scan_asks_the_saved_tuning_first);
