@@ -24,11 +24,11 @@ namespace
     constexpr int SEEDS = 20;
 
     // Each request wakes the meter and costs it battery. A deep scan is
-    // 41 wide steps plus refinement and verification, so this leaves room
+    // 42 wide steps plus refinement and verification, so this leaves room
     // for the finer fallback pass without accepting a runaway sweep. A
-    // recovery scan first sweeps about 35 local steps, and a meter found
-    // only by the finer pass near the edge of the range then needs about
-    // 270 in all (#233).
+    // recovery scan first sweeps 33 local steps, and a meter found only by
+    // the finer pass near the edge of the range then needs about 270 in all
+    // (#233).
     constexpr int MAX_DEEP_SCAN_REQUESTS = 250;
     constexpr int MAX_RECOVERY_SCAN_REQUESTS = 300;
 
@@ -196,9 +196,11 @@ void test_simulated_meter_scans_reach_every_offset_that_can_be_stored(void)
 // Between one day's read and the next the band moves. Field reports put that
 // at 50 to 100 kHz (Robert's meter 59 kHz, nick-pike's about 95 kHz); the
 // smaller steps stay inside the local sweep, the larger force the wide one.
+// The last drift takes every captured band beyond the storable range.
 void test_simulated_meter_recovery_scan_follows_the_band_between_days(void)
 {
-    const float drifts[] = {0.004f, -0.004f, 0.015f, -0.015f, 0.059f, -0.059f, 0.095f, -0.095f};
+    const float drifts[] = {0.004f, -0.004f, 0.015f, -0.015f, 0.059f, -0.059f, 0.095f, -0.095f, 0.200f};
+    int unreachable = 0;
 
     for (const ScanCurve &curve : loadCurves())
     {
@@ -238,6 +240,7 @@ void test_simulated_meter_recovery_scan_follows_the_band_between_days(void)
                     TEST_ASSERT_TRUE_MESSAGE(
                         FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::NotFound, what);
                     TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.0005f, yesterday, FrequencyManager::getTunedFrequency(), what);
+                    unreachable++;
                     continue;
                 }
                 assertLockedOn(meter, before + MAX_RECOVERY_SCAN_REQUESTS, what);
@@ -248,6 +251,7 @@ void test_simulated_meter_recovery_scan_follows_the_band_between_days(void)
         snprintf(msg, sizeof(msg), "%s: recovery scans used at most %d meter wake-ups", curve.name.c_str(), most);
         TEST_MESSAGE(msg);
     }
+    TEST_ASSERT_GREATER_THAN_MESSAGE(0, unreachable, "No drift left the storable range, so the not-found case went untested");
 }
 
 // When a curve records each read's outcome, that record decides whether the

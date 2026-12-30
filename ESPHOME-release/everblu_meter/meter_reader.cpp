@@ -850,9 +850,11 @@ void MeterReader::performFrequencyScan(bool deep)
     // Non-blocking: loop() steps the scan and publishes the result when it ends.
     m_offsetBeforeScan = FrequencyManager::getOffset();
     m_scanIsRecovery = false; // Asked for by the user, not owed a reading
-    if (deep) FrequencyManager::beginDeepFrequencyScan(FrequencyManager::WIDE_SCAN_RANGE_MHZ,
-                                                       FrequencyManager::WIDE_SCAN_STEP_MHZ, scanStatusCallback);
-    else FrequencyManager::beginRecoveryScan(scanStatusCallback);
+    if (deep)
+        FrequencyManager::beginDeepFrequencyScan(FrequencyManager::WIDE_SCAN_RANGE_MHZ,
+                                                 FrequencyManager::WIDE_SCAN_STEP_MHZ, scanStatusCallback);
+    else
+        FrequencyManager::beginRecoveryScan(scanStatusCallback);
     m_scanInProgress = FrequencyManager::isScanInProgress();
 
     if (m_publisher)
