@@ -204,17 +204,13 @@ struct tmeter_data {
 The `parse_meter_report()` function extracts historical data from bytes [70-121] of the decoded meter payload:
 
 ```cpp
-// Extract 13 months of historical volume data if buffer is large enough
-if (size >= 118) {
-  data.history_available = true;
-  for (int i = 0; i < 13; i++) {
-    int offset = 70 + (i * 4);
-
-    data.history[i] = ((uint32_t)decoded_buffer[offset]) |
-
-                      ((uint32_t)decoded_buffer[offset + 1] << 8) |
-                      ((uint32_t)decoded_buffer[offset + 2] << 16) |
-                      ((uint32_t)decoded_buffer[offset + 3] << 24);
+// History needs at least 12 monthly indexes (RADIAN_40_HISTORY_MIN_SIZE = 70 + 12 * 4 = 118 bytes).
+// A full 124-byte reply carries all 13.
+if (size >= RADIAN_40_HISTORY_MIN_SIZE) {
+  // Reads every complete 4-byte index from byte 70, oldest first: 12 or 13 months
+  int num_values = radian_parse_monthly_history(decoded_buffer, size, data.history);
+  if (num_values > 0) {
+    data.history_available = true;
   }
 }
 ```
