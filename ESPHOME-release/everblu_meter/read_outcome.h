@@ -146,7 +146,7 @@ inline bool cooldownActive(bool inCooldown, uint32_t now, uint32_t lastFailedAtt
 
 /**
  * Defer the scheduled read: a scan holds the radio, a queued confirmation read
- * will serve it, or a read is still retrying and reading now would reset its
+ * will serve it or a read is still retrying and reading now would reset its
  * retry count.
  */
 inline bool deferScheduledRead(bool scanInProgress, bool confirmationQueued, int retry)

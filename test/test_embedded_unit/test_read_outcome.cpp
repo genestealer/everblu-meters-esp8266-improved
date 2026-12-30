@@ -200,8 +200,10 @@ void test_read_outcome_cooldown_holds_for_its_length_across_the_wrap(void)
     TEST_ASSERT_FALSE(ReadOutcome::cooldownActive(false, 1000, 1000, hour));
 
     // A failure at millis() 0 still starts a cooldown, and one just before the
-    // wrap still holds just after it.
+    // wrap still holds on both sides of it, including where the deadline wraps
+    // but the clock has not yet.
     TEST_ASSERT_TRUE(ReadOutcome::cooldownActive(true, 0, 0, hour));
+    TEST_ASSERT_TRUE(ReadOutcome::cooldownActive(true, 0xFFFFFF80UL, 0xFFFFFF00UL, hour));
     TEST_ASSERT_TRUE(ReadOutcome::cooldownActive(true, 1000, 0xFFFFFF00UL, hour));
 }
 

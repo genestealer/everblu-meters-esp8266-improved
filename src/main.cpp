@@ -1667,7 +1667,7 @@ void onConnectionEstablished()
     if (refuseWhileBusy("Trigger", false)) return;
 
     // Check if we're in cooldown period
-    if (g_inCooldown && (millis() - lastFailedAttempt) < RETRY_COOLDOWN) {
+    if (ReadOutcome::cooldownActive(g_inCooldown, millis(), lastFailedAttempt, RETRY_COOLDOWN)) {
       unsigned long remainingCooldown = (RETRY_COOLDOWN - (millis() - lastFailedAttempt)) / 1000;
       TS_PRINTF("[WARN] Cannot trigger update: Still in cooldown period. %lu seconds remaining.\n", remainingCooldown);
 
