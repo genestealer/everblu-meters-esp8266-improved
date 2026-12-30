@@ -1247,6 +1247,16 @@ void test_reading_bounds_ignore_months_that_were_not_recorded(void);
 void test_year_0_with_weekday_0_is_an_unset_clock(void);
 void test_no_capture_has_an_unset_clock_or_wake_hours_the_wrong_way_round(void);
 
+void test_reply_status_of_a_captured_frame(void);
+void test_our_meters_raise_no_published_flag(void);
+void test_diagnostic_flags_follow_the_protocol_bits(void);
+void test_meter_id_is_reversed_and_trimmed(void);
+void test_meter_id_with_a_byte_that_is_not_printable_is_empty(void);
+void test_backflow_and_leak_days_come_from_the_tail(void);
+void test_reply_status_stops_at_the_length_byte(void);
+void test_reply_status_of_short_frames(void);
+void test_reply_status_of_noise_stays_in_range(void);
+
 int main(int argc, char **argv)
 {
     (void)argc;
@@ -1326,5 +1336,16 @@ int main(int argc, char **argv)
     RUN_TEST(test_reading_bounds_ignore_months_that_were_not_recorded);
     RUN_TEST(test_year_0_with_weekday_0_is_an_unset_clock);
     RUN_TEST(test_no_capture_has_an_unset_clock_or_wake_hours_the_wrong_way_round);
+
+    // Alarms, leak, backflow and meter ID (test_reply_flags.cpp)
+    RUN_TEST(test_reply_status_of_a_captured_frame);
+    RUN_TEST(test_our_meters_raise_no_published_flag);
+    RUN_TEST(test_diagnostic_flags_follow_the_protocol_bits);
+    RUN_TEST(test_meter_id_is_reversed_and_trimmed);
+    RUN_TEST(test_meter_id_with_a_byte_that_is_not_printable_is_empty);
+    RUN_TEST(test_backflow_and_leak_days_come_from_the_tail);
+    RUN_TEST(test_reply_status_stops_at_the_length_byte);
+    RUN_TEST(test_reply_status_of_short_frames);
+    RUN_TEST(test_reply_status_of_noise_stays_in_range);
     return UNITY_END();
 }

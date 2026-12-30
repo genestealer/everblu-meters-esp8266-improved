@@ -11,6 +11,8 @@
 
 #include "data_publisher.h"
 
+#include <vector>
+
 class IConfigProvider;
 
 // Forward declarations for ESPHome components
@@ -104,6 +106,22 @@ public:
     void set_reading_schedule_sensor(esphome::text_sensor::TextSensor *sensor) { reading_schedule_sensor_ = sensor; }
     void set_reading_time_utc_sensor(esphome::text_sensor::TextSensor *sensor) { reading_time_utc_sensor_ = sensor; }
 
+    // Alarms, leak, backflow, meter ID and pulse value from the 0x40 reply (#197).
+    // Compiled in only when the YAML configures one of them, so other configs keep their RAM.
+#ifdef USE_EVERBLU_REPLY_SENSORS
+    void set_meter_id_sensor(esphome::text_sensor::TextSensor *sensor) { meter_id_sensor_ = sensor; }
+    void set_pulse_value_sensor(esphome::sensor::Sensor *sensor) { pulse_value_sensor_ = sensor; }
+    void set_leak_threshold_sensor(esphome::sensor::Sensor *sensor) { leak_threshold_sensor_ = sensor; }
+    void set_leak_days_sensor(esphome::sensor::Sensor *sensor) { leak_days_sensor_ = sensor; }
+    void set_backflow_volume_sensor(esphome::sensor::Sensor *sensor) { backflow_volume_sensor_ = sensor; }
+    void set_battery_past_life_sensor(esphome::binary_sensor::BinarySensor *sensor) { battery_past_life_sensor_ = sensor; }
+    /// @p bit is a RadianDiagnosticFlag: the bit of the diagnostic word the sensor shows.
+    void add_diagnostic_flag_sensor(uint8_t bit, esphome::binary_sensor::BinarySensor *sensor)
+    {
+        diagnostic_flag_sensors_.push_back({bit, sensor});
+    }
+#endif
+
     // Binary sensors
     void set_active_reading_sensor(esphome::binary_sensor::BinarySensor *sensor) { active_reading_sensor_ = sensor; }
     // CC1101 Connected reflects the single shared radio - register once (first non-null wins).
@@ -183,6 +201,22 @@ private:
     esphome::sensor::Sensor *meter_clock_offset_sensor_{nullptr};
     esphome::text_sensor::TextSensor *reading_schedule_sensor_{nullptr};
     esphome::text_sensor::TextSensor *reading_time_utc_sensor_{nullptr};
+
+    // Alarms, leak, backflow, meter ID and pulse value (#197)
+#ifdef USE_EVERBLU_REPLY_SENSORS
+    esphome::text_sensor::TextSensor *meter_id_sensor_{nullptr};
+    esphome::sensor::Sensor *pulse_value_sensor_{nullptr};
+    esphome::sensor::Sensor *leak_threshold_sensor_{nullptr};
+    esphome::sensor::Sensor *leak_days_sensor_{nullptr};
+    esphome::sensor::Sensor *backflow_volume_sensor_{nullptr};
+    esphome::binary_sensor::BinarySensor *battery_past_life_sensor_{nullptr};
+    struct DiagnosticFlagSensor
+    {
+        uint8_t bit;
+        esphome::binary_sensor::BinarySensor *sensor;
+    };
+    std::vector<DiagnosticFlagSensor> diagnostic_flag_sensors_;
+#endif
 
     // Binary sensors
     esphome::binary_sensor::BinarySensor *active_reading_sensor_{nullptr};

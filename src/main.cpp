@@ -27,6 +27,7 @@
 #include "core/logging.h"              // Timestamped serial logging macros
 #include "core/wifi_serial.h"          // WiFi serial monitor
 #include "core/cc1101.h"               // CC1101 RF transceiver and meter data
+#include "core/radian_parser.h"        // Diagnostic word flags and pulse value codes
 #include "core/meter_code_parser.h"    // Shared METER_CODE parser
 #include "core/utils.h"                 // Utility functions
 #include "core/delayed_calls.h"         // Delayed calls that survive the millis() wrap
@@ -569,6 +570,85 @@ static void publishWakeWindowToMqtt()
   }
 }
 
+// Flags of the meter's diagnostic word published as binary sensors (#197).
+// Meanings: docs/protocol/RADIAN_READ_PROTOCOL.md section 6.4 (from the Itron apps).
+// Kept in flash (PROGMEM) on the ESP8266; read an entry with replyFlagTopic().
+struct ReplyFlagTopic
+{
+  RadianDiagnosticFlag flag;
+  char topic[22];
+  char name[22];
+  char deviceClass[8];
+  bool diagnostic;
+};
+
+static const ReplyFlagTopic kReplyFlagTopics[] PROGMEM = {
+    {RadianDiagnosticFlag::DailyLeak, "leak", "Leak", "problem", false},
+    {RadianDiagnosticFlag::DailyBackflow, "backflow", "Backflow", "problem", false},
+    {RadianDiagnosticFlag::BatteryAlarm, "battery_alarm", "Battery Alarm", "problem", true},
+    {RadianDiagnosticFlag::MagneticTamper, "magnetic_tamper_alarm", "Magnetic Tamper Alarm", "tamper", true},
+    {RadianDiagnosticFlag::RemovalAlarm, "removal_alarm", "Removal Alarm", "tamper", true},
+    {RadianDiagnosticFlag::StoredRemovalAlarm, "stored_removal_alarm", "Stored Removal Alarm", "tamper", true},
+    {RadianDiagnosticFlag::DetectionAlarm, "detection_alarm", "Detection Alarm", "problem", true},
+    {RadianDiagnosticFlag::MemoryAlarm, "memory_alarm", "Memory Alarm", "problem", true},
+    {RadianDiagnosticFlag::RadioWakeupAlarm, "radio_wakeup_alarm", "Radio Wake-up Alarm", "problem", true},
+};
+
+static ReplyFlagTopic replyFlagTopic(size_t index)
+{
+  ReplyFlagTopic entry;
+  memcpy_P(&entry, &kReplyFlagTopics[index], sizeof(entry));
+  return entry;
+}
+
+/**
+ * @brief Publish the alarms, leak, backflow, meter ID and pulse value of a reading (#197)
+ *
+ * The leak threshold and backflow index are in pulses, so they are published in
+ * the volume's units. Fields the reply did not carry keep their retained value.
+ */
+static void publishReplyStatus(const tmeter_data &data, const VolumeScale &volumeScale)
+{
+  char value[24];
+  if (data.meter_id[0] != '\0')
+  {
+    publishSub("meter_id", data.meter_id, true);
+    delay(5);
+  }
+
+  int8_t exponent = 0;
+  if (data.has_pulse_value && radian_pulse_weight_exponent(data.pulse_value, &exponent))
+  {
+    // Litres per pulse: the water scale of the same pulse value, applied to one pulse.
+    formatPulses(value, sizeof(value), 1, volumeScaleFor(&data, false, 0));
+    publishSub("pulse_value", value, true);
+    delay(5);
+  }
+
+  formatPulses(value, sizeof(value), data.leak_threshold, volumeScale);
+  publishSub("leak_threshold", value, true);
+  delay(5);
+
+  if (data.has_tail)
+  {
+    snprintf(value, sizeof(value), "%u", (unsigned)data.leak_days);
+    publishSub("leak_days", value, true);
+    delay(5);
+    formatPulses(value, sizeof(value), data.backflow_index, volumeScale);
+    publishSub("backflow_volume", value, true);
+    delay(5);
+  }
+
+  publishSub("battery_past_life", data.battery_past_life ? "ON" : "OFF", true);
+  delay(5);
+  for (size_t i = 0; i < sizeof(kReplyFlagTopics) / sizeof(kReplyFlagTopics[0]); i++)
+  {
+    const ReplyFlagTopic entry = replyFlagTopic(i);
+    publishSub(entry.topic, radian_diagnostic_flag(data.diagnostic_word, entry.flag) ? "ON" : "OFF", true);
+    delay(5);
+  }
+}
+
 // ============================================================================
 // Signal Quality Conversion API
 // ============================================================================
@@ -851,6 +931,7 @@ void onUpdateData()
   delay(5);
   publishSub("meter_type", meter_data.meter_type, true); // meter type/identifier string
   delay(5);
+  publishReplyStatus(meter_data, volumeScale);
 
   // Wake window in real local time. An unset clock (manual read before NTP sync)
   // falls back to the raw hours inside MeterClock::compute().
@@ -1375,6 +1456,20 @@ void publishHADiscovery()
   publishDiscoveryMessage("sensor", "everblu_meter_time_end", buildDiscoveryJson("Sleep Time", "time_end", "mdi:clock-end", nullptr, nullptr, nullptr, nullptr));
   publishDiscoveryMessage("sensor", "everblu_meter_meter_time", buildDiscoveryJson("Meter Clock", "meter_time", "mdi:clock-digital", nullptr, nullptr, nullptr, "diagnostic"));
   publishDiscoveryMessage("sensor", "everblu_meter_meter_type", buildDiscoveryJson("Meter Type", "meter_type", "mdi:barcode", nullptr, nullptr, nullptr, "diagnostic"));
+  // From the 0x40 reply (#197): the leak threshold and backflow are in the volume's units
+  publishDiscoveryMessage("sensor", "everblu_meter_meter_id", buildDiscoveryJson("Meter ID", "meter_id", "mdi:identifier", nullptr, nullptr, nullptr, "diagnostic"));
+  publishDiscoveryMessage("sensor", "everblu_meter_pulse_value", buildDiscoveryJson("Pulse Value", "pulse_value", "mdi:numeric", "L", nullptr, nullptr, "diagnostic"));
+  publishDiscoveryMessage("sensor", "everblu_meter_leak_threshold", buildDiscoveryJson("Leak Threshold", "leak_threshold", "mdi:pipe-leak", meterIsGas ? "m³/h" : "L/h", nullptr, nullptr, "diagnostic"));
+  publishDiscoveryMessage("sensor", "everblu_meter_leak_days", buildDiscoveryJson("Leak Days", "leak_days", "mdi:calendar-alert", "d", nullptr, "measurement", nullptr));
+  publishDiscoveryMessage("sensor", "everblu_meter_backflow_volume", buildDiscoveryJson("Backflow Volume", "backflow_volume", "mdi:swap-horizontal", meterUnit, meterDeviceClass, "total_increasing", nullptr));
+  publishDiscoveryMessage("binary_sensor", "everblu_meter_battery_past_life", buildDiscoveryJson("Battery Past Expected Life", "battery_past_life", nullptr, nullptr, "battery", nullptr, "diagnostic"));
+  for (size_t i = 0; i < sizeof(kReplyFlagTopics) / sizeof(kReplyFlagTopics[0]); i++)
+  {
+    const ReplyFlagTopic entry = replyFlagTopic(i);
+    publishDiscoveryMessage("binary_sensor", (String("everblu_meter_") + entry.topic).c_str(),
+                            buildDiscoveryJson(entry.name, entry.topic, nullptr, nullptr, entry.deviceClass, nullptr,
+                                               entry.diagnostic ? "diagnostic" : nullptr));
+  }
   publishDiscoveryMessage("sensor", "everblu_meter_wake_time_local", buildDiscoveryJson("Wake Time (Local)", "wake_time_local", "mdi:clock-start", nullptr, nullptr, nullptr, "diagnostic"));
   publishDiscoveryMessage("sensor", "everblu_meter_sleep_time_local", buildDiscoveryJson("Sleep Time (Local)", "sleep_time_local", "mdi:clock-end", nullptr, nullptr, nullptr, "diagnostic"));
   publishDiscoveryMessage("sensor", "everblu_meter_next_wake", buildDiscoveryJson("Next Wake", "next_wake", "mdi:alarm", nullptr, "timestamp", nullptr, "diagnostic"));

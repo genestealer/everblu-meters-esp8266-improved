@@ -330,6 +330,58 @@ If the send guard ever refuses a request (a firmware bug, please report it), `st
 | ---------------- | -------------------------------- | ------------ |
 | `active_reading` | Whether a reading is in progress | `running`    |
 
+### Alarms, Leak, Backflow and Meter Details
+
+These come from the reply the meter already sends on every read. All are optional: a sensor you leave out is not created. If you use none of them, the firmware is built without them. They update after each successful read.
+
+The evidence for each field is from [RADIAN_READ_PROTOCOL.md](../../docs/protocol/RADIAN_READ_PROTOCOL.md) (sections 6.1, 6.4 and 10). "Verified" means two independent sources agree, or one plus our own captures. "App-only" means only the study of Itron's apps supports it; no capture confirms the meaning.
+
+| Key                     | Type      | What it shows                                                                                                                                   | Evidence                          |
+| ----------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| `meter_id`              | text      | The meter's own ID (for example `20LA092331`), read the right way round. Empty IDs are not published                                            | verified                          |
+| `pulse_value`           | sensor, L | Litres per pulse (0.0001 to 1000). Not published when the meter sends a code the protocol does not define                                       | verified (codes 4 and 5)          |
+| `leak_threshold`        | sensor    | The meter's leak threshold, in L/h (water) or m³/h (gas). 0 means leak detection is off. How the meter uses it to count a leak day is not known | layout verified; meaning app-only |
+| `leak_days`             | sensor, d | Days with a leak so far this month. Only sent by meters that include monthly history                                                            | verified                          |
+| `backflow_volume`       | sensor    | The meter's backflow index, in the volume's units. Only sent by meters that include monthly history                                             | app-only                          |
+| `battery_past_life`     | binary    | On when the battery byte is `0xFF`, which Itron's configuration tool shows as past its expected life. `battery` then shows 0 months             | app-only                          |
+| `leak`                  | binary    | The meter's daily leak flag                                                                                                                     | app-only                          |
+| `backflow`              | binary    | The meter's daily backflow flag                                                                                                                 | app-only                          |
+| `battery_alarm`         | binary    | The meter's battery alarm. What sets it is not known                                                                                            | app-only                          |
+| `magnetic_tamper_alarm` | binary    | The meter's magnetic tamper alarm                                                                                                               | app-only                          |
+| `removal_alarm`         | binary    | The meter's current removal alarm                                                                                                               | app-only                          |
+| `stored_removal_alarm`  | binary    | The meter's stored removal alarm                                                                                                                | app-only                          |
+| `detection_alarm`       | binary    | The meter's "detection" alarm. Its exact cause is not described                                                                                 | app-only                          |
+| `memory_alarm`          | binary    | The meter's memory alarm                                                                                                                        | app-only                          |
+| `radio_wakeup_alarm`    | binary    | The meter's radio wake-up alarm. Its exact cause is not described                                                                               | app-only                          |
+
+`leak`, `backflow`, `leak_days` and `backflow_volume` show on the device page; the rest are diagnostic entities. The binary sensors use the `problem` device class (Home Assistant shows Problem or OK), except the tamper and removal alarms (`tamper`) and `battery_past_life` (`battery`, shown as Low or Normal). Every one of them is off on the three water meters we have captured.
+
+The other flags in the same field (module state, an option flag, fixed-network support and mode, daylight saving and two medium flags) are not published: they describe how the module is set up or their meanings are not known. They are written to the log after each read as `Diagnostic word`. The "neither cold nor hot water" flag does not mean a gas meter.
+
+`pulse_value` has 4 decimals so the smallest pulse value shows; set `accuracy_decimals: 0` if your meter is at 1 L per pulse or more.
+
+`meter_model_sensor` (the "meter type") shows the same ID backwards, as it always has. Use `meter_id` for the ID the right way round.
+
+```yaml
+everblu_meter:
+  meter_id:
+    name: "Meter ID"
+  pulse_value:
+    name: "Pulse Value"
+  leak:
+    name: "Leak"
+  backflow:
+    name: "Backflow"
+  leak_days:
+    name: "Leak Days This Month"
+  battery_alarm:
+    name: "Battery Alarm"
+  battery_past_life:
+    name: "Battery Past Expected Life"
+  magnetic_tamper_alarm:
+    name: "Magnetic Tamper"
+```
+
 ### Sensor Configuration
 
 Each sensor supports standard ESPHome sensor options:

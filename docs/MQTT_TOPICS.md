@@ -30,6 +30,28 @@ Two more topics have no entity of their own:
 
 `RSSI (%)` is for display only. It maps -120 to -40 dBm onto 0-100% so Home Assistant can draw a signal bar; the end points have no physical meaning. Judge link quality from the dBm and LQI values. The ESPHome `rssi_percentage` sensor and the device log use the same scale.
 
+### Alarms, leak, backflow and meter details
+
+These come from the same reply as the reading. Each topic is retained and updated after every successful read. A value the reply did not carry keeps its last value. The binary sensors publish `ON` or `OFF`. What each one means, and how well the protocol description supports it, is in the [ESPHome integration guide](../ESPHOME/docs/ESPHOME_INTEGRATION_GUIDE.md#alarms-leak-backflow-and-meter-details).
+
+| Entity                       | Topic suffix            | Description                                                                         |
+| ---------------------------- | ----------------------- | ----------------------------------------------------------------------------------- |
+| `Meter ID`                   | `meter_id`              | The meter's own ID, the right way round (`Meter Type` shows it backwards).          |
+| `Pulse Value`                | `pulse_value`           | Litres per pulse. Not published for a code the protocol does not define.            |
+| `Leak Threshold`             | `leak_threshold`        | Leak threshold in L/h, or m³/h for a gas meter. 0 means leak detection is off.      |
+| `Leak Days`                  | `leak_days`             | Days with a leak this month. Only from meters that send monthly history.            |
+| `Backflow Volume`            | `backflow_volume`       | Backflow index in litres, or m³ for a gas meter. Only with monthly history.         |
+| `Battery Past Expected Life` | `battery_past_life`     | `ON` when the battery byte is `0xFF`: past its expected life (`Battery` is 0).      |
+| `Leak`                       | `leak`                  | The meter's daily leak flag.                                                        |
+| `Backflow`                   | `backflow`              | The meter's daily backflow flag.                                                    |
+| `Battery Alarm`              | `battery_alarm`         | The meter's battery alarm.                                                          |
+| `Magnetic Tamper Alarm`      | `magnetic_tamper_alarm` | The meter's magnetic tamper alarm.                                                  |
+| `Removal Alarm`              | `removal_alarm`         | The meter's current removal alarm.                                                  |
+| `Stored Removal Alarm`       | `stored_removal_alarm`  | The meter's stored removal alarm.                                                   |
+| `Detection Alarm`            | `detection_alarm`       | The meter's detection alarm.                                                        |
+| `Memory Alarm`               | `memory_alarm`          | The meter's memory alarm.                                                           |
+| `Radio Wake-up Alarm`        | `radio_wakeup_alarm`    | The meter's radio wake-up alarm.                                                    |
+
 ## Device and radio diagnostics
 
 | Sensor               | Topic suffix              | Description                                                 |

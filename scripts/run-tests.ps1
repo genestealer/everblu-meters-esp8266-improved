@@ -184,13 +184,14 @@ try {
 
     if ($Esphome) {
         # Every option on ESP8266, two meters on one radio, the build without
-        # api: and ESP32. CI compiles more on each PR; these cover the #ifdef
-        # paths the component has.
+        # api:, ESP32 and every option on ESP32 (gas). CI compiles more on each
+        # PR; these cover the #ifdef paths the component has.
         $esphomeConfigs = @(
             "test.esp8266-full",
             "test.esp8266-multi",
             "test.esp8266-no-api",
-            "test.esp32-ard"
+            "test.esp32-ard",
+            "test.esp32-full"
         )
 
         if (-not (Test-PythonModule "esphome")) {

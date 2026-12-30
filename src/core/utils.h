@@ -200,6 +200,11 @@ bool gasDivisorOverridesMeter(const VolumeScale &scale, bool isMeterGas, int con
 void formatVolume(char *buffer, size_t size, const struct tmeter_data *meter_data, const VolumeScale &scale);
 
 /**
+ * @brief A count of pulses as text in the volume's units (litres or m³)
+ */
+void formatPulses(char *buffer, size_t size, uint32_t pulses, const VolumeScale &scale);
+
+/**
  * @brief Print meter data summary to serial console
  *
  * Prints a formatted MQTT-style summary of meter data including:

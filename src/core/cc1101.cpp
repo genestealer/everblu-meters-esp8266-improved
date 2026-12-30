@@ -1387,6 +1387,17 @@ struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size)
   }
   snprintf(data.meter_type, sizeof(data.meter_type), "%s", primary.meter_type);
 
+  // Alarms, leak, backflow and the meter ID (#197). Never gates the reading.
+  struct radian_reply_status status;
+  radian_parse_reply_status(decoded_buffer, size, &status);
+  snprintf(data.meter_id, sizeof(data.meter_id), "%s", status.meter_id);
+  data.diagnostic_word = status.diagnostic_word;
+  data.leak_threshold = status.leak_threshold;
+  data.battery_past_life = primary.battery_left == RADIAN_BATTERY_PAST_LIFE;
+  data.has_tail = status.has_tail;
+  data.leak_days = status.leak_days;
+  data.backflow_index = status.backflow_index;
+
   // Extract extended data if buffer is large enough
   if (size >= radian_field_end(radian_40_field(Radian40Field::InterrogationCounter)))
   { // Battery, wake hours and read counter were all decoded

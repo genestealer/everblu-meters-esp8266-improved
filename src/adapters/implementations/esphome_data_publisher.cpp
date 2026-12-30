@@ -10,6 +10,7 @@
 // no ESPHome dependency, and this translation unit is compiled by the MQTT build
 // too, where guarding it would leave the helpers below returning a constant.
 #include "../../core/utils.h"
+#include "../../core/radian_parser.h"
 
 #ifdef USE_ESPHOME
 #include "esphome/components/sensor/sensor.h"
@@ -35,10 +36,11 @@ void ESPHomeDataPublisher::publishMeterReading(const tmeter_data &data, const ch
     ESP_LOGD(TAG_PUB, "Publishing meter reading: volume=%lu, battery=%.1f, counter=%lu", (unsigned long)data.volume, (double)data.battery_left, (unsigned long)data.reads_counter);
     have_last_volume_ = true;
     last_volume_ = data.volume;
-    // Publish main meter reading: litres for water, m³ for gas (from the pulse value unless a gas divisor is set)
+    // Litres for water, m³ for gas (from the pulse value unless a gas divisor is set).
+    // The leak threshold and backflow index are in pulses too, so they use the same scale.
+    const VolumeScale scale = volumeScaleFor(&data, is_gas_, gas_volume_divisor_);
     if (volume_sensor_)
     {
-        const VolumeScale scale = volumeScaleFor(&data, is_gas_, gas_volume_divisor_);
         volume_sensor_->publish_state((float)data.volume * (float)scale.multiplier / (float)scale.divisor);
     }
 
@@ -105,6 +107,50 @@ void ESPHomeDataPublisher::publishMeterReading(const tmeter_data &data, const ch
     {
         meter_model_sensor_->publish_state(data.meter_type);
     }
+
+    // Alarms, leak, backflow, meter ID and pulse value (#197). Fields the reply
+    // did not carry are left as they were.
+#ifdef USE_EVERBLU_REPLY_SENSORS
+    if (meter_id_sensor_ && data.meter_id[0] != '\0')
+    {
+        meter_id_sensor_->publish_state(data.meter_id);
+    }
+
+    int8_t exponent = 0;
+    if (pulse_value_sensor_ && data.has_pulse_value && radian_pulse_weight_exponent(data.pulse_value, &exponent))
+    {
+        // Litres per pulse: the water scale of the same pulse value, applied to one pulse.
+        const VolumeScale litres = volumeScaleFor(&data, false, 0);
+        pulse_value_sensor_->publish_state((float)litres.multiplier / (float)litres.divisor);
+    }
+
+    if (leak_threshold_sensor_)
+    {
+        leak_threshold_sensor_->publish_state((float)data.leak_threshold * (float)scale.multiplier / (float)scale.divisor);
+    }
+
+    if (data.has_tail)
+    {
+        if (leak_days_sensor_)
+        {
+            leak_days_sensor_->publish_state(data.leak_days);
+        }
+        if (backflow_volume_sensor_)
+        {
+            backflow_volume_sensor_->publish_state((float)data.backflow_index * (float)scale.multiplier / (float)scale.divisor);
+        }
+    }
+
+    if (battery_past_life_sensor_)
+    {
+        battery_past_life_sensor_->publish_state(data.battery_past_life);
+    }
+
+    for (const DiagnosticFlagSensor &flag : diagnostic_flag_sensors_)
+    {
+        flag.sensor->publish_state(radian_diagnostic_flag(data.diagnostic_word, (RadianDiagnosticFlag)flag.bit));
+    }
+#endif
 
     // Frequency estimate from CC1101
     if (frequency_estimate_sensor_)

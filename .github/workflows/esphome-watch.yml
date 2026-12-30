@@ -131,9 +131,9 @@ jobs:
           echo "::endgroup::"
 
           # Minimal and full ESP8266, two meters on one radio, no api:, the
-          # legacy GDO2 opt-out, ESP32 and ESP32-C3 (RISC-V).
+          # legacy GDO2 opt-out, minimal and full ESP32 and ESP32-C3 (RISC-V).
           for name in esp8266-ard esp8266-full esp8266-multi esp8266-no-api \
-            esp8266-legacy-gdo2 esp32-ard esp32-c3-ard; do
+            esp8266-legacy-gdo2 esp32-ard esp32-full esp32-c3-ard; do
             config=".ci/esphome/everblu_meter/test.${name}.yaml"
             echo "::group::esphome compile ${config}"
             if ! esphome compile "$config"; then

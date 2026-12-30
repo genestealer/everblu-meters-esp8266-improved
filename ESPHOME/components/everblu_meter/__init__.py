@@ -30,9 +30,12 @@ from esphome.const import (
     CONF_ID,
     CONF_NUMBER,
     CONF_TIME_ID,
+    DEVICE_CLASS_BATTERY,
     DEVICE_CLASS_CONNECTIVITY,
+    DEVICE_CLASS_PROBLEM,
     DEVICE_CLASS_RUNNING,
     DEVICE_CLASS_SIGNAL_STRENGTH,
+    DEVICE_CLASS_TAMPER,
     DEVICE_CLASS_TIMESTAMP,
     STATE_CLASS_MEASUREMENT,
     STATE_CLASS_TOTAL_INCREASING,
@@ -106,6 +109,22 @@ CONF_NEXT_SLEEP_TIME = "next_sleep_time"
 CONF_METER_CLOCK_OFFSET = "meter_clock_offset"
 CONF_READING_SCHEDULE_SENSOR = "reading_schedule_sensor"
 CONF_READING_TIME_UTC_SENSOR = "reading_time_utc_sensor"
+# Alarms, leak, backflow, meter ID and pulse value from the 0x40 reply (#197)
+CONF_METER_ID = "meter_id"
+CONF_PULSE_VALUE = "pulse_value"
+CONF_LEAK_THRESHOLD = "leak_threshold"
+CONF_LEAK_DAYS = "leak_days"
+CONF_BACKFLOW_VOLUME = "backflow_volume"
+CONF_BATTERY_PAST_LIFE = "battery_past_life"
+CONF_LEAK = "leak"
+CONF_BACKFLOW = "backflow"
+CONF_BATTERY_ALARM = "battery_alarm"
+CONF_MAGNETIC_TAMPER_ALARM = "magnetic_tamper_alarm"
+CONF_REMOVAL_ALARM = "removal_alarm"
+CONF_STORED_REMOVAL_ALARM = "stored_removal_alarm"
+CONF_DETECTION_ALARM = "detection_alarm"
+CONF_MEMORY_ALARM = "memory_alarm"
+CONF_RADIO_WAKEUP_ALARM = "radio_wakeup_alarm"
 CONF_ACTIVE_READING = "active_reading"
 CONF_RADIO_CONNECTED = "radio_connected"
 CONF_TOTAL_ATTEMPTS = "total_attempts"
@@ -184,6 +203,43 @@ def validate_wakeup_duration(value):
 
 # Stop bits sent between bytes of the request: 3 (the default) or 2.
 validate_tx_stop_bits = cv.one_of(2, 3, int=True)
+
+# Binary sensors for flags of the meter's diagnostic word (0x40 reply bytes 22
+# and 23), keyed by YAML key: (bit, device class, entity category). Bit n of
+# byte 23 is bit 8 + n. The bits match RadianDiagnosticFlag in radian_parser.h;
+# their meanings are from docs/protocol/RADIAN_READ_PROTOCOL.md section 6.4.
+DIAGNOSTIC_FLAGS = {
+    CONF_LEAK: (7, DEVICE_CLASS_PROBLEM, None),
+    CONF_BACKFLOW: (15, DEVICE_CLASS_PROBLEM, None),
+    CONF_BATTERY_ALARM: (2, DEVICE_CLASS_PROBLEM, "diagnostic"),
+    CONF_MAGNETIC_TAMPER_ALARM: (8, DEVICE_CLASS_TAMPER, "diagnostic"),
+    CONF_REMOVAL_ALARM: (5, DEVICE_CLASS_TAMPER, "diagnostic"),
+    CONF_STORED_REMOVAL_ALARM: (3, DEVICE_CLASS_TAMPER, "diagnostic"),
+    CONF_DETECTION_ALARM: (4, DEVICE_CLASS_PROBLEM, "diagnostic"),
+    CONF_MEMORY_ALARM: (1, DEVICE_CLASS_PROBLEM, "diagnostic"),
+    CONF_RADIO_WAKEUP_ALARM: (0, DEVICE_CLASS_PROBLEM, "diagnostic"),
+}
+
+
+def _flag_schema(device_class, entity_category):
+    kwargs = {"device_class": device_class}
+    if entity_category is not None:
+        kwargs["entity_category"] = entity_category
+    return binary_sensor.binary_sensor_schema(**kwargs)
+
+
+# Any of these compiles the #197 sensor code in (USE_EVERBLU_REPLY_SENSORS), so a
+# config without them keeps its RAM.
+REPLY_SENSOR_KEYS = (
+    CONF_METER_ID,
+    CONF_PULSE_VALUE,
+    CONF_LEAK_THRESHOLD,
+    CONF_LEAK_DAYS,
+    CONF_BACKFLOW_VOLUME,
+    CONF_BATTERY_PAST_LIFE,
+    *DIAGNOSTIC_FLAGS,
+)
+
 
 CONF_GDO0_PIN = "gdo0_pin"
 CONF_GDO2_PIN = "gdo2_pin"
@@ -480,6 +536,40 @@ CONFIG_SCHEMA = (
                 icon="mdi:clock-outline",
                 entity_category="diagnostic",
             ),
+            # From the 0x40 reply (#197). Units of the leak threshold and
+            # backflow volume follow meter_type (see leak_threshold_defaults and
+            # backflow_volume_defaults).
+            cv.Optional(CONF_METER_ID): text_sensor.text_sensor_schema(
+                icon="mdi:identifier",
+                entity_category="diagnostic",
+            ),
+            cv.Optional(CONF_PULSE_VALUE): sensor.sensor_schema(
+                unit_of_measurement="L",
+                accuracy_decimals=4,
+                icon="mdi:numeric",
+                entity_category="diagnostic",
+            ),
+            cv.Optional(CONF_LEAK_THRESHOLD): sensor.sensor_schema(
+                icon="mdi:pipe-leak",
+                entity_category="diagnostic",
+            ),
+            cv.Optional(CONF_LEAK_DAYS): sensor.sensor_schema(
+                unit_of_measurement="d",
+                accuracy_decimals=0,
+                state_class=STATE_CLASS_MEASUREMENT,
+                icon="mdi:calendar-alert",
+            ),
+            cv.Optional(CONF_BACKFLOW_VOLUME): sensor.sensor_schema(
+                state_class=STATE_CLASS_TOTAL_INCREASING,
+            ),
+            cv.Optional(CONF_BATTERY_PAST_LIFE): binary_sensor.binary_sensor_schema(
+                device_class=DEVICE_CLASS_BATTERY,
+                entity_category="diagnostic",
+            ),
+            **{
+                cv.Optional(key): _flag_schema(device_class, entity_category)
+                for key, (_, device_class, entity_category) in DIAGNOSTIC_FLAGS.items()
+            },
             # Binary sensors
             cv.Optional(CONF_ACTIVE_READING): binary_sensor.binary_sensor_schema(
                 device_class=DEVICE_CLASS_RUNNING,
@@ -627,6 +717,22 @@ def volume_sensor_defaults(volume_cfg, meter_type):
     volume_cfg.setdefault("accuracy_decimals", 3 if gas else 0)
     volume_cfg.setdefault("state_class", STATE_CLASS_TOTAL_INCREASING)
     return volume_cfg
+
+
+def leak_threshold_defaults(threshold_cfg, meter_type):
+    """The leak threshold is in pulses per hour, published like the volume per hour."""
+    threshold_cfg = dict(threshold_cfg)
+    gas = meter_type == METER_TYPE_GAS
+    threshold_cfg.setdefault("unit_of_measurement", "m³/h" if gas else "L/h")
+    threshold_cfg.setdefault("accuracy_decimals", 3 if gas else 0)
+    return threshold_cfg
+
+
+def backflow_volume_defaults(backflow_cfg, meter_type):
+    """The backflow index is in pulses, published in the volume's units."""
+    backflow_cfg = dict(backflow_cfg)
+    backflow_cfg.setdefault("icon", "mdi:swap-horizontal")
+    return volume_sensor_defaults(backflow_cfg, meter_type)
 
 
 async def to_code(config):
@@ -839,6 +945,43 @@ async def to_code(config):
     if CONF_RADIO_CONNECTED in config:
         sens = await binary_sensor.new_binary_sensor(config[CONF_RADIO_CONNECTED])
         cg.add(var.set_radio_connected_sensor(sens))
+
+    # From the 0x40 reply (#197)
+    if any(key in config for key in REPLY_SENSOR_KEYS):
+        cg.add_build_flag("-DUSE_EVERBLU_REPLY_SENSORS")
+
+    if (conf := config.get(CONF_METER_ID)) is not None:
+        sens = await text_sensor.new_text_sensor(conf)
+        cg.add(var.set_meter_id_sensor(sens))
+
+    if (conf := config.get(CONF_PULSE_VALUE)) is not None:
+        sens = await sensor.new_sensor(conf)
+        cg.add(var.set_pulse_value_sensor(sens))
+
+    if (conf := config.get(CONF_LEAK_THRESHOLD)) is not None:
+        sens = await sensor.new_sensor(
+            leak_threshold_defaults(conf, config[CONF_METER_TYPE])
+        )
+        cg.add(var.set_leak_threshold_sensor(sens))
+
+    if (conf := config.get(CONF_LEAK_DAYS)) is not None:
+        sens = await sensor.new_sensor(conf)
+        cg.add(var.set_leak_days_sensor(sens))
+
+    if (conf := config.get(CONF_BACKFLOW_VOLUME)) is not None:
+        sens = await sensor.new_sensor(
+            backflow_volume_defaults(conf, config[CONF_METER_TYPE])
+        )
+        cg.add(var.set_backflow_volume_sensor(sens))
+
+    if (conf := config.get(CONF_BATTERY_PAST_LIFE)) is not None:
+        sens = await binary_sensor.new_binary_sensor(conf)
+        cg.add(var.set_battery_past_life_sensor(sens))
+
+    for key, (bit, _, _) in DIAGNOSTIC_FLAGS.items():
+        if (conf := config.get(key)) is not None:
+            sens = await binary_sensor.new_binary_sensor(conf)
+            cg.add(var.add_diagnostic_flag_sensor(bit, sens))
 
     if CONF_REQUEST_READING_BUTTON in config:
         btn = await button.new_button(config[CONF_REQUEST_READING_BUTTON])

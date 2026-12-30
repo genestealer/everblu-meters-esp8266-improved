@@ -20,6 +20,7 @@
 
 #include "esphome_data_publisher.h"
 #include "native_fakes.h"
+#include "radian_parser.h"
 #include "utils.h"
 
 using esphome::binary_sensor::BinarySensor;
@@ -337,6 +338,150 @@ void test_pub_reading_without_sensors_is_safe(void)
     bare.publishStatistics(1, 2, 3);
     bare.publishUptime(60, "PT1M");
     TEST_PASS();
+}
+
+// ---------------------------------------------------------------------------
+// Alarms, leak, backflow, meter ID and pulse value (#197)
+// ---------------------------------------------------------------------------
+
+namespace
+{
+    struct ReplySensors
+    {
+        TextSensor meterId;
+        Sensor pulseValue, leakThreshold, leakDays, backflowVolume;
+        BinarySensor pastLife, leak, backflow, tamper, batteryAlarm;
+
+        void wire(ESPHomeDataPublisher &p)
+        {
+            p.set_meter_id_sensor(&meterId);
+            p.set_pulse_value_sensor(&pulseValue);
+            p.set_leak_threshold_sensor(&leakThreshold);
+            p.set_leak_days_sensor(&leakDays);
+            p.set_backflow_volume_sensor(&backflowVolume);
+            p.set_battery_past_life_sensor(&pastLife);
+            p.add_diagnostic_flag_sensor((uint8_t)RadianDiagnosticFlag::DailyLeak, &leak);
+            p.add_diagnostic_flag_sensor((uint8_t)RadianDiagnosticFlag::DailyBackflow, &backflow);
+            p.add_diagnostic_flag_sensor((uint8_t)RadianDiagnosticFlag::MagneticTamper, &tamper);
+            p.add_diagnostic_flag_sensor((uint8_t)RadianDiagnosticFlag::BatteryAlarm, &batteryAlarm);
+        }
+    };
+
+    tmeter_data replyWithStatus()
+    {
+        tmeter_data data = sampleReading();
+        data.diagnostic_word = 0x8080 | 0x0640; // daily leak and backflow, plus our meters' usual bits
+        snprintf(data.meter_id, sizeof(data.meter_id), "20LA092331");
+        data.has_pulse_value = true;
+        data.pulse_value = 4; // 1 L per pulse
+        data.leak_threshold = 8;
+        data.has_tail = true;
+        data.leak_days = 3;
+        data.backflow_index = 12;
+        data.battery_past_life = true;
+        return data;
+    }
+}
+
+void test_pub_reply_status_sensors_are_published(void)
+{
+    FakeConfig config;
+    ESPHomeDataPublisher p(config);
+    ReplySensors s;
+    s.wire(p);
+    p.publishMeterReading(replyWithStatus(), "t");
+
+    TEST_ASSERT_EQUAL_STRING("20LA092331", s.meterId.last());
+    TEST_ASSERT_EQUAL_FLOAT(1.0f, s.pulseValue.last());
+    TEST_ASSERT_EQUAL_FLOAT(8.0f, s.leakThreshold.last());
+    TEST_ASSERT_EQUAL_FLOAT(3.0f, s.leakDays.last());
+    TEST_ASSERT_EQUAL_FLOAT(12.0f, s.backflowVolume.last());
+    TEST_ASSERT_TRUE(s.pastLife.last());
+    TEST_ASSERT_TRUE(s.leak.last());
+    TEST_ASSERT_TRUE(s.backflow.last());
+    TEST_ASSERT_FALSE(s.tamper.last());
+    TEST_ASSERT_FALSE(s.batteryAlarm.last());
+
+    // One state per read, and a clear flag is published as off.
+    TEST_ASSERT_EQUAL_INT(1, s.meterId.count());
+    TEST_ASSERT_EQUAL_INT(1, s.pulseValue.count());
+    TEST_ASSERT_EQUAL_INT(1, s.leak.count());
+    TEST_ASSERT_EQUAL_INT(1, s.tamper.count());
+    TEST_ASSERT_EQUAL_INT(1, s.pastLife.count());
+
+    tmeter_data cleared = replyWithStatus();
+    cleared.diagnostic_word = 0x0100 | 0x0004; // magnetic tamper and battery alarm only
+    cleared.battery_past_life = false;
+    p.publishMeterReading(cleared, "t");
+    TEST_ASSERT_FALSE(s.leak.last());
+    TEST_ASSERT_FALSE(s.backflow.last());
+    TEST_ASSERT_TRUE(s.tamper.last());
+    TEST_ASSERT_TRUE(s.batteryAlarm.last());
+    TEST_ASSERT_FALSE(s.pastLife.last());
+}
+
+void test_pub_reply_status_follows_the_volume_units(void)
+{
+    // Leak threshold and backflow are in pulses, so they are scaled like the volume.
+    FakeConfig config;
+    ESPHomeDataPublisher water(config);
+    config.meterIsGas = true;
+    config.gasVolumeDivisor = 0;
+    ESPHomeDataPublisher gas(config);
+    ReplySensors w, g;
+    w.wire(water);
+    g.wire(gas);
+
+    tmeter_data data = replyWithStatus();
+    data.pulse_value = 5; // 10 L per pulse
+    water.publishMeterReading(data, "t");
+    gas.publishMeterReading(data, "t");
+    TEST_ASSERT_EQUAL_FLOAT(10.0f, w.pulseValue.last());
+    TEST_ASSERT_EQUAL_FLOAT(80.0f, w.leakThreshold.last());   // L/h
+    TEST_ASSERT_EQUAL_FLOAT(120.0f, w.backflowVolume.last()); // L
+    TEST_ASSERT_EQUAL_FLOAT(10.0f, g.pulseValue.last());      // still litres per pulse
+    TEST_ASSERT_EQUAL_FLOAT(0.08f, g.leakThreshold.last());   // m³/h
+    TEST_ASSERT_EQUAL_FLOAT(0.12f, g.backflowVolume.last());  // m³
+    TEST_ASSERT_EQUAL_FLOAT(3.0f, g.leakDays.last());         // days are not scaled
+
+    data.pulse_value = 1; // 0.001 L per pulse
+    water.publishMeterReading(data, "t");
+    TEST_ASSERT_FLOAT_WITHIN(1e-7f, 0.001f, w.pulseValue.last());
+    TEST_ASSERT_FLOAT_WITHIN(1e-6f, 0.008f, w.leakThreshold.last());
+
+    data.pulse_value = 18; // 1000 L per pulse
+    water.publishMeterReading(data, "t");
+    TEST_ASSERT_EQUAL_FLOAT(1000.0f, w.pulseValue.last());
+}
+
+void test_pub_reply_status_omits_what_was_not_decoded(void)
+{
+    FakeConfig config;
+    ESPHomeDataPublisher p(config);
+    ReplySensors s;
+    s.wire(p);
+
+    tmeter_data data = replyWithStatus();
+    data.meter_id[0] = '\0';
+    data.has_tail = false;
+    data.leak_days = 0;
+    data.backflow_index = 0;
+    data.pulse_value = 9; // not a pulse value the protocol defines
+    p.publishMeterReading(data, "t");
+
+    TEST_ASSERT_FALSE(s.meterId.published());
+    TEST_ASSERT_FALSE(s.pulseValue.published());
+    TEST_ASSERT_FALSE(s.leakDays.published());
+    TEST_ASSERT_FALSE(s.backflowVolume.published());
+    // The flags and the threshold come from the start of the reply, which every reading has.
+    TEST_ASSERT_TRUE(s.leak.published());
+    TEST_ASSERT_TRUE(s.leakThreshold.published());
+    TEST_ASSERT_TRUE(s.pastLife.published());
+
+    data.has_pulse_value = false;
+    data.pulse_value = 4;
+    p.publishMeterReading(data, "t");
+    TEST_ASSERT_FALSE(s.pulseValue.published());
 }
 
 // ---------------------------------------------------------------------------

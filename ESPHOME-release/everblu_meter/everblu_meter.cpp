@@ -143,6 +143,16 @@ void EverbluMeterComponent::setup() {
   this->data_publisher_->set_meter_clock_offset_sensor(this->meter_clock_offset_sensor_);
   this->data_publisher_->set_reading_schedule_sensor(this->reading_schedule_sensor_);
   this->data_publisher_->set_reading_time_utc_sensor(this->reading_time_utc_sensor_);
+#ifdef USE_EVERBLU_REPLY_SENSORS
+  this->data_publisher_->set_meter_id_sensor(this->meter_id_sensor_);
+  this->data_publisher_->set_pulse_value_sensor(this->pulse_value_sensor_);
+  this->data_publisher_->set_leak_threshold_sensor(this->leak_threshold_sensor_);
+  this->data_publisher_->set_leak_days_sensor(this->leak_days_sensor_);
+  this->data_publisher_->set_backflow_volume_sensor(this->backflow_volume_sensor_);
+  this->data_publisher_->set_battery_past_life_sensor(this->battery_past_life_sensor_);
+  for (const auto &flag : this->diagnostic_flag_sensors_)
+    this->data_publisher_->add_diagnostic_flag_sensor(flag.first, flag.second);
+#endif
   this->data_publisher_->set_active_reading_sensor(this->active_reading_sensor_);
   this->data_publisher_->set_radio_connected_sensor(this->radio_connected_sensor_);
 
@@ -609,6 +619,16 @@ void EverbluMeterComponent::dump_config() {
   LOG_TEXT_SENSOR("    ", "History", this->history_sensor_);
   LOG_BINARY_SENSOR("    ", "Active Reading", this->active_reading_sensor_);
   LOG_BINARY_SENSOR("    ", "Radio Connected", this->radio_connected_sensor_);
+#ifdef USE_EVERBLU_REPLY_SENSORS
+  LOG_TEXT_SENSOR("    ", "Meter ID", this->meter_id_sensor_);
+  LOG_SENSOR("    ", "Pulse Value", this->pulse_value_sensor_);
+  LOG_SENSOR("    ", "Leak Threshold", this->leak_threshold_sensor_);
+  LOG_SENSOR("    ", "Leak Days", this->leak_days_sensor_);
+  LOG_SENSOR("    ", "Backflow Volume", this->backflow_volume_sensor_);
+  LOG_BINARY_SENSOR("    ", "Battery Past Life", this->battery_past_life_sensor_);
+  for (const auto &flag : this->diagnostic_flag_sensors_)
+    LOG_BINARY_SENSOR("    ", "Meter Flag", flag.second);
+#endif
 }
 
 }  // namespace everblu_meter

@@ -10,6 +10,8 @@
 #pragma once
 
 #include <string>
+#include <utility>
+#include <vector>
 
 // Editor note: VS Code/IntelliSense may display include errors such as
 // "cannot open source file \"esphome/core/component.h\"". These headers are
@@ -149,6 +151,18 @@ class EverbluMeterComponent final : public PollingComponent,
   void set_meter_clock_offset_sensor(sensor::Sensor *sensor) { this->meter_clock_offset_sensor_ = sensor; }
   void set_reading_schedule_sensor(text_sensor::TextSensor *sensor) { this->reading_schedule_sensor_ = sensor; }
   void set_reading_time_utc_sensor(text_sensor::TextSensor *sensor) { this->reading_time_utc_sensor_ = sensor; }
+#ifdef USE_EVERBLU_REPLY_SENSORS
+  void set_meter_id_sensor(text_sensor::TextSensor *sensor) { this->meter_id_sensor_ = sensor; }
+  void set_pulse_value_sensor(sensor::Sensor *sensor) { this->pulse_value_sensor_ = sensor; }
+  void set_leak_threshold_sensor(sensor::Sensor *sensor) { this->leak_threshold_sensor_ = sensor; }
+  void set_leak_days_sensor(sensor::Sensor *sensor) { this->leak_days_sensor_ = sensor; }
+  void set_backflow_volume_sensor(sensor::Sensor *sensor) { this->backflow_volume_sensor_ = sensor; }
+  void set_battery_past_life_sensor(binary_sensor::BinarySensor *sensor) { this->battery_past_life_sensor_ = sensor; }
+  // bit: the bit of the meter's diagnostic word the sensor shows (RadianDiagnosticFlag)
+  void add_diagnostic_flag_sensor(uint8_t bit, binary_sensor::BinarySensor *sensor) {
+    this->diagnostic_flag_sensors_.push_back({bit, sensor});
+  }
+#endif
 
   void set_active_reading_sensor(binary_sensor::BinarySensor *sensor) { this->active_reading_sensor_ = sensor; }
   void set_radio_connected_sensor(binary_sensor::BinarySensor *sensor) { this->radio_connected_sensor_ = sensor; }
@@ -243,6 +257,15 @@ class EverbluMeterComponent final : public PollingComponent,
   sensor::Sensor *meter_clock_offset_sensor_{nullptr};
   text_sensor::TextSensor *reading_schedule_sensor_{nullptr};
   text_sensor::TextSensor *reading_time_utc_sensor_{nullptr};
+#ifdef USE_EVERBLU_REPLY_SENSORS
+  text_sensor::TextSensor *meter_id_sensor_{nullptr};
+  sensor::Sensor *pulse_value_sensor_{nullptr};
+  sensor::Sensor *leak_threshold_sensor_{nullptr};
+  sensor::Sensor *leak_days_sensor_{nullptr};
+  sensor::Sensor *backflow_volume_sensor_{nullptr};
+  binary_sensor::BinarySensor *battery_past_life_sensor_{nullptr};
+  std::vector<std::pair<uint8_t, binary_sensor::BinarySensor *>> diagnostic_flag_sensors_;
+#endif
 
   binary_sensor::BinarySensor *active_reading_sensor_{nullptr};
   binary_sensor::BinarySensor *radio_connected_sensor_{nullptr};

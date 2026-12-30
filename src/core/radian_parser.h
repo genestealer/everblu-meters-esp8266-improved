@@ -26,8 +26,7 @@
 // docs/protocol/RADIAN_READ_PROTOCOL.md (envelope 4.1, reply layout 6.1, field
 // types 6.4). Offsets count from the length byte. Rows run in frame order and
 // together cover every byte once; the static_asserts below check that. Fields
-// that nothing reads yet (diagnostic word, leak and backflow fields and others)
-// are listed so later changes can use them by name.
+// that nothing reads yet are listed so later changes can use them by name.
 
 /// Byte order of a field.
 enum class RadianOrder : uint8_t
@@ -296,5 +295,63 @@ int radian_recorded_months(const uint32_t *history, int months,
  */
 bool radian_reading_within_history_bounds(uint32_t volume, const uint32_t *history,
                                           int num_months, uint32_t spike_factor);
+
+// ---------------------------------------------------------------------------
+// Alarms, leak, backflow and meter ID (#197)
+// ---------------------------------------------------------------------------
+
+/// Bits of the diagnostic word (bytes 22 and 23, read little-endian) that are
+/// published, from section 6.4. Byte 0 bit n is bit n; byte 1 bit n is bit 8 + n.
+/// The meanings come from the Itron apps only. The other bits (module state,
+/// option, fixed network, daylight saving and the two medium flags) are not listed.
+enum class RadianDiagnosticFlag : uint8_t
+{
+    RadioWakeupAlarm = 0,
+    MemoryAlarm = 1,
+    BatteryAlarm = 2,
+    StoredRemovalAlarm = 3,
+    DetectionAlarm = 4,
+    RemovalAlarm = 5, // "current removal alarm"
+    DailyLeak = 7,
+    MagneticTamper = 8,
+    DailyBackflow = 15,
+};
+
+static inline bool radian_diagnostic_flag(uint16_t diagnostic_word, RadianDiagnosticFlag flag)
+{
+    return ((diagnostic_word >> (uint8_t)flag) & 1u) != 0;
+}
+
+/// Bytes of a meter ID (section 6.1).
+static constexpr size_t RADIAN_METER_ID_LEN = radian_40_field(Radian40Field::MeterId).size;
+
+struct radian_reply_status
+{
+    uint16_t diagnostic_word; // alarm and status flags; see RadianDiagnosticFlag
+    uint16_t leak_threshold;  // pulses per hour; 0 turns leak detection off
+    // Meter ID read the right way round, NUL padding read as spaces and trimmed.
+    // Empty when the frame is too short or the ID holds a byte above 0x7E or
+    // a control character other than NUL.
+    char meter_id[RADIAN_METER_ID_LEN + 1];
+    bool has_tail;           // the backflow index and leak days below were decoded
+    uint32_t backflow_index; // pulses
+    uint8_t leak_days;       // days with a leak in the current month (byte 69, bits 0 to 6)
+};
+
+/**
+ * @brief Read the alarm, leak, backflow and meter ID fields of a 0x40 reply.
+ *
+ * Needs the RADIAN_40_PRIMARY_MIN_SIZE bytes radian_parse_primary_data() needs;
+ * the meter ID needs bytes 32 to 41 and the backflow index and leak days need
+ * the optional tail up to byte 69. Bytes from the CRC on are never read: when
+ * the length byte is set, @p size is cut to the bytes before the CRC it places,
+ * so a reply without the tail inside a full 124-byte capture has no tail. Only
+ * the meter ID is checked (no bytes above 0x7E and no control characters other
+ * than NUL padding); the other values are not range-checked.
+ *
+ * @return false, with @p out zeroed, when the buffer is NULL or too short,
+ *         or its length byte puts the CRC before byte 30.
+ */
+bool radian_parse_reply_status(const uint8_t *decoded_buffer, size_t size, struct radian_reply_status *out);
 
 #endif // RADIAN_PARSER_H

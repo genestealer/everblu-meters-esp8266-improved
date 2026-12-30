@@ -110,6 +110,38 @@ everblu_meter:
   reading_time_utc_sensor:
     name: "CI Read Time"
 
+  # --- From the 0x40 reply (#197) ---
+  meter_id:
+    name: "CI Meter ID"
+  pulse_value:
+    name: "CI Pulse Value"
+  leak_threshold:
+    name: "CI Leak Threshold"
+  leak_days:
+    name: "CI Leak Days"
+  backflow_volume:
+    name: "CI Backflow Volume"
+  battery_past_life:
+    name: "CI Battery Past Life"
+  leak:
+    name: "CI Leak"
+  backflow:
+    name: "CI Backflow"
+  battery_alarm:
+    name: "CI Battery Alarm"
+  magnetic_tamper_alarm:
+    name: "CI Magnetic Tamper"
+  removal_alarm:
+    name: "CI Removal Alarm"
+  stored_removal_alarm:
+    name: "CI Stored Removal Alarm"
+  detection_alarm:
+    name: "CI Detection Alarm"
+  memory_alarm:
+    name: "CI Memory Alarm"
+  radio_wakeup_alarm:
+    name: "CI Radio Wake-up Alarm"
+
   # --- Binary sensors (all of them) ---
   active_reading:
     name: "CI Active Reading"
