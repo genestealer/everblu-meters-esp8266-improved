@@ -126,6 +126,18 @@ void test_delayed_call_can_queue_itself_again(void);
 void test_delayed_calls_run_in_queue_order_and_once_each(void);
 void test_delayed_calls_report_a_full_queue(void);
 
+// --- test_read_outcome.cpp ---
+void test_read_outcome_send_refused_ends_after_one_attempt(void);
+void test_read_outcome_crc_failure_retries_up_to_max_retries(void);
+void test_read_outcome_recovery_scan_only_ends_an_enabled_streak_once(void);
+void test_read_outcome_recovery_confirmation_is_not_counted_again(void);
+void test_read_outcome_start_clears_both_confirmation_flags_together(void);
+void test_read_outcome_status_text_for_each_outcome(void);
+void test_read_outcome_final_error_keeps_the_most_informative_failure(void);
+void test_read_outcome_scheduled_read_due_and_deferrals(void);
+void test_read_outcome_cooldown_holds_for_its_length_across_the_wrap(void);
+void test_read_outcome_post_scan_read_owed(void);
+
 void setUp(void) {}
 
 void tearDown(void) {}
@@ -244,6 +256,17 @@ int main(int argc, char **argv)
     RUN_TEST(test_delayed_call_can_queue_itself_again);
     RUN_TEST(test_delayed_calls_run_in_queue_order_and_once_each);
     RUN_TEST(test_delayed_calls_report_a_full_queue);
+
+    RUN_TEST(test_read_outcome_send_refused_ends_after_one_attempt);
+    RUN_TEST(test_read_outcome_crc_failure_retries_up_to_max_retries);
+    RUN_TEST(test_read_outcome_recovery_scan_only_ends_an_enabled_streak_once);
+    RUN_TEST(test_read_outcome_recovery_confirmation_is_not_counted_again);
+    RUN_TEST(test_read_outcome_start_clears_both_confirmation_flags_together);
+    RUN_TEST(test_read_outcome_status_text_for_each_outcome);
+    RUN_TEST(test_read_outcome_final_error_keeps_the_most_informative_failure);
+    RUN_TEST(test_read_outcome_scheduled_read_due_and_deferrals);
+    RUN_TEST(test_read_outcome_cooldown_holds_for_its_length_across_the_wrap);
+    RUN_TEST(test_read_outcome_post_scan_read_owed);
 
     return UNITY_END();
 }

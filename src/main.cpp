@@ -35,6 +35,7 @@
 #include "services/meter_history.h"      // Shared historical data processing (JSON + serial)
 #include "services/frequency_manager.h" // Shared frequency calibration (scan/adaptive/storage)
 #include "services/meter_clock.h"       // Meter clock offset and corrected wake window
+#include "services/read_outcome.h"      // Retry, cooldown and recovery decisions after a read
 #if defined(ESP8266)
 #include <ESP8266WiFi.h> // Wi-Fi library for ESP8266
 #include <ESP8266mDNS.h> // mDNS library for ESP8266
@@ -713,14 +714,11 @@ static const char *wifiStatusToString(wl_status_t st)
 //              Retries up to 10 times if data retrieval fails.
 void onUpdateData()
 {
-  // Both read and cleared before the scan check. A confirmation dropped because a
-  // scan started must not hold up onScheduled() for good, nor leave the next failed
-  // sequence marked as a recovery confirmation whose streak was already counted.
-  const bool confirmation = g_confirmationQueued;
-  const bool confirmingRecovery = g_confirmingRecovery;
-  g_confirmationQueued = false;
-  g_confirmingRecovery = false;
-  if (FrequencyManager::isScanInProgress()) return;
+  // Both flags are taken and cleared even when a running scan drops the read (#238).
+  const ReadOutcome::ReadStart start = ReadOutcome::startRead(FrequencyManager::isScanInProgress(),
+                                                              g_confirmationQueued, g_confirmingRecovery);
+  if (!start.proceed) return;
+  const bool confirmation = start.confirmation;
   Serial.println("");
   EVB_PRINTLN("========================================");
   EVB_PRINTF("        METER READ - START (fw %s)\n", EVERBLU_FW_VERSION);
@@ -757,28 +755,23 @@ void onUpdateData()
   {
     TS_PRINTF("[ERROR] Unable to retrieve data from meter (attempt %d/%d)\n", _retry + 1, max_retries);
 
-    // Remember the most informative symptom of the sequence: a run of corrupted
-    // frames ending in one silent timeout is still an RF quality problem, so the
-    // final message should not fall back to "no response".
-    if (meter_data.failure != ReadFailure::None && meter_data.failure != ReadFailure::NoReply)
-    {
-      g_retryFailureReason = meter_data.failure;
-    }
+    ReadOutcome::FailedAttempt attempt;
+    attempt.failure = meter_data.failure;
+    attempt.sequenceFailure = g_retryFailureReason;
+    attempt.retry = _retry;
+    attempt.maxRetries = max_retries;
+    attempt.confirmingRecovery = start.confirmingRecovery;
+    attempt.autoScanOnFailureEnabled = autoScanOnFailureEnabled;
+    attempt.autoScanAfterFailureDone = g_autoScanAfterFailureDone;
+    const ReadOutcome::FailureDecision outcome = ReadOutcome::decideFailure(attempt);
+    g_retryFailureReason = outcome.sequenceFailure;
 
-    // A request the send guard refused would be refused again on every retry.
-    const bool sendRefused = meter_data.failure == ReadFailure::SendRefused;
-
-    if (_retry < max_retries - 1 && !sendRefused)
+    if (outcome.retry)
     {
       // Schedule retry using callback instead of recursion to prevent stack overflow
       _retry++;
       static char errorMsg[128];
-      // Deliberately the symptom of THIS attempt, not the sticky
-      // g_retryFailureReason: while a sequence is still running the user wants
-      // to see what just happened. Only the final message below prefers the
-      // most informative symptom of the whole sequence.
-      snprintf(errorMsg, sizeof(errorMsg), "Retry %d/%d - %s", _retry, max_retries,
-               read_failure_message(meter_data.failure, true));
+      ReadOutcome::formatRetryError(errorMsg, sizeof(errorMsg), _retry, max_retries, meter_data.failure);
       lastErrorMessage = errorMsg;
       TS_PRINTF("[STATUS] Scheduling retry in 5 seconds... (next attempt %d/%d)\n", _retry + 1, max_retries);
       // Keep the "Active Reading" sensor true and the radio state as "Reading"
@@ -795,13 +788,12 @@ void onUpdateData()
       // Max retries reached, enter cooldown period
       g_inCooldown = true;
       lastFailedAttempt = millis();
-      if (!confirmingRecovery) failedReads++;
-      lastErrorMessage = read_failure_message(
-          g_retryFailureReason != ReadFailure::None ? g_retryFailureReason : meter_data.failure, false);
+      if (outcome.countFailedRead) failedReads++;
+      lastErrorMessage = outcome.lastError;
       TS_PRINTF("[ERROR] Max retries (%d) reached. Entering 1-hour cooldown period.\n", max_retries);
       publishSub("active_reading", "false", true);
       publishSub("cc1101_state", cc1101RadioConnected ? "Idle" : "unavailable", true);
-      publishSub("status_message", sendRefused ? lastErrorMessage : "Failed after max retries, cooling down for 1 hour", true);
+      publishSub("status_message", outcome.statusMessage, true);
       publishSub("last_error", lastErrorMessage, true);
 
       char buffer[16];
@@ -821,7 +813,7 @@ void onUpdateData()
       // successful read and by each scheduled reading (or each manual read while
       // scheduled readings are disabled), so we don't burn power scanning on every
       // cooldown when the meter is genuinely unreachable (e.g. dead battery).
-      if (autoScanOnFailureEnabled && !g_autoScanAfterFailureDone && !sendRefused)
+      if (outcome.startRecoveryScan)
       {
         g_autoScanAfterFailureDone = true;
         startRecoveryScan(true);
@@ -1033,7 +1025,7 @@ void onUpdateData()
   publishReadFrequencies(meter_data.freqest);
 
   // A confirmation read that succeeds serves the scheduled read its scan held up.
-  if (confirmation && g_pendingScheduledReadDateKey != -1)
+  if (ReadOutcome::confirmationServesScheduledRead(confirmation, g_pendingScheduledReadDateKey))
   {
     g_lastScheduledReadDateKey = g_pendingScheduledReadDateKey;
     g_pendingScheduledReadDateKey = -1;
@@ -1083,12 +1075,12 @@ void onScheduled()
   if (g_pendingScheduledReadDateKey != today) g_pendingScheduledReadDateKey = -1;
 
   const bool dueNow = ScheduleManager::isReadingDay(ptm) && timeMatch;
-  if ((dueNow || g_pendingScheduledReadDateKey == today) && today != g_lastScheduledReadDateKey)
+  if (ReadOutcome::scheduledReadDue(dueNow, g_pendingScheduledReadDateKey, today, g_lastScheduledReadDateKey))
   {
     // Check if we're still in cooldown period after failed attempts.
     // Defer without latching the day, remembering the occurrence so the read can
     // still fire once the cooldown clears, even past the scheduled minute.
-    if (g_inCooldown && (millis() - lastFailedAttempt) < RETRY_COOLDOWN)
+    if (ReadOutcome::cooldownActive(g_inCooldown, millis(), lastFailedAttempt, RETRY_COOLDOWN))
     {
       // This branch re-runs every 500 ms until the cooldown ends, so report it once a day.
       static int s_cooldownReportedDateKey = -1;
@@ -1119,7 +1111,7 @@ void onScheduled()
     // defers it too: it serves this occurrence if it succeeds. So does a read that
     // is still retrying, such as a manual read in the seconds before a queued
     // confirmation read: reading here would reset its retry count mid-sequence.
-    if (FrequencyManager::isScanInProgress() || g_confirmationQueued || _retry > 0)
+    if (ReadOutcome::deferScheduledRead(FrequencyManager::isScanInProgress(), g_confirmationQueued, _retry))
     {
       g_pendingScheduledReadDateKey = today;
       executeDelayed(500, onScheduled);
@@ -2484,13 +2476,9 @@ void loop()
       g_scanActive = false;
       publishFrequencyOffsetToMqtt();
       publishTunedFrequencyToMqtt();
-      // A scan started by a failed read still owes that reading once it has verified a
-      // tuning, even when that tuning is the one already stored: a meter that went quiet
-      // and came back on the same frequency would otherwise wait out the whole cooldown.
-      // Any other scan that changed the tuning reads once to confirm it.
-      const bool owed = g_scanRetryRead ? !g_postScanReadAttempted
-                                        : FrequencyManager::getOffset() != g_offsetBeforeScan;
-      if (owed && FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found)
+      if (ReadOutcome::postScanReadOwed(g_scanRetryRead, g_postScanReadAttempted, FrequencyManager::getOffset(),
+                                        g_offsetBeforeScan,
+                                        FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found))
       {
         if (g_scanRetryRead) g_postScanReadAttempted = true;
         g_confirmingRecovery = g_scanRetryRead;
