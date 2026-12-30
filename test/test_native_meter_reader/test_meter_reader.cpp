@@ -1919,12 +1919,47 @@ void test_auto_align_keeps_the_read_time_when_the_wake_window_is_empty(void)
 
     TEST_ASSERT_EQUAL(1, (int)g_publisher.readings.size());
     TEST_ASSERT_TRUE(g_publisher.readingTimes.empty());
+    // Equal hours are not the wrong way round (#247): the window is still worked out.
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.wakeWindows.size());
 }
 
 void test_wake_hours_the_wrong_way_round_are_not_used_for_scheduling(void)
 {
     // Opening after closing breaks protocol 6.1 (#247). The reading still counts,
-    // but those hours must not move the read time or give a wake window.
+    // but those hours must not move the read time or replace the wake window.
+    g_config.schedule = "Monday-Friday";
+    g_config.readHourUTC = 10;
+    g_config.readMinuteUTC = 0;
+    g_config.autoAlign = true;
+    fakeRadio().responses.push_back(FakeRadio::success()); // wake hours 8 to 18
+
+    MeterReader reader = makeReader();
+    g_time.setUtc(2025, 6, 10, 10, 0, 0);
+    nativeClockAdvance(1000);
+    reader.loop();
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readings.size());
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readingTimes.size());
+    TEST_ASSERT_EQUAL_STRING("08:00", g_publisher.readingTimes.back().c_str());
+
+    // The next day's read, now at 08:00, gets the hours the wrong way round.
+    tmeter_data reply = FakeRadio::success();
+    reply.time_start = 18;
+    reply.time_end = 6;
+    fakeRadio().responses.push_back(reply);
+    g_time.setUtc(2025, 6, 11, 8, 0, 0);
+    nativeClockAdvance(86400000UL);
+    reader.loop();
+
+    TEST_ASSERT_EQUAL(2, (int)g_publisher.readings.size());
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readingTimes.size()); // not aligned again
+    TEST_ASSERT_FALSE(g_publisher.wakeWindows.empty());
+    TEST_ASSERT_EQUAL(8 * 60, g_publisher.wakeWindows.back().window.wakeLocalMinute);
+    TEST_ASSERT_EQUAL(18 * 60, g_publisher.wakeWindows.back().window.sleepLocalMinute);
+}
+
+void test_wake_hours_the_wrong_way_round_on_the_first_read_give_no_window(void)
+{
+    // With no earlier window there is nothing to keep: no window and no alignment.
     g_config.schedule = "Monday-Friday";
     g_config.readHourUTC = 10;
     g_config.readMinuteUTC = 0;
