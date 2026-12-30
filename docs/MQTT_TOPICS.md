@@ -21,9 +21,9 @@ With Home Assistant discovery enabled (`ENABLE_HA_DISCOVERY 1`, the default), ev
 | `Time End`   | `time_end`        | Radio sleep time, `HH:MM` on the meter's own clock.         |
 | `Timestamp`  | `timestamp`       | ISO 8601 timestamp of the last reading.                     |
 | `Meter Time` | `meter_time`      | The meter's own real-time clock, decoded from the frame.    |
-| `Meter ID`   | `meter_type`      | The meter's ID, for example `20LA092331`. See below.        |
+| `Meter ID`   | `meter_type`      | The meter's ID, for example `99XX123456`. See below.        |
 
-`Meter ID` was called `Meter Type` before v3.8.0 and showed the ID backwards (`133290AL02`). Its topic and unique ID are unchanged, so Home Assistant keeps the same entity, but the value changes once on upgrade: update any automation that matches the old text.
+`Meter ID` was called `Meter Type` before v3.8.0 and showed the ID backwards (`654321XX99`). Its topic and unique ID are unchanged, so Home Assistant keeps the same entity, but the value changes once on upgrade: update any automation that matches the old text.
 
 Two more topics have no entity of their own:
 

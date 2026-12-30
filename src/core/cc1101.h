@@ -384,7 +384,7 @@ struct tmeter_data
   uint32_t history[13];   // Monthly indexes in pulses (13 months), index 0 = oldest, 12 = most recent; 0 = not recorded
   bool history_available; // True if historical data was successfully extracted
   char meter_time[32];    // Meter real-time clock "YYYY-MM-DD HH:MM:SS" (empty if not decoded)
-  char meter_type[12];    // Meter ID read the right way round, e.g. "20LA092331" (empty if not decoded)
+  char meter_type[12];    // Meter ID read the right way round, e.g. "99XX123456" (empty if not decoded)
   uint16_t diagnostic_word; // Alarm and status flags (bytes 22 and 23); see RadianDiagnosticFlag
   uint16_t leak_threshold;  // Leak threshold in pulses per hour; 0 turns leak detection off
   bool battery_past_life;   // The meter sent 0xFF for its battery: past its expected life

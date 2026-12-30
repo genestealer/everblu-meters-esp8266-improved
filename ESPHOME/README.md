@@ -595,7 +595,7 @@ EverbluMeterComponent (ESPHome)
 - **meter_serial_sensor** - Parsed serial section from `meter_code`
 - **meter_year_sensor** - Parsed year (`YY`) from `meter_code`
 - **meter_clock_sensor** - The meter's own real-time clock, decoded from the frame (`YYYY-MM-DD HH:MM:SS`)
-- **meter_model_sensor** - The meter's ID, for example `20LA092331`. Read the right way round since v3.8.0; earlier versions showed it backwards, so the value changes once on upgrade
+- **meter_model_sensor** - The meter's ID, for example `99XX123456`. Read the right way round since v3.8.0; earlier versions showed it backwards, so the value changes once on upgrade
 - **wake_time_local** / **sleep_time_local** - The meter's wake window corrected for its clock error, as local `HH:MM` (diagnostic)
 - **next_wake_time** / **next_sleep_time** - Next time the meter starts / stops answering, as timestamps (diagnostic). Rolled forward as soon as they pass
 - **reading_schedule_sensor** - Active reading schedule

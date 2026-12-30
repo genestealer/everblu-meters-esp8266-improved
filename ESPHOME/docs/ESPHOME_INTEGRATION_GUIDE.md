@@ -359,7 +359,7 @@ The other flags in the same field (module state, an option flag, fixed-network s
 
 `pulse_value` has 4 decimals so the smallest pulse value shows; set `accuracy_decimals: 0` if your meter is at 1 L per pulse or more.
 
-The meter ID itself (for example `20LA092331`) is on the existing `meter_model_sensor` (named "Meter Type" in the examples). It has been read the right way round since v3.8.0; before that it showed the ID backwards (`133290AL02`), so its value changes once on upgrade. An ID holding a byte above `0x7E` or a control character other than NUL padding is not published. Keep the sensor's `name:` as it is: ESPHome builds the Home Assistant entity's ID from the name, so renaming it creates a new entity.
+The meter ID itself (for example `99XX123456`) is on the existing `meter_model_sensor` (named "Meter Type" in the examples). It has been read the right way round since v3.8.0; before that it showed the ID backwards (`654321XX99`), so its value changes once on upgrade. An ID holding a byte above `0x7E` or a control character other than NUL padding is not published. Keep the sensor's `name:` as it is: ESPHome builds the Home Assistant entity's ID from the name, so renaming it creates a new entity.
 
 ```yaml
 everblu_meter:
