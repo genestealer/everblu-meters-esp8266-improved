@@ -189,7 +189,7 @@ private:
     static esphome::text_sensor::TextSensor *version_sensor_;
     esphome::text_sensor::TextSensor *meter_serial_sensor_{nullptr};
     esphome::text_sensor::TextSensor *meter_year_sensor_{nullptr};
-    // Per-read meter-reported fields (clock and type/identifier from the frame).
+    // Per-read meter-reported fields (clock and meter ID from the frame).
     esphome::text_sensor::TextSensor *meter_clock_sensor_{nullptr};
     esphome::text_sensor::TextSensor *meter_model_sensor_{nullptr};
     // Wake window corrected for the meter's clock error (see MeterClock).

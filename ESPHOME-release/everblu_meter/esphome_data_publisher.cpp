@@ -96,7 +96,7 @@ void ESPHomeDataPublisher::publishMeterReading(const tmeter_data &data, const ch
         timestamp_sensor_->publish_state(timestamp);
     }
 
-    // Meter's own real-time clock and type/identifier string (decoded from the
+    // Meter's own real-time clock and meter ID (decoded from the
     // frame). Only published when present so an unset clock stays "unknown".
     if (meter_clock_sensor_ && data.meter_time[0] != '\0')
     {

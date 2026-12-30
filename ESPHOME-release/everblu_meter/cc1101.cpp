@@ -1367,25 +1367,6 @@ struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size)
   data.has_pulse_value = primary.has_pulse_value;
   data.history_available = primary.history_available;
 
-  // Meter real-time clock and identifier string, decoded per the RADIAN
-  // reference field map (display_meter_report). Logged for diagnostics; these
-  // extras never gate acceptance of the reading.
-  if (primary.clock_valid)
-  {
-    echo_debug(debug_out,
-               "[CC1101] Meter clock %02u/%02u/20%02u %02u:%02u:%02u type='%s'\n",
-               primary.clock_day, primary.clock_month, primary.clock_year,
-               primary.clock_hour, primary.clock_minute, primary.clock_second,
-               primary.meter_type);
-    snprintf(data.meter_time, sizeof(data.meter_time), "20%02u-%02u-%02u %02u:%02u:%02u",
-             primary.clock_year, primary.clock_month, primary.clock_day,
-             primary.clock_hour, primary.clock_minute, primary.clock_second);
-  }
-  else if (primary.clock_unset)
-  {
-    LOG_W("everblu_meter", "[METER] Meter clock not set (year 0, weekday 0): wake window not corrected for clock error");
-  }
-
   // Alarms, leak, backflow and the meter ID (#197). Never gates the reading.
   // meter_type carries the meter ID read the right way round (protocol 6.4);
   // before #197 it held bytes 32 to 42 read forwards.
@@ -1398,6 +1379,25 @@ struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size)
   data.has_tail = status.has_tail;
   data.leak_days = status.leak_days;
   data.backflow_index = status.backflow_index;
+
+  // Meter real-time clock, decoded per the RADIAN reference field map
+  // (display_meter_report), logged with the meter ID for diagnostics. These
+  // extras never gate acceptance of the reading.
+  if (primary.clock_valid)
+  {
+    echo_debug(debug_out,
+               "[CC1101] Meter clock %02u/%02u/20%02u %02u:%02u:%02u id='%s'\n",
+               primary.clock_day, primary.clock_month, primary.clock_year,
+               primary.clock_hour, primary.clock_minute, primary.clock_second,
+               data.meter_type);
+    snprintf(data.meter_time, sizeof(data.meter_time), "20%02u-%02u-%02u %02u:%02u:%02u",
+             primary.clock_year, primary.clock_month, primary.clock_day,
+             primary.clock_hour, primary.clock_minute, primary.clock_second);
+  }
+  else if (primary.clock_unset)
+  {
+    LOG_W("everblu_meter", "[METER] Meter clock not set (year 0, weekday 0): wake window not corrected for clock error");
+  }
 
   // Extract extended data if buffer is large enough
   if (size >= radian_field_end(radian_40_field(Radian40Field::InterrogationCounter)))

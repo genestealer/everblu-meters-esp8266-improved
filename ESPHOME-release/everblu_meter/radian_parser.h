@@ -198,8 +198,8 @@ struct radian_primary_data
     bool clock_unset; // year 0 with weekday 0: never set (section 6.4); clock_valid is then false
 
     // Bytes [32..42] of the frame read forwards, as the firmware read the meter
-    // ID before #197; only the debug log uses it now. The published meter ID
-    // comes from radian_parse_reply_status(). Empty when the bytes are not printable.
+    // ID before #197. Nothing in the firmware publishes or logs it now; the
+    // meter ID comes from radian_parse_reply_status(). Empty when not printable.
     char meter_type[12]; // up to 11 printable chars + NUL
 };
 
