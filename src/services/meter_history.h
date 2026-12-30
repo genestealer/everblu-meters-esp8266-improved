@@ -141,18 +141,23 @@ public:
     static bool isHistoryValid(const uint32_t history[13]);
 
     /**
-     * @brief Count valid history entries
+     * @brief Count recorded history entries
      *
-     * Counts consecutive non-zero entries from start of history array.
+     * Counts the non-zero entries. A monthly index of 0 is a month the meter did
+     * not record (for example before the module was fitted), so it is skipped
+     * wherever the history is used.
      *
      * @param history Array of 13 uint32_t values
-     * @return Number of valid entries (0-13)
+     * @return Number of recorded entries (0-13)
      */
     static int countValidMonths(const uint32_t history[13]);
 
 private:
     // Helper: Calculate usage between two meter readings (with underflow protection)
     static uint32_t calculateUsage(uint32_t current, uint32_t previous);
+
+    // Helper: copy the recorded (non-zero) months to @p recorded, oldest first; returns their number
+    static int recordedMonths(const uint32_t history[13], uint32_t recorded[13]);
 
     // Private constructor - static-only class
     MeterHistory() = delete;

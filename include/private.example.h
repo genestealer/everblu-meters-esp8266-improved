@@ -128,17 +128,17 @@
 
 // Gas meter volume divisor (only used when METER_TYPE is "gas")
 //
-// The RADIAN protocol transmits meter readings in liters (L). For gas meters,
-// this divisor converts liters to cubic meters (m³).
+// Leave this commented out: the firmware then reads the meter's pulse value
+// (litres per pulse) from each reading and publishes m³ from it.
 //
-// Default: 100 (equivalent to 0.01 m³ per unit)
+// Set it only to override the meter, for example if the published volume is
+// out by a factor of ten. The volume in m³ is then the meter's index divided
+// by this number:
+//   - 100: 10 L per pulse (0.01 m³)
+//   - 1000: 1 L per pulse (0.001 m³)
+// A warning is logged once if it differs from the meter's pulse value.
 //
-// If your readings seem incorrect, verify your meter's pulse weight and adjust
-// this divisor accordingly:
-//   - 100: 0.01 m³ per unit (typical for modern gas meters)
-//   - 1000: 0.001 m³ per unit (0.1 L per unit)
-//
-#define GAS_VOLUME_DIVISOR 100
+// #define GAS_VOLUME_DIVISOR 100
 
 // ============================================================================
 // RADIO / CC1101 CONFIGURATION

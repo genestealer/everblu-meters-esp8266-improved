@@ -32,6 +32,7 @@ public:
     virtual uint8_t getMeterYear() const = 0;
     virtual uint32_t getMeterSerial() const = 0;
     virtual bool isMeterGas() const = 0;
+    // Gas divisor (index / divisor = m³); 0 when not configured, so the meter's pulse value is used
     virtual int getGasVolumeDivisor() const = 0;
 
     // RF configuration

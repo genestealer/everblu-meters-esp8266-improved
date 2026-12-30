@@ -570,8 +570,12 @@ void EverbluMeterComponent::dump_config() {
   ESP_LOGCONFIG(TAG, "  SPI Link Self-Test: %s", spi_selftest);
   if (this->gdo2_pin_ != nullptr)
     ESP_LOGCONFIG(TAG, "    GDO2 mode: HW FIFO threshold, TX+RX dynamic");
-  if (this->is_gas_)
-    ESP_LOGCONFIG(TAG, "  Gas Volume Divisor: %d", this->gas_volume_divisor_);
+  if (this->is_gas_) {
+    if (this->gas_volume_divisor_ > 0)
+      ESP_LOGCONFIG(TAG, "  Gas Volume Divisor: %d (overrides the meter's pulse value)", this->gas_volume_divisor_);
+    else
+      ESP_LOGCONFIG(TAG, "  Gas Volume Divisor: from the meter's pulse value");
+  }
 
   ESP_LOGCONFIG(TAG, "  Sensors:");
   LOG_SENSOR("    ", "Volume", this->volume_sensor_);

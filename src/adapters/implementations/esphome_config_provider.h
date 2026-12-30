@@ -81,7 +81,7 @@ private:
     uint8_t meter_year_{0};
     uint32_t meter_serial_{0};
     bool is_gas_{false};
-    int gas_volume_divisor_{100};
+    int gas_volume_divisor_{0}; // 0: not set, use the meter's pulse value
 
     // RF configuration
     float frequency_{433.82f};

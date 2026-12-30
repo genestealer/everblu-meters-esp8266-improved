@@ -11,7 +11,7 @@ With Home Assistant discovery enabled (`ENABLE_HA_DISCOVERY 1`, the default), ev
 | Sensor       | Topic suffix      | Description                                                 |
 | ------------ | ----------------- | ----------------------------------------------------------- |
 | `Liters`     | `liters`          | Total usage in litres, or m³ for a gas meter.               |
-| `Battery`    | `battery`         | Remaining battery life in months.                           |
+| `Battery`    | `battery`         | Battery life left in months; 0 once past its expected life. |
 | `Counter`    | `counter`         | Times the meter has been read. Wraps from 255 to 0.         |
 | `RSSI (dBm)` | `rssi_dbm`        | Signal strength of the meter's reply, in dBm.               |
 | `RSSI (%)`   | `rssi_percentage` | The same value as a percentage. See the note below.         |
@@ -26,7 +26,7 @@ With Home Assistant discovery enabled (`ENABLE_HA_DISCOVERY 1`, the default), ev
 Two more topics have no entity of their own:
 
 - `liters_attributes` holds the monthly history that Home Assistant attaches to `Liters` as attributes. See [HISTORICAL_DATA.md](HISTORICAL_DATA.md).
-- `json` carries the whole reading as one document, for templates.
+- `json` carries the whole reading as one document, for templates. Its `liters` field is the meter's index in pulses, not scaled by the pulse value or the gas divisor.
 
 `RSSI (%)` is for display only. It maps -120 to -40 dBm onto 0-100% so Home Assistant can draw a signal bar; the end points have no physical meaning. Judge link quality from the dBm and LQI values. The ESPHome `rssi_percentage` sensor and the device log use the same scale.
 

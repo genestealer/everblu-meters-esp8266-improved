@@ -70,7 +70,9 @@ bool radian_parse_primary_data(const uint8_t *decoded_buffer, size_t size, struc
     constexpr RadianField WATCHDOG = radian_40_field(Radian40Field::WatchdogCounter);
     constexpr RadianField OPENING = radian_40_field(Radian40Field::OpeningHour);
     constexpr RadianField CLOSING = radian_40_field(Radian40Field::ClosingHour);
+    constexpr RadianField PULSE = radian_40_field(Radian40Field::PulseValue);
     constexpr RadianField COUNTER = radian_40_field(Radian40Field::InterrogationCounter);
+    static_assert(radian_field_end(PULSE) <= radian_field_end(COUNTER), "pulse value read with the counter");
 
     if (out == NULL)
     {
@@ -86,7 +88,8 @@ bool radian_parse_primary_data(const uint8_t *decoded_buffer, size_t size, struc
 
     out->volume = radian_read_uint(decoded_buffer, INDEX);
 
-    if (out->volume == 0 || out->volume == 0xFFFFFFFFUL)
+    // An index of 0 is a reading (a new or reset meter, protocol section 10).
+    if (out->volume == 0xFFFFFFFFUL)
     {
         memset(out, 0, sizeof(*out));
         return false;
@@ -100,13 +103,15 @@ bool radian_parse_primary_data(const uint8_t *decoded_buffer, size_t size, struc
         return false;
     }
 
-    // Battery, wake hours and read counter only when all of them were decoded.
+    // Battery, wake hours, pulse value and read counter only when all of them were decoded.
     if (size >= radian_field_end(COUNTER))
     {
         out->reads_counter = (uint8_t)radian_read_uint(decoded_buffer, COUNTER);
         out->battery_left = (uint8_t)radian_read_uint(decoded_buffer, BATTERY);
         out->time_start = (uint8_t)radian_read_uint(decoded_buffer, OPENING);
         out->time_end = (uint8_t)radian_read_uint(decoded_buffer, CLOSING);
+        out->pulse_value = (uint8_t)radian_read_uint(decoded_buffer, PULSE);
+        out->has_pulse_value = true;
 
         if (out->time_start > 23 || out->time_end > 23)
         {
@@ -193,11 +198,91 @@ int radian_parse_monthly_history(const uint8_t *decoded_buffer, size_t size,
     return (int)months;
 }
 
+bool radian_reply_is_from_meter(const uint8_t *decoded_buffer, size_t size,
+                                uint8_t meter_year, uint32_t meter_serial)
+{
+    constexpr RadianField CONTROL = radian_40_field(Radian40Field::Control);
+    constexpr RadianField READER = radian_40_field(Radian40Field::ReaderAddress);
+    constexpr RadianField METER = radian_40_field(Radian40Field::MeterAddress);
+
+    if (decoded_buffer == NULL || size < radian_field_end(METER))
+    {
+        return false;
+    }
+    if (decoded_buffer[CONTROL.offset] != RADIAN_CONTROL_DATA)
+    {
+        return false;
+    }
+
+    // The meter echoes the reader address our request carries (section 2.3).
+    const uint8_t *reader = decoded_buffer + READER.offset;
+    if (reader[0] != 0x00 || reader[1] != 0x45 || reader[2] != 0x20 ||
+        reader[3] != 0x0A || reader[4] != 0x50 || reader[5] != 0x14)
+    {
+        return false;
+    }
+
+    // Year, then the serial big-endian (section 2.1).
+    const uint8_t *meter = decoded_buffer + METER.offset;
+    return meter[2] == meter_year &&
+           meter[3] == (uint8_t)(meter_serial >> 16) &&
+           meter[4] == (uint8_t)(meter_serial >> 8) &&
+           meter[5] == (uint8_t)meter_serial;
+}
+
+bool radian_pulse_weight_exponent(uint8_t code, int8_t *exponent)
+{
+    if (code <= 7)
+    {
+        *exponent = (int8_t)code - 4;
+        return true;
+    }
+    if (code >= 11 && code <= 18)
+    {
+        *exponent = (int8_t)code - 15;
+        return true;
+    }
+    return false;
+}
+
+int radian_recorded_months(const uint32_t *history, int months,
+                           uint32_t recorded[RADIAN_40_HISTORY_MONTHS])
+{
+    memset(recorded, 0, RADIAN_40_HISTORY_MONTHS * sizeof(recorded[0]));
+    if (history == NULL)
+    {
+        return 0;
+    }
+    if (months > (int)RADIAN_40_HISTORY_MONTHS)
+    {
+        months = (int)RADIAN_40_HISTORY_MONTHS;
+    }
+
+    int count = 0;
+    for (int i = 0; i < months; i++)
+    {
+        if (history[i] != 0)
+        {
+            recorded[count++] = history[i];
+        }
+    }
+    return count;
+}
+
 bool radian_reading_within_history_bounds(uint32_t volume, const uint32_t *history,
                                           int num_months, uint32_t spike_factor)
 {
     // Insufficient data to judge: accept the reading.
-    if (history == NULL || num_months < 2 || spike_factor == 0)
+    if (history == NULL || spike_factor == 0)
+    {
+        return true;
+    }
+
+    // Months recorded as 0 were not recorded: a step up from them is not usage.
+    uint32_t recorded[RADIAN_40_HISTORY_MONTHS];
+    num_months = radian_recorded_months(history, num_months, recorded);
+    history = recorded;
+    if (num_months < 2)
     {
         return true;
     }

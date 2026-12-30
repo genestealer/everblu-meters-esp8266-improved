@@ -247,7 +247,7 @@ timezone_offset: -420  # US Pacific PDT (UTC-7) - Summer
 
 | Parameter            | Type | Default | Description                                 |
 | -------------------- | ---- | ------- | ------------------------------------------- |
-| `gas_volume_divisor` | int  | `100`   | Volume divisor for gas meters (100 or 1000) |
+| `gas_volume_divisor` | int  | unset   | Gas override; unset uses the pulse value    |
 
 ### Finding Your Meter Information
 
@@ -380,7 +380,7 @@ Minimal configuration for gas meter:
 everblu_meter:
   meter_code: "22-8765432-000"
   meter_type: gas
-  gas_volume_divisor: 100
+  # gas_volume_divisor: 100  # Optional: overrides the meter's pulse value
   time_id: ha_time
 
   volume:

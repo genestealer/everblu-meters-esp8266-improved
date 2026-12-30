@@ -263,6 +263,7 @@ private:
     unsigned long m_lastFailedAttempt;
     unsigned long m_nextRetryTime;
     bool m_autoScanAfterFailureDone;  // Guards the failure-recovery frequency scan to once per failure streak
+    bool m_gasDivisorWarningLogged{false}; // gas_volume_divisor disagreeing with the meter is logged once
     bool m_postScanReadPending = false;   // A scan verified a tuning and loop() owes one confirmation read
     bool m_postScanConfirmRead = false;   // The read in flight is that confirmation, so a miss is final
     bool m_scanIsRecovery = false;        // The latest scan followed a failed read, so it owes that reading

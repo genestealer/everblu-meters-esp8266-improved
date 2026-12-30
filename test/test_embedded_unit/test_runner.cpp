@@ -76,6 +76,10 @@ void test_meter_summary_ignores_a_null_reading(void);
 void test_meter_summary_falls_back_to_the_default_gas_divisor(void);
 void test_meter_summary_reports_litres_for_a_water_meter(void);
 void test_meter_summary_clamps_an_out_of_range_time_window(void);
+void test_water_volume_follows_the_pulse_value(void);
+void test_gas_volume_follows_the_pulse_value_unless_a_divisor_is_set(void);
+void test_a_configured_gas_divisor_is_flagged_when_the_meter_disagrees(void);
+void test_meter_summary_uses_the_pulse_value(void);
 void test_echo_debug_is_silent_when_the_caller_disables_it(void);
 void test_echo_debug_is_silent_inside_a_quiet_guard(void);
 void test_echo_debug_colourises_a_recognised_tag(void);
@@ -103,6 +107,7 @@ void test_history_json_compact_full_thirteen_under_255(void);
 void test_history_json_compact_single_month(void);
 void test_history_json_compact_null_buffer(void);
 void test_history_json_compact_rejects_undersized_buffer(void);
+void test_history_skips_months_that_were_not_recorded(void);
 
 // --- test_hex_dump.cpp ---
 void test_hex_dump_handles_a_full_radian_frame(void);
@@ -191,6 +196,10 @@ int main(int argc, char **argv)
     RUN_TEST(test_meter_summary_falls_back_to_the_default_gas_divisor);
     RUN_TEST(test_meter_summary_reports_litres_for_a_water_meter);
     RUN_TEST(test_meter_summary_clamps_an_out_of_range_time_window);
+    RUN_TEST(test_water_volume_follows_the_pulse_value);
+    RUN_TEST(test_gas_volume_follows_the_pulse_value_unless_a_divisor_is_set);
+    RUN_TEST(test_a_configured_gas_divisor_is_flagged_when_the_meter_disagrees);
+    RUN_TEST(test_meter_summary_uses_the_pulse_value);
     RUN_TEST(test_echo_debug_is_silent_when_the_caller_disables_it);
     RUN_TEST(test_echo_debug_is_silent_inside_a_quiet_guard);
     RUN_TEST(test_echo_debug_colourises_a_recognised_tag);
@@ -217,6 +226,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_history_json_compact_single_month);
     RUN_TEST(test_history_json_compact_null_buffer);
     RUN_TEST(test_history_json_compact_rejects_undersized_buffer);
+    RUN_TEST(test_history_skips_months_that_were_not_recorded);
 
     RUN_TEST(test_hex_dump_handles_a_full_radian_frame);
     RUN_TEST(test_hex_dump_handles_an_oversized_buffer);

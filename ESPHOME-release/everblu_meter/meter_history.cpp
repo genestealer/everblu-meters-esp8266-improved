@@ -5,6 +5,7 @@
 
 #include "meter_history.h"
 #include "logging.h"
+#include "radian_parser.h"
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -40,13 +41,13 @@ namespace
     }
 }
 
-HistoryStats MeterHistory::calculateStats(const uint32_t history[13], uint32_t currentVolume)
+HistoryStats MeterHistory::calculateStats(const uint32_t rawHistory[13], uint32_t currentVolume)
 {
     HistoryStats stats = {};
     stats.currentVolume = currentVolume;
 
-    // Count valid months
-    stats.monthCount = countValidMonths(history);
+    uint32_t history[13];
+    stats.monthCount = recordedMonths(rawHistory, history);
 
     if (stats.monthCount == 0)
     {
@@ -88,7 +89,7 @@ HistoryStats MeterHistory::calculateStats(const uint32_t history[13], uint32_t c
     return stats;
 }
 
-int MeterHistory::generateHistoryJson(const uint32_t history[13], uint32_t currentVolume,
+int MeterHistory::generateHistoryJson(const uint32_t rawHistory[13], uint32_t currentVolume,
                                       char *outputBuffer, int bufferSize)
 {
     if (!outputBuffer || bufferSize <= 1)
@@ -98,7 +99,8 @@ int MeterHistory::generateHistoryJson(const uint32_t history[13], uint32_t curre
 
     outputBuffer[0] = '\0';
 
-    const int monthCount = countValidMonths(history);
+    uint32_t history[13];
+    const int monthCount = recordedMonths(rawHistory, history);
     if (monthCount == 0)
     {
         return 0; // No valid history
@@ -146,7 +148,7 @@ int MeterHistory::generateHistoryJson(const uint32_t history[13], uint32_t curre
     return pos;
 }
 
-int MeterHistory::generateHistoryJsonCompact(const uint32_t history[13], uint32_t currentVolume,
+int MeterHistory::generateHistoryJsonCompact(const uint32_t rawHistory[13], uint32_t currentVolume,
                                              char *outputBuffer, int bufferSize)
 {
     if (!outputBuffer || bufferSize <= 1)
@@ -158,7 +160,8 @@ int MeterHistory::generateHistoryJsonCompact(const uint32_t history[13], uint32_
 
     // Unlike generateHistoryJson(), an empty history is not an error here: emit a
     // valid empty document so Home Assistant always receives a parseable state.
-    const int monthCount = countValidMonths(history);
+    uint32_t history[13];
+    const int monthCount = recordedMonths(rawHistory, history);
 
     int pos = 0;
     bool ok = appendFormatted(outputBuffer, bufferSize, pos, "{\"monthly_usage\":[");
@@ -212,10 +215,11 @@ void MeterHistory::getMonthLabel(int monthIndex, int totalMonths, char *outputBu
     }
 }
 
-void MeterHistory::printToSerial(const uint32_t history[13], uint32_t currentVolume,
+void MeterHistory::printToSerial(const uint32_t rawHistory[13], uint32_t currentVolume,
                                  const char *headerPrefix)
 {
-    int monthCount = countValidMonths(history);
+    uint32_t history[13];
+    const int monthCount = recordedMonths(rawHistory, history);
 
     if (monthCount == 0)
     {
@@ -266,23 +270,15 @@ bool MeterHistory::isHistoryValid(const uint32_t history[13])
 
 int MeterHistory::countValidMonths(const uint32_t history[13])
 {
-    if (!history)
-    {
-        return 0;
-    }
+    uint32_t recorded[13];
+    return recordedMonths(history, recorded);
+}
 
-    // A zero entry marks the end of the stored history. Meter volume is a
-    // cumulative counter, so an operational meter never legitimately reports 0,
-    // which makes 0 usable as the "no more data" sentinel.
-    for (int i = 0; i < 13; i++)
-    {
-        if (history[i] == 0)
-        {
-            return i;
-        }
-    }
-
-    return 13;
+int MeterHistory::recordedMonths(const uint32_t history[13], uint32_t recorded[13])
+{
+    // A monthly index of 0 is a month the meter did not record, for example
+    // before the module was fitted (RADIAN_READ_PROTOCOL.md 6.4, section 10).
+    return radian_recorded_months(history, 13, recorded);
 }
 
 uint32_t MeterHistory::calculateUsage(uint32_t current, uint32_t previous)

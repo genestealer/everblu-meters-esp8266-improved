@@ -225,7 +225,7 @@ Press **Diagnostic Report** first. It shows the pins, an SPI self-test and key r
 | Radio State `unavailable`                                 | Check power (3.3V) and the SPI wiring.                                                |
 | "No ACK frame received" / "No data frame received"        | Check `METER_CODE`, try during working hours, move closer, then try a Frequency Scan. |
 | Every frame fails CRC, RSSI above -50 dBm                 | Too close to the meter. Move it 1-2 m away, or set RX attenuation.                    |
-| Volume is 0, tiny or jumps around                         | Turn on `DEBUG_CC1101` / `debug_cc1101` and follow the corrupted readings guide.      |
+| Volume is tiny or jumps around                            | Turn on `DEBUG_CC1101` / `debug_cc1101` and follow the corrupted readings guide.      |
 | Gas reading out by a factor of 10 or 100                  | Adjust the gas volume divisor.                                                        |
 | Build or validation error mentioning GDO2                 | Configure `GDO2` / `gdo2_pin`, or opt out.                                            |
 

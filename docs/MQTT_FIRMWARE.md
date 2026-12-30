@@ -50,7 +50,7 @@ Copy the code printed **under the barcode** on the meter label, keeping the dash
 
 ### Gas meters
 
-With `METER_TYPE "gas"` the reading is published in m³ with the `gas` device class. The raw count is divided by `GAS_VOLUME_DIVISOR` (default `100`, meaning 0.01 m³ per unit). If the reading is out by a factor of ten, check the pulse weight on the meter label and change the divisor. [GAS_METER_CONFIGURATION.md](GAS_METER_CONFIGURATION.md) explains how the default was worked out.
+With `METER_TYPE "gas"` the reading is published in m³ with the `gas` device class. The firmware works out m³ from the meter's pulse value (litres per pulse), which comes with every reading. `GAS_VOLUME_DIVISOR` is only needed to override it: the index is then divided by that number. A warning is logged once if it differs from the meter. Water meters are scaled by the pulse value too, so a meter at 10 L per pulse is published in litres rather than pulses. [GAS_METER_CONFIGURATION.md](GAS_METER_CONFIGURATION.md) has the details.
 
 | Meter type        | Unit              | Home Assistant device class |
 | ----------------- | ----------------- | --------------------------- |
@@ -114,7 +114,7 @@ All settings go in `include/private.h`. "Example value" is what `private.example
 | -------------------- | ------------------ | ---------- | ---------------------------------------------------- |
 | `METER_CODE`         | `"xx-xxxxxxx-xxx"` | required   | Code under the barcode, with dashes.                 |
 | `METER_TYPE`         | `"water"`          | `"water"`  | `"water"` (litres) or `"gas"` (m³).                  |
-| `GAS_VOLUME_DIVISOR` | `100`              | `100`      | Gas only. Raw units per m³.                          |
+| `GAS_VOLUME_DIVISOR` | commented out      | from meter | Gas only. Overrides the pulse value: index per m³.   |
 
 ### Schedule and time
 

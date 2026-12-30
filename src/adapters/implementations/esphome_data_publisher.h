@@ -194,7 +194,9 @@ private:
     int calculateRssiPercentage(int rssi_dbm) const;
     int calculateLqiPercentage(int lqi) const;
 
-    float volume_divisor_{1.0f};
+    // Volume units: gas meter flag and the configured gas divisor (0 = use the meter's pulse value)
+    bool is_gas_{false};
+    int gas_volume_divisor_{0};
 
     // Cache last volume so history JSON can include current month usage
     uint32_t last_volume_{0};

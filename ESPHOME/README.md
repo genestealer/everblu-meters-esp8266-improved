@@ -291,7 +291,7 @@ esp32:
 | `disable_scheduled_readings` | bool | false   | No       | Skip the automatic scheduled reads. Manual and on-demand reads still work |
 | `initial_read_on_boot` | bool   | false         | No       | Trigger a read immediately after the time component syncs (useful for fast first-boot data; disabled by default to avoid blocking during meter-absent setups)                                                                                |
 | `adaptive_threshold` | int      | 1             | No       | No effect. Adaptive FREQEST tracking is turned off (#179); kept so existing configurations still validate                                                                                          |
-| `gas_volume_divisor` | int      | 100           | No       | Gas divisor (100/1000)                                                                                                                                                                                                                       |
+| `gas_volume_divisor` | int      | unset         | No       | Gas only. Overrides the meter's pulse value: m³ = index / divisor. Leave unset to use the pulse value                                                                                                                                        |
 | `debug_cc1101`       | bool     | false         | No       | Enable hex dump for debugging                                                                                                                                                                                                                |
 | `rx_attenuation`     | int      | 0             | No       | Front-end LNA gain limit for close-mounted installations. Values: `0` (default, no limit), `6`, `12`, `18` (dB, approximate). Increase when `*** NEAR-FIELD SATURATION DETECTED ***` is logged and moving the device further is not practical. |
 | `wakeup_duration`    | duration | 2s            | No       | Wake-up burst sent before each request: `2s`, `2.5s` or `3s`. Set per meter, so meters on one radio can differ. Try a longer burst only for a meter that never answers. |
@@ -502,8 +502,10 @@ The ESPHome component exposes a **history text sensor** containing up to 13 mont
 >
 > If you had a template reading `history.history[-1]` (the newest cumulative
 > snapshot), derive it instead from the `volume` sensor:
-> `volume - current_month_usage` (for gas,
-> `volume - current_month_usage / gas_volume_divisor`). See
+> `volume - current_month_usage`. The history is in pulses, so on a meter not at
+> 1 L per pulse convert `current_month_usage` first: for water multiply it by the
+> litres per pulse, for gas divide it by the divisor (100 for a meter at 10 L per
+> pulse, or your `gas_volume_divisor`). See
 > [ESPHOME_HOME_ASSISTANT_INTEGRATION.md](docs/ESPHOME_HOME_ASSISTANT_INTEGRATION.md)
 > for the updated templates. The full cumulative series is still published in the
 > MQTT (standalone) build, where history is an attribute and has no length limit.
@@ -694,7 +696,7 @@ everblu_meter:
   meter_type: gas
   gdo0_pin: 4
   time_id: ha_time
-  gas_volume_divisor: 100
+  # gas_volume_divisor: 100  # Optional: overrides the meter's pulse value
   debug_cc1101: false  # Optional: Enable hex dump debugging (default: false)
   volume:
     name: "Gas Volume"
@@ -730,7 +732,7 @@ If you're seeing:
 
 - Volume reading as 0, small values, or negative numbers
 - Historical data showing impossible decreases
-- Battery showing as 0 months
+- Battery showing as 0 months on a meter that had months left (0 is also what a battery past its expected life shows)
 
 **Enable hex dump debugging:**
 
@@ -793,7 +795,7 @@ everblu_meter:
 
 ```yaml
 everblu_meter:
-  gas_volume_divisor: 1000  # Try 100 or 1000
+  gas_volume_divisor: 1000  # Only if the meter's pulse value is wrong: try 100 or 1000
 ```
 
 **Incorrect time or timezone:**
