@@ -38,6 +38,7 @@ On ESPHome each is an optional key, so a configuration that uses none of them bu
 ```yaml
 everblu_meter:
   meter_code: "21-1234567-180"
+  # ...your existing settings
   pulse_value:
     name: "Pulse Value"
   leak:
@@ -66,7 +67,7 @@ These come from [#238](https://github.com/genestealer/everblu-meters-esp8266-imp
 
 - **ESPHome no longer loses a scheduled read** when a manual or boot read is still retrying through the scheduled minute. It runs once the retries end.
 - **MQTT: a confirmation read dropped by a scan no longer hides the next failure** from Failed Reads (with `MAX_RETRIES 1`).
-- **ESPHome with several meters**: CC1101 Connected stays off once any meter finds the radio dead, and a Home Assistant reconnect while one meter is between retries shows the radio as Reading, not Idle.
+- **ESPHome with several meters**: CC1101 Connected stays off once any meter finds the radio dead. A Home Assistant reconnect while one meter is between retries shows the radio as Reading, not Idle.
 
 ## Upgrade notes
 
@@ -93,7 +94,7 @@ These come from [#238](https://github.com/genestealer/everblu-meters-esp8266-imp
 
 ## Issues closed
 
-- [#158](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/158) Frequency offset validation range too narrow for meters with larger deviation
+- [#158](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/158) Frequency offset validation range (±100 kHz) too narrow for meters with larger deviation - no way to persist calibration or override base frequency in ESPHome variant
 - [#170](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/170) Valid frame (CRC OK) discarded when water meter reports battery as 0xFF
 - [#194](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/194) Protocol refactor: publish a RADIAN protocol description
 - [#195](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/195) Protocol refactor: field-level frame parser and send allow-list
