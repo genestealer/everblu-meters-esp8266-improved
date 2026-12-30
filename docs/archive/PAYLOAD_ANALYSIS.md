@@ -15,7 +15,7 @@ The byte offsets in the table are confirmed against two independent sources:
 
 ## Complete Payload Map
 
-Example column values are the verified `home_001` capture (volume 768,837 L; meter clock 27/04/2026 09:59:49), except the meter address in bytes [9-13], which is replaced with a made-up one. `home_001` stops after byte 119, so the last two rows are not from it: `0B 00` in [118-121] completes the last history month and `7A 60` in [122-123] is the CRC of another capture, `home_002`.
+Example column values are the verified `home_001` capture (volume 768,837 L; meter clock 27/04/2026 09:59:49), except the meter address in bytes [9-13], which is replaced with a made-up one. `home_001` stops after byte 119, so it supplies only `07 97` of the last history month: `0B 00` in [120-121] is inferred (759,559 L also appears in `home_002`, at [106-109]) and `7A 60` in [122-123] is the CRC of `home_002`, not of the bytes in this table.
 
 | Bytes    | Hex Value (home_001) | Status | Description |
 |----------|----------------------|--------|-------------|
@@ -59,7 +59,7 @@ Example column values are the verified `home_001` capture (volume 768,837 L; met
 | [106-109]| BD 3E 0B 00         | ✓ **DECODED** | Historical volume = 736,957 L |
 | [110-113]| FF 5D 0B 00         | ✓ **DECODED** | Historical volume = 744,959 L |
 | [114-117]| 9A 79 0B 00         | ✓ **DECODED** | Historical volume - 12th month = 752,026 L |
-| [118-121]| 07 97 0B 00         | ✓ **DECODED** | **13th (most recent) history month** = 759,559 L (home_002) |
+| [118-121]| 07 97 0B 00         | ✓ **DECODED** | **13th (most recent) history month** = 759,559 L |
 | [122-123]| 7A 60               | ✓ **DECODED** | **CRC-16/KERMIT** over bytes [0..121] (includes the length byte) |
 
 ## Successfully Decoded Fields
