@@ -125,7 +125,7 @@ void test_meter_code_parse_rejects_serial_over_24bit(void)
 void test_meter_code_parse_rejects_short_serial(void)
 {
     // Fewer than 7 digits is invalid
-    TEST_ASSERT_FALSE(everblu::core::parseMeterCode("20-257750-000", nullptr, nullptr));
+    TEST_ASSERT_FALSE(everblu::core::parseMeterCode("21-123456-000", nullptr, nullptr));
 }
 
 void test_meter_code_check_value_follows_the_protocol(void)

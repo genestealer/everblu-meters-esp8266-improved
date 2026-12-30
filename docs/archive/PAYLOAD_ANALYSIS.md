@@ -11,11 +11,11 @@ The frame length byte advertises **124 bytes** (`0x7C`), and this is the true to
 The byte offsets in the table are confirmed against two independent sources:
 
 - The RADIAN reference implementation `display_meter_report()` from the (archived) radianprotocol.com sources, which prints volume, meter clock, battery, wake/sleep hours, read counter and the identifier string from fixed offsets.
-- The captured `home_001` fixture in [test/fixtures/meter_frames/fixtures.lst](../../test/fixtures/meter_frames/fixtures.lst), whose every byte is reproduced below.
+- The captured `home_001` fixture in [test/fixtures/meter_frames/fixtures.lst](../../test/fixtures/meter_frames/fixtures.lst), whose every byte except the meter address is reproduced below.
 
 ## Complete Payload Map
 
-Example column values are the verified `home_001` capture (volume 768,837 L; meter clock 27/04/2026 09:59:49).
+Example column values are the verified `home_001` capture (volume 768,837 L; meter clock 27/04/2026 09:59:49), except the meter address in bytes [9-13], which is replaced with a made-up one. `home_001` stops after byte 119, so it supplies only `07 97` of the last history month: `0B 00` in [120-121] is inferred (759,559 L also appears in `home_002`, at [106-109]) and `7A 60` in [122-123] is the CRC of `home_002`, not of the bytes in this table.
 
 | Bytes    | Hex Value (home_001) | Status | Description |
 |----------|----------------------|--------|-------------|
@@ -24,7 +24,7 @@ Example column values are the verified `home_001` capture (volume 768,837 L; met
 | [2]      | 00                  | ✓ Known | Spacer (`0x00`) |
 | [3-7]    | 45 20 0A 50 14      | ✓ Known | Receiver address (reader/master) |
 | [8]      | 00                  | ✓ Known | Spacer (`0x00`) |
-| [9-13]   | 45 14 03 EE D6      | ✓ Known | Sender address (meter): `0x45`, year `0x14`=20, serial `03EED6`=257238 |
+| [9-13]   | 45 14 12 D6 87      | ✓ Known | Sender address (meter): `0x45`, year `0x14`=20, serial `12D687`=1234567 |
 | [14]     | 00                  | ✓ Known | Spacer (`0x00`) |
 | [15-17]  | 01 08 00            | ? Unknown | Command/status header |
 | [18-21]  | 45 BB 0B 00         | ✓ **DECODED** | **Current volume (litres)** - uint32 LSB first<br>`0x000BBB45` = 768,837 litres |
@@ -59,7 +59,7 @@ Example column values are the verified `home_001` capture (volume 768,837 L; met
 | [106-109]| BD 3E 0B 00         | ✓ **DECODED** | Historical volume = 736,957 L |
 | [110-113]| FF 5D 0B 00         | ✓ **DECODED** | Historical volume = 744,959 L |
 | [114-117]| 9A 79 0B 00         | ✓ **DECODED** | Historical volume - 12th month = 752,026 L |
-| [118-121]| 07 97 0B 00         | ✓ **DECODED** | **13th (most recent) history month** = 759,559 L (home_002) |
+| [118-121]| 07 97 0B 00         | ✓ **DECODED** | **13th (most recent) history month** = 759,559 L |
 | [122-123]| 7A 60               | ✓ **DECODED** | **CRC-16/KERMIT** over bytes [0..121] (includes the length byte) |
 
 ## Successfully Decoded Fields
@@ -171,9 +171,9 @@ Observed across three meters of the same model (captured together):
 
 | Meter serial | Type string |
 | ------------ | ----------- |
-| 257750       | `133290AL02` |
-| 259301       | `047290AL02` |
-| 259298       | `837290AL02` |
+| 1234567      | `133290AL02` |
+| 8765432      | `047290AL02` |
+| 7654321      | `837290AL02` |
 
 All three share the suffix `290AL02` and differ only in the leading three
 digits. Because these were confirmed to be the same meter model, `290AL02` is

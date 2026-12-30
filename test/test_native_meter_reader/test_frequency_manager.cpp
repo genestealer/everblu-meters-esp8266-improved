@@ -201,20 +201,20 @@ void test_freq_offset_at_the_limit_is_saved(void)
 void test_freq_meter_calibration_carries_over_the_legacy_radio_offset(void)
 {
     StorageAbstraction::saveFloat("freq_offset", 0.140717f, 0xABCD);
-    StorageAbstraction::saveFloat("freq_20_0259301", 0.010f, 0xABCD);
+    StorageAbstraction::saveFloat("freq_22_8765432", 0.010f, 0xABCD);
     beginManager();
 
     FrequencyManager::Calibration upgraded;
-    FrequencyManager::initialiseCalibration(upgraded, BASE_FREQ, "freq_20_0257750");
+    FrequencyManager::initialiseCalibration(upgraded, BASE_FREQ, "freq_21_1234567");
     TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(upgraded));
     TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.140717f, FrequencyManager::getOffset());
-    const FakeStorage::Entry *saved = fakeStorage().find("freq_20_0257750");
+    const FakeStorage::Entry *saved = fakeStorage().find("freq_21_1234567");
     TEST_ASSERT_NOT_NULL(saved);
     TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.140717f, saved->value);
 
     // A meter that already has its own calibration keeps it.
     FrequencyManager::Calibration calibrated;
-    FrequencyManager::initialiseCalibration(calibrated, BASE_FREQ, "freq_20_0259301");
+    FrequencyManager::initialiseCalibration(calibrated, BASE_FREQ, "freq_22_8765432");
     TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(calibrated));
     TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.010f, FrequencyManager::getOffset());
 }
@@ -226,12 +226,12 @@ void test_freq_meter_calibration_carries_over_a_v353_offset_past_150_khz(void)
     beginManager();
 
     FrequencyManager::Calibration upgraded;
-    FrequencyManager::initialiseCalibration(upgraded, BASE_FREQ, "freq_20_0257750");
+    FrequencyManager::initialiseCalibration(upgraded, BASE_FREQ, "freq_21_1234567");
     TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(upgraded));
     TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.180f, FrequencyManager::getOffset());
 
     FrequencyManager::Calibration rebooted;
-    FrequencyManager::initialiseCalibration(rebooted, BASE_FREQ, "freq_20_0257750");
+    FrequencyManager::initialiseCalibration(rebooted, BASE_FREQ, "freq_21_1234567");
     TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(rebooted));
     TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.180f, FrequencyManager::getOffset());
 }
@@ -242,16 +242,16 @@ void test_freq_reset_also_erases_the_legacy_radio_offset(void)
     beginManager();
     {
         FrequencyManager::Calibration calibration;
-        FrequencyManager::initialiseCalibration(calibration, BASE_FREQ, "freq_20_0257750");
+        FrequencyManager::initialiseCalibration(calibration, BASE_FREQ, "freq_21_1234567");
         TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(calibration));
         TEST_ASSERT_TRUE(FrequencyManager::clearCalibration());
     }
     TEST_ASSERT_NULL(fakeStorage().find("freq_offset"));
-    TEST_ASSERT_NULL(fakeStorage().find("freq_20_0257750"));
+    TEST_ASSERT_NULL(fakeStorage().find("freq_21_1234567"));
 
     // After a reboot the reset must stick rather than re-adopt the legacy offset.
     FrequencyManager::Calibration rebooted;
-    FrequencyManager::initialiseCalibration(rebooted, BASE_FREQ, "freq_20_0257750");
+    FrequencyManager::initialiseCalibration(rebooted, BASE_FREQ, "freq_21_1234567");
     TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(rebooted));
     TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.0f, FrequencyManager::getOffset());
 }
@@ -263,7 +263,7 @@ void test_freq_reset_reports_a_refused_legacy_erase(void)
     beginManager();
     fakeStorage().failSaves = true;
     FrequencyManager::Calibration calibration;
-    FrequencyManager::initialiseCalibration(calibration, BASE_FREQ, "freq_20_0257750");
+    FrequencyManager::initialiseCalibration(calibration, BASE_FREQ, "freq_21_1234567");
     TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(calibration));
     fakeStorage().failClears = true;
 
@@ -279,8 +279,8 @@ void test_freq_meter_calibrations_survive_a_reboot_on_esp8266_preferences(void)
     fakeStorage().slotsInUseOrder = true;
     {
         FrequencyManager::Calibration first, second;
-        FrequencyManager::initialiseCalibration(first, BASE_FREQ, "freq_20_0257750");
-        FrequencyManager::initialiseCalibration(second, BASE_FREQ, "freq_20_0259301");
+        FrequencyManager::initialiseCalibration(first, BASE_FREQ, "freq_21_1234567");
+        FrequencyManager::initialiseCalibration(second, BASE_FREQ, "freq_22_8765432");
         TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(first));
         FrequencyManager::saveFrequencyOffset(0.010f);
         TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(second));
@@ -289,8 +289,8 @@ void test_freq_meter_calibrations_survive_a_reboot_on_esp8266_preferences(void)
     fakeStorage().reboot();
 
     FrequencyManager::Calibration first, second;
-    FrequencyManager::initialiseCalibration(first, BASE_FREQ, "freq_20_0257750");
-    FrequencyManager::initialiseCalibration(second, BASE_FREQ, "freq_20_0259301");
+    FrequencyManager::initialiseCalibration(first, BASE_FREQ, "freq_21_1234567");
+    FrequencyManager::initialiseCalibration(second, BASE_FREQ, "freq_22_8765432");
     TEST_ASSERT_TRUE(first.hasStored);
     TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.010f, first.offset);
     TEST_ASSERT_TRUE(second.hasStored);
@@ -306,7 +306,7 @@ void test_freq_legacy_offset_is_adopted_on_esp8266_preferences(void)
     fakeStorage().reboot();
 
     FrequencyManager::Calibration upgraded;
-    FrequencyManager::initialiseCalibration(upgraded, BASE_FREQ, "freq_20_0257750");
+    FrequencyManager::initialiseCalibration(upgraded, BASE_FREQ, "freq_21_1234567");
     TEST_ASSERT_TRUE(upgraded.hasStored);
     TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.140717f, upgraded.offset);
 }
