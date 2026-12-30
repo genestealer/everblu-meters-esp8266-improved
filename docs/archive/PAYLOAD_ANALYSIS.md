@@ -11,11 +11,11 @@ The frame length byte advertises **124 bytes** (`0x7C`), and this is the true to
 The byte offsets in the table are confirmed against two independent sources:
 
 - The RADIAN reference implementation `display_meter_report()` from the (archived) radianprotocol.com sources, which prints volume, meter clock, battery, wake/sleep hours, read counter and the identifier string from fixed offsets.
-- The captured `home_001` fixture in [test/fixtures/meter_frames/fixtures.lst](../../test/fixtures/meter_frames/fixtures.lst), whose every byte is reproduced below.
+- The captured `home_001` fixture in [test/fixtures/meter_frames/fixtures.lst](../../test/fixtures/meter_frames/fixtures.lst), whose every byte except the meter address is reproduced below.
 
 ## Complete Payload Map
 
-Example column values are the verified `home_001` capture (volume 768,837 L; meter clock 27/04/2026 09:59:49).
+Example column values are the verified `home_001` capture (volume 768,837 L; meter clock 27/04/2026 09:59:49), except the meter address in bytes [9-13], which is replaced with a made-up one.
 
 | Bytes    | Hex Value (home_001) | Status | Description |
 |----------|----------------------|--------|-------------|
