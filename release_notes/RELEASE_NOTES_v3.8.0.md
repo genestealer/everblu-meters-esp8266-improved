@@ -92,6 +92,7 @@ These come from [#238](https://github.com/genestealer/everblu-meters-esp8266-imp
 - Replace the maintainer's meter serials in docs and tests with made-up ones by @genestealer in [#252](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/252)
 - Search the whole storable offset range in frequency scans (#233) by @genestealer in [#253](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/253)
 - Fix the v3.8.0 release review findings by @genestealer in [#256](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/256)
+- Test the MQTT build's decisions after a read by @genestealer in [#258](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/258)
 
 ## Issues closed
 

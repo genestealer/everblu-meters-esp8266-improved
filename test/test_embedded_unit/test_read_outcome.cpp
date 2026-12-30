@@ -1,0 +1,221 @@
+/**
+ * @file test_read_outcome.cpp
+ * @brief Tests for the MQTT build's decisions after a read (services/read_outcome.h)
+ *
+ * src/main.cpp itself does not build on the host, so these cover the retry,
+ * cooldown, recovery-scan and scheduled-read decisions it takes from
+ * read_outcome.h. The ESPHome build's MeterReader is tested separately in
+ * test_native_meter_reader.
+ *
+ * Test registration lives in test_runner.cpp.
+ */
+
+#include <unity.h>
+
+#include "services/read_outcome.h"
+
+using ReadOutcome::FailedAttempt;
+using ReadOutcome::FailureDecision;
+
+static const char *const COOLDOWN_STATUS = "Failed after max retries, cooling down for 1 hour";
+
+static FailedAttempt failedAttempt(ReadFailure failure, int retry, int maxRetries)
+{
+    FailedAttempt attempt;
+    attempt.failure = failure;
+    attempt.sequenceFailure = ReadFailure::None;
+    attempt.retry = retry;
+    attempt.maxRetries = maxRetries;
+    attempt.confirmingRecovery = false;
+    attempt.autoScanOnFailureEnabled = true;
+    attempt.autoScanAfterFailureDone = false;
+    return attempt;
+}
+
+// Feeds the same failure back the way onUpdateData() does and counts the attempts.
+static int attemptsUntilGivingUp(ReadFailure failure, int maxRetries)
+{
+    FailedAttempt attempt = failedAttempt(failure, 0, maxRetries);
+    int attempts = 1;
+    while (true)
+    {
+        const FailureDecision decision = ReadOutcome::decideFailure(attempt);
+        if (!decision.retry) return attempts;
+        attempt.sequenceFailure = decision.sequenceFailure;
+        attempt.retry++;
+        attempts++;
+        if (attempts > maxRetries + 1) return attempts;
+    }
+}
+
+void test_read_outcome_send_refused_ends_after_one_attempt(void)
+{
+    const FailureDecision decision = ReadOutcome::decideFailure(failedAttempt(ReadFailure::SendRefused, 0, 5));
+
+    TEST_ASSERT_TRUE(decision.sendRefused);
+    TEST_ASSERT_FALSE(decision.retry);
+    TEST_ASSERT_FALSE(decision.startRecoveryScan);
+    TEST_ASSERT_TRUE(decision.countFailedRead);
+    TEST_ASSERT_EQUAL_INT(1, attemptsUntilGivingUp(ReadFailure::SendRefused, 5));
+}
+
+void test_read_outcome_crc_failure_retries_up_to_max_retries(void)
+{
+    TEST_ASSERT_EQUAL_INT(1, attemptsUntilGivingUp(ReadFailure::CrcFailed, 1));
+    TEST_ASSERT_EQUAL_INT(3, attemptsUntilGivingUp(ReadFailure::CrcFailed, 3));
+
+    TEST_ASSERT_TRUE(ReadOutcome::decideFailure(failedAttempt(ReadFailure::CrcFailed, 1, 3)).retry);
+    TEST_ASSERT_FALSE(ReadOutcome::decideFailure(failedAttempt(ReadFailure::CrcFailed, 2, 3)).retry);
+}
+
+void test_read_outcome_recovery_scan_only_ends_an_enabled_streak_once(void)
+{
+    // Still retrying: no scan yet.
+    TEST_ASSERT_FALSE(ReadOutcome::decideFailure(failedAttempt(ReadFailure::NoReply, 1, 3)).startRecoveryScan);
+
+    // The final attempt of the sequence starts it.
+    FailedAttempt attempt = failedAttempt(ReadFailure::NoReply, 2, 3);
+    TEST_ASSERT_TRUE(ReadOutcome::decideFailure(attempt).startRecoveryScan);
+
+    attempt.autoScanOnFailureEnabled = false;
+    TEST_ASSERT_FALSE(ReadOutcome::decideFailure(attempt).startRecoveryScan);
+
+    attempt.autoScanOnFailureEnabled = true;
+    attempt.autoScanAfterFailureDone = true;
+    TEST_ASSERT_FALSE(ReadOutcome::decideFailure(attempt).startRecoveryScan);
+}
+
+void test_read_outcome_recovery_confirmation_is_not_counted_again(void)
+{
+    // The confirmation read gets one attempt: main.cpp queues it with retry = max - 1.
+    FailedAttempt attempt = failedAttempt(ReadFailure::NoReply, 4, 5);
+    TEST_ASSERT_TRUE(ReadOutcome::decideFailure(attempt).countFailedRead);
+
+    attempt.confirmingRecovery = true;
+    const FailureDecision decision = ReadOutcome::decideFailure(attempt);
+    TEST_ASSERT_FALSE(decision.retry);
+    TEST_ASSERT_FALSE(decision.countFailedRead);
+
+    // A retrying attempt is never counted.
+    TEST_ASSERT_FALSE(ReadOutcome::decideFailure(failedAttempt(ReadFailure::NoReply, 0, 5)).countFailedRead);
+}
+
+void test_read_outcome_start_clears_both_confirmation_flags_together(void)
+{
+    // #238: a scan holding the radio drops the read but still clears both flags.
+    bool queued = true;
+    bool confirming = true;
+    ReadOutcome::ReadStart start = ReadOutcome::startRead(true, queued, confirming);
+    TEST_ASSERT_FALSE(start.proceed);
+    TEST_ASSERT_TRUE(start.confirmation);
+    TEST_ASSERT_TRUE(start.confirmingRecovery);
+    TEST_ASSERT_FALSE(queued);
+    TEST_ASSERT_FALSE(confirming);
+
+    queued = true;
+    confirming = false;
+    start = ReadOutcome::startRead(false, queued, confirming);
+    TEST_ASSERT_TRUE(start.proceed);
+    TEST_ASSERT_TRUE(start.confirmation);
+    TEST_ASSERT_FALSE(start.confirmingRecovery);
+    TEST_ASSERT_FALSE(queued);
+
+    queued = false;
+    confirming = true;
+    start = ReadOutcome::startRead(false, queued, confirming);
+    TEST_ASSERT_FALSE(start.confirmation);
+    TEST_ASSERT_TRUE(start.confirmingRecovery);
+    TEST_ASSERT_FALSE(confirming);
+}
+
+void test_read_outcome_status_text_for_each_outcome(void)
+{
+    char buffer[128];
+    ReadOutcome::formatRetryError(buffer, sizeof(buffer), 1, 5, ReadFailure::CrcFailed);
+    TEST_ASSERT_EQUAL_STRING("Retry 1/5 - Corrupted frame received - failed CRC (weak signal or frequency offset)", buffer);
+
+    // While retrying there is no final text.
+    const FailureDecision retrying = ReadOutcome::decideFailure(failedAttempt(ReadFailure::CrcFailed, 0, 5));
+    TEST_ASSERT_NULL(retrying.lastError);
+    TEST_ASSERT_NULL(retrying.statusMessage);
+
+    const FailureDecision silent = ReadOutcome::decideFailure(failedAttempt(ReadFailure::NoReply, 4, 5));
+    TEST_ASSERT_EQUAL_STRING("No meter response after max retries - check distance and meter Year/Serial",
+                             silent.lastError);
+    TEST_ASSERT_EQUAL_STRING(COOLDOWN_STATUS, silent.statusMessage);
+
+    const FailureDecision corrupted = ReadOutcome::decideFailure(failedAttempt(ReadFailure::CrcFailed, 4, 5));
+    TEST_ASSERT_EQUAL_STRING("Corrupted frames after max retries - improve signal or run a frequency scan",
+                             corrupted.lastError);
+    TEST_ASSERT_EQUAL_STRING(COOLDOWN_STATUS, corrupted.statusMessage);
+
+    const FailureDecision refused = ReadOutcome::decideFailure(failedAttempt(ReadFailure::SendRefused, 0, 5));
+    TEST_ASSERT_EQUAL_STRING("Request blocked by send guard: firmware bug, report it", refused.lastError);
+    TEST_ASSERT_EQUAL_STRING(refused.lastError, refused.statusMessage);
+}
+
+void test_read_outcome_final_error_keeps_the_most_informative_failure(void)
+{
+    // A CRC failure earlier in the sequence outlives a final silent attempt.
+    FailedAttempt attempt = failedAttempt(ReadFailure::NoReply, 4, 5);
+    attempt.sequenceFailure = ReadFailure::CrcFailed;
+    const FailureDecision decision = ReadOutcome::decideFailure(attempt);
+    TEST_ASSERT_EQUAL_INT((int)ReadFailure::CrcFailed, (int)decision.sequenceFailure);
+    TEST_ASSERT_EQUAL_STRING("Corrupted frames after max retries - improve signal or run a frequency scan",
+                             decision.lastError);
+
+    // Any other failure replaces it.
+    attempt.failure = ReadFailure::ParseRejected;
+    TEST_ASSERT_EQUAL_INT((int)ReadFailure::ParseRejected, (int)ReadOutcome::decideFailure(attempt).sequenceFailure);
+}
+
+void test_read_outcome_scheduled_read_due_and_deferrals(void)
+{
+    const int today = 20261230;
+    const int yesterday = 20261229;
+
+    TEST_ASSERT_TRUE(ReadOutcome::scheduledReadDue(true, -1, today, yesterday));
+    TEST_ASSERT_TRUE(ReadOutcome::scheduledReadDue(false, today, today, yesterday));
+    TEST_ASSERT_FALSE(ReadOutcome::scheduledReadDue(false, -1, today, yesterday));
+    TEST_ASSERT_FALSE(ReadOutcome::scheduledReadDue(true, -1, today, today));
+    TEST_ASSERT_FALSE(ReadOutcome::scheduledReadDue(false, today, today, today));
+
+    TEST_ASSERT_FALSE(ReadOutcome::deferScheduledRead(false, false, 0));
+    TEST_ASSERT_TRUE(ReadOutcome::deferScheduledRead(true, false, 0));
+    TEST_ASSERT_TRUE(ReadOutcome::deferScheduledRead(false, true, 0));
+    TEST_ASSERT_TRUE(ReadOutcome::deferScheduledRead(false, false, 1));
+
+    TEST_ASSERT_TRUE(ReadOutcome::confirmationServesScheduledRead(true, today));
+    TEST_ASSERT_FALSE(ReadOutcome::confirmationServesScheduledRead(true, -1));
+    TEST_ASSERT_FALSE(ReadOutcome::confirmationServesScheduledRead(false, today));
+}
+
+void test_read_outcome_cooldown_holds_for_its_length_across_the_wrap(void)
+{
+    const uint32_t hour = 3600000UL;
+
+    TEST_ASSERT_TRUE(ReadOutcome::cooldownActive(true, 1000, 1000, hour));
+    TEST_ASSERT_TRUE(ReadOutcome::cooldownActive(true, 1000 + hour - 1, 1000, hour));
+    TEST_ASSERT_FALSE(ReadOutcome::cooldownActive(true, 1000 + hour, 1000, hour));
+    TEST_ASSERT_FALSE(ReadOutcome::cooldownActive(false, 1000, 1000, hour));
+
+    // A failure at millis() 0 still starts a cooldown, and one just before the
+    // wrap still holds on both sides of it, including where the deadline wraps
+    // but the clock has not yet.
+    TEST_ASSERT_TRUE(ReadOutcome::cooldownActive(true, 0, 0, hour));
+    TEST_ASSERT_TRUE(ReadOutcome::cooldownActive(true, 0xFFFFFF80UL, 0xFFFFFF00UL, hour));
+    TEST_ASSERT_TRUE(ReadOutcome::cooldownActive(true, 1000, 0xFFFFFF00UL, hour));
+}
+
+void test_read_outcome_post_scan_read_owed(void)
+{
+    // A scan started by a failed read owes one read once it finds the meter, even on the same offset.
+    TEST_ASSERT_TRUE(ReadOutcome::postScanReadOwed(true, false, 0.01f, 0.01f, true));
+    TEST_ASSERT_FALSE(ReadOutcome::postScanReadOwed(true, true, 0.02f, 0.01f, true));
+    TEST_ASSERT_FALSE(ReadOutcome::postScanReadOwed(true, false, 0.01f, 0.01f, false));
+
+    // Any other scan reads only when it moved the offset.
+    TEST_ASSERT_TRUE(ReadOutcome::postScanReadOwed(false, false, 0.02f, 0.01f, true));
+    TEST_ASSERT_FALSE(ReadOutcome::postScanReadOwed(false, false, 0.01f, 0.01f, true));
+    TEST_ASSERT_FALSE(ReadOutcome::postScanReadOwed(false, false, 0.02f, 0.01f, false));
+}
