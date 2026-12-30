@@ -152,8 +152,8 @@ bool radian_parse_primary_data(const uint8_t *decoded_buffer, size_t size, struc
     }
 
     // meter_type reads the meter ID forwards and runs on into the watchdog
-    // byte, as the firmware always has. Reading the ID the right way round is
-    // #197 (Protocol refactor: new sensors from the existing 0x40 reply).
+    // byte, as the firmware always has. radian_parse_reply_status() reads the
+    // ID the right way round (#197).
     if (size > METER_ID.offset)
     {
         size_t n = 0;
@@ -323,5 +323,98 @@ bool radian_reading_within_history_bounds(uint32_t volume, const uint32_t *histo
         return false; // implausible spike -> reject
     }
 
+    return true;
+}
+
+bool radian_parse_reply_status(const uint8_t *decoded_buffer, size_t size, struct radian_reply_status *out)
+{
+    constexpr RadianField LEAK_THRESHOLD = radian_40_field(Radian40Field::LeakThreshold);
+    constexpr RadianField DIAGNOSTIC = radian_40_field(Radian40Field::DiagnosticWord);
+    constexpr RadianField METER_ID = radian_40_field(Radian40Field::MeterId);
+    constexpr RadianField BACKFLOW = radian_40_field(Radian40Field::BackflowIndex);
+    constexpr RadianField LEAK_DAYS = radian_40_field(Radian40Field::LeakDays);
+    static_assert(radian_field_end(DIAGNOSTIC) <= RADIAN_40_PRIMARY_MIN_SIZE, "flags read with the primary fields");
+    static_assert(METER_ID.size == sizeof(out->meter_id) - 1, "room for the whole ID");
+
+    if (out == NULL)
+    {
+        return false;
+    }
+    memset(out, 0, sizeof(*out));
+    if (decoded_buffer == NULL || size == 0)
+    {
+        return false;
+    }
+
+    // The receiver always captures the full 124 bytes, so a shorter reply (L = 52,
+    // no tail) is followed by its CRC and then by whatever came after it. Read
+    // only up to the CRC that the length byte places (4.1, 6.1).
+    const uint8_t length = decoded_buffer[0];
+    if (length != 0)
+    {
+        const size_t before_crc = length > 2 ? (size_t)length - 2 : 0;
+        if (before_crc < size)
+        {
+            size = before_crc;
+        }
+    }
+    if (size < RADIAN_40_PRIMARY_MIN_SIZE)
+    {
+        return false;
+    }
+
+    out->leak_threshold = (uint16_t)radian_read_uint(decoded_buffer, LEAK_THRESHOLD);
+    out->diagnostic_word = (uint16_t)radian_read_uint(decoded_buffer, DIAGNOSTIC);
+
+    // Meter ID (6.4): reverse the bytes, read NUL as a space and trim. A byte
+    // above 0x7F makes it invalid; so does 0x7F or a control character other
+    // than NUL, which a text entity cannot show.
+    if (size >= radian_field_end(METER_ID))
+    {
+        char id[sizeof(out->meter_id)];
+        bool valid = true;
+        for (size_t i = 0; i < METER_ID.size; i++)
+        {
+            const uint8_t c = decoded_buffer[METER_ID.offset + METER_ID.size - 1 - i];
+            if (c == 0x00)
+            {
+                id[i] = ' ';
+            }
+            else if (c < 0x20 || c > 0x7E)
+            {
+                valid = false;
+                break;
+            }
+            else
+            {
+                id[i] = (char)c;
+            }
+        }
+        if (valid)
+        {
+            size_t first = 0;
+            size_t end = METER_ID.size;
+            while (first < end && id[first] == ' ')
+            {
+                first++;
+            }
+            while (end > first && id[end - 1] == ' ')
+            {
+                end--;
+            }
+            memcpy(out->meter_id, id + first, end - first);
+            out->meter_id[end - first] = '\0';
+        }
+    }
+
+    // Optional tail (6.1): only the current month's leak days (the last of the
+    // 14 bytes) are read. Bit 7 of it is "stored", which the apps ignore for
+    // the current month (6.4).
+    if (size >= radian_field_end(LEAK_DAYS))
+    {
+        out->has_tail = true;
+        out->backflow_index = radian_read_uint(decoded_buffer, BACKFLOW);
+        out->leak_days = (uint8_t)(radian_read_uint(decoded_buffer, LEAK_DAYS, LEAK_DAYS.count - 1) & 0x7F);
+    }
     return true;
 }

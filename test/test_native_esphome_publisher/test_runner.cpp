@@ -20,6 +20,9 @@ void test_pub_wake_window_publishes_all_corrected_sensors(void);
 void test_pub_wake_window_without_esp_time_publishes_local_times_only(void);
 void test_pub_wake_window_without_meter_clock_omits_the_offset(void);
 void test_pub_reading_without_sensors_is_safe(void);
+void test_pub_reply_status_sensors_are_published(void);
+void test_pub_reply_status_follows_the_volume_units(void);
+void test_pub_reply_status_omits_what_was_not_decoded(void);
 void test_pub_lqi_percentage_matches_the_shared_helper(void);
 void test_pub_lqi_percentage_masks_the_crc_ok_bit(void);
 void test_pub_rssi_percentage_matches_the_shared_helper(void);
@@ -66,6 +69,9 @@ int main(int, char **)
     RUN_TEST(test_pub_wake_window_without_esp_time_publishes_local_times_only);
     RUN_TEST(test_pub_wake_window_without_meter_clock_omits_the_offset);
     RUN_TEST(test_pub_reading_without_sensors_is_safe);
+    RUN_TEST(test_pub_reply_status_sensors_are_published);
+    RUN_TEST(test_pub_reply_status_follows_the_volume_units);
+    RUN_TEST(test_pub_reply_status_omits_what_was_not_decoded);
 
     RUN_TEST(test_pub_lqi_percentage_matches_the_shared_helper);
     RUN_TEST(test_pub_lqi_percentage_masks_the_crc_ok_bit);

@@ -224,3 +224,18 @@ everblu_meter:
 
   radio_connected:
     name: "CC1101 Connected"
+
+  # Alarms, leak and meter details from the meter's reply (optional; the
+  # integration guide lists the others)
+  pulse_value:
+    name: "Pulse Value"
+  leak:
+    name: "Leak"
+  backflow:
+    name: "Backflow"
+  leak_days:
+    name: "Leak Days This Month"
+  battery_alarm:
+    name: "Battery Alarm"
+  battery_past_life:
+    name: "Battery Past Expected Life"

@@ -230,10 +230,14 @@ bool gasDivisorOverridesMeter(const VolumeScale &scale, bool isMeterGas, int con
 
 void formatVolume(char *buffer, size_t size, const struct tmeter_data *meter_data, const VolumeScale &scale)
 {
+	formatPulses(buffer, size, meter_data ? (uint32_t)meter_data->volume : 0, scale);
+}
+
+void formatPulses(char *buffer, size_t size, uint32_t pulses, const VolumeScale &scale)
+{
 	if (!buffer || size == 0)
 		return;
-	const double index = meter_data ? (double)meter_data->volume : 0.0;
-	snprintf(buffer, size, "%.*f", (int)scale.decimals, index * scale.multiplier / scale.divisor);
+	snprintf(buffer, size, "%.*f", (int)scale.decimals, (double)pulses * scale.multiplier / scale.divisor);
 }
 void printMeterDataSummary(const struct tmeter_data *meter_data, bool isMeterGas, int volumeDivisor)
 {
@@ -256,6 +260,9 @@ void printMeterDataSummary(const struct tmeter_data *meter_data, bool isMeterGas
 	if (meter_data->has_pulse_value)
 		LOG_I("everblu_meter", "Pulse value (code)       : %u", (unsigned)meter_data->pulse_value);
 	LOG_I("everblu_meter", "%-25s: %d", "Battery (months)", meter_data->battery_left);
+	// Raw, in frame order, for the flags that are not published (protocol section 6.4)
+	LOG_I("everblu_meter", "Diagnostic word          : %02X %02X",
+		  (unsigned)(meter_data->diagnostic_word & 0xFF), (unsigned)(meter_data->diagnostic_word >> 8));
 	LOG_I("everblu_meter", "%-25s: %d", "Counter", meter_data->reads_counter);
 	LOG_I("everblu_meter", "%-25s: %d", "RSSI (raw)", meter_data->rssi);
 	LOG_I("everblu_meter", "%-25s: %d dBm", "RSSI", meter_data->rssi_dbm);

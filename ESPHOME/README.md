@@ -43,6 +43,7 @@ Native ESPHome external component for reading EverBlu Cyble Enhanced water and g
   - [Numeric Sensors](#numeric-sensors)
   - [Text Sensors](#text-sensors)
   - [Binary Sensors](#binary-sensors)
+  - [Alarms, Leak, Backflow and Meter Details](#alarms-leak-backflow-and-meter-details)
   - [Control Buttons](#control-buttons)
   - [Frequency scans in multi-meter setups](#frequency-scans-in-multi-meter-setups)
 - [Common Configuration Patterns](#common-configuration-patterns)
@@ -594,7 +595,7 @@ EverbluMeterComponent (ESPHome)
 - **meter_serial_sensor** - Parsed serial section from `meter_code`
 - **meter_year_sensor** - Parsed year (`YY`) from `meter_code`
 - **meter_clock_sensor** - The meter's own real-time clock, decoded from the frame (`YYYY-MM-DD HH:MM:SS`)
-- **meter_model_sensor** - The meter's type/identifier string, decoded from the frame
+- **meter_model_sensor** - The meter's ID, for example `99XX123456`. Read the right way round since v3.8.0; earlier versions showed it backwards, so the value changes once on upgrade
 - **wake_time_local** / **sleep_time_local** - The meter's wake window corrected for its clock error, as local `HH:MM` (diagnostic)
 - **next_wake_time** / **next_sleep_time** - Next time the meter starts / stops answering, as timestamps (diagnostic). Rolled forward as soon as they pass
 - **reading_schedule_sensor** - Active reading schedule
@@ -604,6 +605,10 @@ EverbluMeterComponent (ESPHome)
 
 - **active_reading** - Whether a reading is currently in progress
 - **radio_connected** - CC1101 radio connectivity status
+
+### Alarms, Leak, Backflow and Meter Details
+
+Optional, from the reply the meter already sends: **pulse_value**, **leak_threshold**, **leak_days**, **backflow_volume**, **battery_past_life** and the meter's own flags **leak**, **backflow**, **battery_alarm**, **magnetic_tamper_alarm**, **removal_alarm**, **stored_removal_alarm**, **detection_alarm**, **memory_alarm** and **radio_wakeup_alarm**. See the [integration guide](docs/ESPHOME_INTEGRATION_GUIDE.md#alarms-leak-backflow-and-meter-details) for what each shows and how well it is supported.
 
 ### Control Buttons
 

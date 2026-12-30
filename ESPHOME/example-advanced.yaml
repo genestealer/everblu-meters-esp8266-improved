@@ -284,6 +284,37 @@ everblu_meter:
   radio_connected:
     name: "CC1101 Connected"
 
+  # Alarms, leak, backflow and meter details from the meter's reply. What each
+  # one means is in docs/ESPHOME_INTEGRATION_GUIDE.md
+  pulse_value:
+    name: "Pulse Value"
+  leak_threshold:
+    name: "Leak Threshold"
+  leak_days:
+    name: "Leak Days This Month"
+  backflow_volume:
+    name: "Backflow Volume"
+  battery_past_life:
+    name: "Battery Past Expected Life"
+  leak:
+    name: "Leak"
+  backflow:
+    name: "Backflow"
+  battery_alarm:
+    name: "Battery Alarm"
+  magnetic_tamper_alarm:
+    name: "Magnetic Tamper Alarm"
+  removal_alarm:
+    name: "Removal Alarm"
+  stored_removal_alarm:
+    name: "Stored Removal Alarm"
+  detection_alarm:
+    name: "Detection Alarm"
+  memory_alarm:
+    name: "Memory Alarm"
+  radio_wakeup_alarm:
+    name: "Radio Wake-up Alarm"
+
 # Template sensor for consumption calculation
 sensor:
   - platform: template

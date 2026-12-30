@@ -21,7 +21,9 @@ With Home Assistant discovery enabled (`ENABLE_HA_DISCOVERY 1`, the default), ev
 | `Time End`   | `time_end`        | Radio sleep time, `HH:MM` on the meter's own clock.         |
 | `Timestamp`  | `timestamp`       | ISO 8601 timestamp of the last reading.                     |
 | `Meter Time` | `meter_time`      | The meter's own real-time clock, decoded from the frame.    |
-| `Meter Type` | `meter_type`      | The meter's type/identifier string, decoded from the frame. |
+| `Meter ID`   | `meter_type`      | The meter's ID, for example `99XX123456`. See below.        |
+
+`Meter ID` was called `Meter Type` before v3.8.0 and showed the ID backwards (`654321XX99`). Its topic and unique ID are unchanged, so Home Assistant keeps the same entity, but the value changes once on upgrade: update any automation that matches the old text.
 
 Two more topics have no entity of their own:
 
@@ -29,6 +31,27 @@ Two more topics have no entity of their own:
 - `json` carries the whole reading as one document, for templates. Its `liters` field is the meter's index in pulses, not scaled by the pulse value or the gas divisor.
 
 `RSSI (%)` is for display only. It maps -120 to -40 dBm onto 0-100% so Home Assistant can draw a signal bar; the end points have no physical meaning. Judge link quality from the dBm and LQI values. The ESPHome `rssi_percentage` sensor and the device log use the same scale.
+
+### Alarms, leak, backflow and meter details
+
+These come from the same reply as the reading. Each topic is retained and updated after every successful read. A value the reply did not carry keeps its last value. The binary sensors publish `ON` or `OFF`. What each one means, and how well the protocol description supports it, is in the [ESPHome integration guide](../ESPHOME/docs/ESPHOME_INTEGRATION_GUIDE.md#alarms-leak-backflow-and-meter-details).
+
+| Entity                       | Topic suffix            | Description                                                                         |
+| ---------------------------- | ----------------------- | ----------------------------------------------------------------------------------- |
+| `Pulse Value`                | `pulse_value`           | Litres per pulse. Not published for a code the protocol does not define.            |
+| `Leak Threshold`             | `leak_threshold`        | Leak threshold in L/h, or m³/h for a gas meter. 0 means leak detection is off.      |
+| `Leak Days`                  | `leak_days`             | Days with a leak this month. Only from meters that send monthly history.            |
+| `Backflow Volume`            | `backflow_volume`       | Backflow index in litres, or m³ for a gas meter. Only with monthly history.         |
+| `Battery Past Expected Life` | `battery_past_life`     | `ON` when the battery byte is `0xFF`: past its expected life (`Battery` is 0).      |
+| `Leak`                       | `leak`                  | The meter's daily leak flag.                                                        |
+| `Backflow`                   | `backflow`              | The meter's daily backflow flag.                                                    |
+| `Battery Alarm`              | `battery_alarm`         | The meter's battery alarm.                                                          |
+| `Magnetic Tamper Alarm`      | `magnetic_tamper_alarm` | The meter's magnetic tamper alarm.                                                  |
+| `Removal Alarm`              | `removal_alarm`         | The meter's current removal alarm.                                                  |
+| `Stored Removal Alarm`       | `stored_removal_alarm`  | The meter's stored removal alarm.                                                   |
+| `Detection Alarm`            | `detection_alarm`       | The meter's detection alarm.                                                        |
+| `Memory Alarm`               | `memory_alarm`          | The meter's memory alarm.                                                           |
+| `Radio Wake-up Alarm`        | `radio_wakeup_alarm`    | The meter's radio wake-up alarm.                                                    |
 
 ## Device and radio diagnostics
 
