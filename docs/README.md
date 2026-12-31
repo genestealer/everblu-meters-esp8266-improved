@@ -1,16 +1,32 @@
 # Documentation
 
-Start here. Pages are grouped by what you want to do. The [README](../README.md) covers installation from scratch.
+Start here. Pages are grouped by what you want to do. New to the project? Begin with the first section.
+
+## Get started
+
+These pages are written for beginners and cover both builds.
+
+| Page | Contents |
+| --- | --- |
+| [Will it work with my meter?](getting-started/meters.md) | Supported meter modules and where to find the meter code |
+| [ESPHome or MQTT?](getting-started/choose.md) | Which build to choose |
+| [What to buy](getting-started/parts.md) | Parts list, CC1101 modules and antennas |
+| [Wiring](getting-started/wiring.md) | Diagrams for the ESP32 DevKit and the Wemos D1 Mini |
+| [Get started with ESPHome](getting-started/esphome.md) | Step by step, with the ESPHome Device Builder in Home Assistant |
+| [Get started with MQTT](getting-started/mqtt.md) | Step by step, with VS Code and PlatformIO |
+| [When the meter answers](getting-started/wake-hours.md) | Wake hours, the daily reading, UTC and the time zone setting |
+| [Frequency calibration in plain words](getting-started/frequency.md) | When to scan and what not to change |
+| [FAQ](getting-started/faq.md) | Short answers to common questions |
 
 ## Set up and use
 
 | Page | Contents |
 | --- | --- |
-| [HARDWARE.md](HARDWARE.md) | Wiring for each board, CC1101 pinouts, placement |
+| [HARDWARE.md](HARDWARE.md) | Pin reference for every board, CC1101 pinouts, placement |
 | [ESPHome README](../ESPHOME/README.md) | ESPHome options, sensors, buttons and several-meter setups |
 | [ESPHome integration guide](../ESPHOME/docs/ESPHOME_INTEGRATION_GUIDE.md) | ESPHome installation, step by step |
 | [ESPHome and Home Assistant](../ESPHOME/docs/ESPHOME_HOME_ASSISTANT_INTEGRATION.md) | Using the ESPHome sensors and history in Home Assistant |
-| [MQTT_FIRMWARE.md](MQTT_FIRMWARE.md) | Standalone firmware: build, flash, OTA, every setting |
+| [MQTT_FIRMWARE.md](MQTT_FIRMWARE.md) | Standalone firmware reference: build, flash, OTA, every setting |
 | [MQTT_TOPICS.md](MQTT_TOPICS.md) | MQTT topics, command topics and the diagnostic report |
 | [METER_PREFIX_CONFIGURATION.md](METER_PREFIX_CONFIGURATION.md) | Optional meter serial prefix in MQTT and Home Assistant entity names |
 | [GAS_METER_CONFIGURATION.md](GAS_METER_CONFIGURATION.md) | Gas units and the volume divisor |

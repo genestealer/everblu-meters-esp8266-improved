@@ -1,18 +1,18 @@
 # Standalone MQTT firmware guide
 
-How to build, flash and configure the PlatformIO firmware that publishes meter readings over MQTT. If you use ESPHome, follow [ESPHOME/README.md](../ESPHOME/README.md) instead.
+How to build, flash and configure the PlatformIO firmware that publishes meter readings over MQTT. This page is the reference for every setting. New to VS Code and PlatformIO? Follow [Get started with MQTT](getting-started/mqtt.md) instead, step by step. If you use ESPHome, see [Get started with ESPHome](getting-started/esphome.md).
 
-Related pages: [hardware and wiring](HARDWARE.md), [MQTT topics](MQTT_TOPICS.md), [troubleshooting](TROUBLESHOOTING.md).
+Related pages: [wiring](getting-started/wiring.md), [hardware reference](HARDWARE.md), [MQTT topics](MQTT_TOPICS.md), [troubleshooting](TROUBLESHOOTING.md).
 
 ## Requirements
 
 - [Visual Studio Code](https://code.visualstudio.com/) with the [PlatformIO extension](https://platformio.org/install/ide?install=vscode).
 - An MQTT broker. In Home Assistant this is usually the Mosquitto add-on together with the MQTT integration.
-- A board and CC1101 wired as described in [HARDWARE.md](HARDWARE.md).
+- A board and CC1101 wired as described in [Wiring](getting-started/wiring.md).
 
 ## 1. Create `include/private.h`
 
-Copy `include/private.example.h` to `include/private.h`. The file is gitignored, so your credentials stay out of commits. The example file has comments for every setting, and the [configuration reference](#configuration-reference) below lists them all.
+Copy `include/private.example.h` to `include/private.h`. The file is gitignored, so your credentials stay out of commits. The settings you must fill in are at the top of the file, in sections 1 to 4. Optional and advanced settings follow. The [configuration reference](#configuration-reference) below lists them all.
 
 These settings have no usable default:
 
@@ -21,20 +21,21 @@ These settings have no usable default:
 #define SECRET_WIFI_PASSWORD "my-password"
 
 #define SECRET_MQTT_SERVER "192.168.1.10"
-#define SECRET_MQTT_CLIENT_ID "everbluMeters"   // the meter serial is appended automatically
-#define SECRET_MQTT_USERNAME "mqtt-user"        // comment out both lines if your broker has no login
+#define SECRET_MQTT_USERNAME "mqtt-user"        // NULL (no quotes) for both if your broker has no login
 #define SECRET_MQTT_PASSWORD "mqtt-password"
 
 #define METER_CODE "99-1234567-174"             // see "Meter code" below
 #define METER_TYPE "water"                      // or "gas"
 
-#define GDO0 5                                  // CC1101 GDO0 pin
-#define GDO2 4                                  // CC1101 GDO2 pin, or define DISABLE_GDO2_FIFO_MANAGEMENT instead
+#define GDO0 5                                  // CC1101 GDO0 pin: 5 on ESP8266 boards, 4 on ESP32 DevKit
+#define GDO2 4                                  // CC1101 GDO2 pin: 4 on ESP8266 boards, 27 on ESP32 DevKit
 ```
+
+`SECRET_MQTT_CLIENT_ID` and `SECRET_NTP_SERVER` are required too, but the values in the example file work as they are.
 
 ### Meter code
 
-Copy the code printed **under the barcode** on the meter label, keeping the dashes. Do not use the four-digit date printed below it.
+Copy the code printed **under the barcode** on the meter label, keeping the dashes. Do not use the date printed further down the label (such as `11/2023`).
 
 ![Cyble meter label](images/meter_label.jpg)
 
@@ -93,6 +94,18 @@ The `-ota` environments also point the monitor at `socket://<ip>:23`. That only 
 
 All settings go in `include/private.h`. "Example value" is what `private.example.h` ships with. Where a setting is missing from your file, the firmware falls back to the value in the last column.
 
+### Defaults that differ
+
+Three settings behave differently depending on where the value comes from. The example file's values are the ones most MQTT users run with.
+
+| What it does | MQTT `private.example.h` | MQTT, line removed | ESPHome default |
+| --- | --- | --- | --- |
+| Auto-align the read time to the middle of the wake window, not its start | `AUTO_ALIGN_USE_MIDPOINT 0` (start) | middle | `auto_align_midpoint: true` (middle) |
+| Deep scan at boot when no offset is saved | `AUTO_SCAN_ENABLED 0` (off) | on | `auto_scan: false` (off) |
+| One scan after a read fails every retry | `AUTO_SCAN_ON_FAILURE_ENABLED 0` (off) | off | `auto_scan_on_failure: true` (on) |
+
+To make the MQTT build behave like ESPHome, set `AUTO_ALIGN_USE_MIDPOINT 1` and `AUTO_SCAN_ON_FAILURE_ENABLED 1`. The example file leaves the failure scan off because a scan can hold up Wi-Fi and MQTT for minutes.
+
 ### Network and MQTT
 
 | Setting                             | Example value     | If omitted | Purpose                                                                                                                                                           |
@@ -102,7 +115,7 @@ All settings go in `include/private.h`. "Example value" is what `private.example
 | `ENABLE_WIFI_PHY_MODE_11G`          | `0`               | `0`        | `1` forces 802.11g.                                                                                                                                               |
 | `SECRET_MQTT_SERVER`                | -                 | required   | Broker IP or host name.                                                                                                                                           |
 | `SECRET_MQTT_CLIENT_ID`             | `"everbluMeters"` | required   | Client ID. The meter serial is appended, so `everbluMeters` becomes `everbluMeters-1234567` and several devices can share one broker.                             |
-| `SECRET_MQTT_USERNAME` / `PASSWORD` | -                 | none       | Broker login. Comment out both if not used.                                                                                                                       |
+| `SECRET_MQTT_USERNAME` / `PASSWORD` | -                 | required   | Broker login. Set both to `NULL` (no quotation marks) if your broker has no login.                                                                                |
 | `ENABLE_MQTT_DEBUGGING`             | `0`               | `0`        | `1` logs MQTT client activity.                                                                                                                                    |
 | `ENABLE_HA_DISCOVERY`               | `1`               | `1`        | `0` stops publishing `homeassistant/...` discovery topics. Data and command topics still work. Retained discovery topics stay on the broker until you clear them. |
 | `ENABLE_METER_PREFIX_IN_ENTITY_IDS` | `1`               | `1`        | `0` drops the serial from topics and entity IDs. Single-meter setups only. See [METER_PREFIX_CONFIGURATION.md](METER_PREFIX_CONFIGURATION.md).                    |
@@ -143,7 +156,7 @@ The meter reports its wake window on its own clock, which is often out by minute
 | `FREQUENCY`                    | commented out | `433.82`   | Base frequency in MHz. Leave it alone unless you have measured the meter.                                                                                                     |
 | `AUTO_SCAN_ENABLED`            | `0`           | `1`        | `1` runs a Deep scan at boot when no calibration is stored.                                                                                                                   |
 | `AUTO_SCAN_ON_FAILURE_ENABLED` | `0`           | `0`        | `1` runs one scan when a read sequence fails `MAX_RETRIES` times. Re-armed by the next good read or scheduled reading or, with scheduled readings disabled, each manual read. |
-| `CLEAR_EEPROM_ON_BOOT`         | `0`           | `0`        | `1` erases the stored calibration at boot. Set it back to `0` after one boot.                                                                                                 |
+| `CLEAR_EEPROM_ON_BOOT`         | `0`           | `0`        | ESP8266 only. `1` erases the stored calibration at boot. Set it back to `0` after one boot. On ESP32 use **Reset Frequency Offset**.                                          |
 | `ADAPTIVE_THRESHOLD`           | `1`           | `1`        | Has no effect. Adaptive FREQEST tracking is turned off (#179). Kept so existing `private.h` files still build.                                                                |
 | `RX_ATTENUATION_DB`            | `0`           | `0`        | `6`, `12` or `18` reduces receiver gain when mounted very close to the meter.                                                                                                 |
 | `WAKEUP_DURATION_MS`           | `2000`        | `2000`     | Wake-up burst before each request: `2000`, `2500` or `3000`. Try a longer one only if the meter never answers.                                                                |
@@ -161,10 +174,10 @@ The meter transmits around 433.82 MHz, but cheap CC1101 modules have crystal err
   - **Deep Frequency Scan** starts with a coarse sweep across ±200 kHz.
   - **Stop Frequency Scan** cancels at the next transaction boundary and restores the previous tuning.
 
-  Both scan types refine the window that answered and verify it before saving. Each step is a full radio transaction of a few seconds, so a scan can take several minutes. Progress is shown on the `Status` and `Radio State` entities.
+  Both scan types refine the window that answered and verify it before saving. Each step is a full radio transaction of a few seconds, so a scan can take several minutes. The `CC1101 State` entity shows `Frequency Scanning` until it ends. The progress text goes to the `status_message` topic, which has no Home Assistant entity.
 
-The stored offset is kept in EEPROM (ESP8266) or Preferences (ESP32). Clear it with **Reset Frequency Offset**, or with `CLEAR_EEPROM_ON_BOOT 1` for one boot, after replacing the board, the CC1101 or the meter.
+The stored offset is kept in EEPROM (ESP8266) or Preferences (ESP32). Clear it with **Reset Frequency Offset** after replacing the CC1101 or changing the meter. On ESP8266 `CLEAR_EEPROM_ON_BOOT 1` for one boot does the same.
 
-If you have an RTL-SDR, you can also measure the meter's frequency directly while it is answering a read, and set `FREQUENCY` to match. The startup log prints the frequency in use, for example `Frequency (effective): 433.820000 MHz`.
+If you have an RTL-SDR, you can also measure the meter's frequency directly while it is answering a read, and set `FREQUENCY` to match. A saved offset is added on top of `FREQUENCY`, so clear it at the same time (**Reset Frequency Offset**, or on ESP8266 `CLEAR_EEPROM_ON_BOOT 1` for one boot). Never copy the `Tuned Frequency` value into `FREQUENCY` while an offset is saved: the offset would then count twice. The startup log prints the frequency in use, for example `Frequency (effective): 433.820000 MHz`.
 
-More detail: [FREQUENCY_CALIBRATION_SYSTEM.md](FREQUENCY_CALIBRATION_SYSTEM.md).
+In plain words: [Frequency calibration](getting-started/frequency.md). More detail: [FREQUENCY_CALIBRATION_SYSTEM.md](FREQUENCY_CALIBRATION_SYSTEM.md).

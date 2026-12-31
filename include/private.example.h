@@ -1,71 +1,97 @@
 // ============================================================================
-// NETWORK CONFIGURATION
+// EverBlu meter reader: settings for the MQTT build
 // ============================================================================
+//
+// Copy this file to include/private.h, then fill in sections 1 to 4 below.
+// Everything after them can stay as it is.
+//
+// private.h holds your passwords. It is listed in .gitignore, so git never
+// uploads it.
+//
+// Step-by-step guide: docs/getting-started/mqtt.md
+// Every setting:      docs/MQTT_FIRMWARE.md
 
-// Wi-Fi credentials
-#define SECRET_WIFI_SSID "xxxx"        // Wi-Fi SSID (network name)
+// ============================================================================
+// 1. WI-FI
+// ============================================================================
+// The board only works with 2.4 GHz Wi-Fi.
+
+#define SECRET_WIFI_SSID "xxxx"        // Wi-Fi network name
 #define SECRET_WIFI_PASSWORD "xxxxxxx" // Wi-Fi password
 
-// Optional: force 802.11g PHY mode
-// 1 = enable 11g mode
-// 0 = use default PHY selection
-#define ENABLE_WIFI_PHY_MODE_11G 0
-
 // ============================================================================
-// MQTT CONFIGURATION
+// 2. MQTT BROKER
 // ============================================================================
+// In Home Assistant the broker is the Mosquitto broker app. Its address is
+// your Home Assistant's IP address (Settings > System > Network).
 
-// Broker connection
-#define SECRET_MQTT_SERVER "192.168.xxx.xxx"  // Broker IP or hostname
-#define SECRET_MQTT_CLIENT_ID "everbluMeters" // Client identifier (meter serial is appended automatically)
-
-// IMPORTANT: Multiple devices running this firmware will append their parsed meter serial number
-// (derived from METER_CODE) to the client ID to ensure uniqueness. For example, if METER_CODE
-// parses to serial 123456:
-//   Final MQTT Client ID: "everbluMeters-123456"
-// This prevents MQTT connection conflicts and ensures proper Home Assistant availability tracking
-// when multiple meters are connected to the same broker.
-// Do NOT manually add the serial to this value - it's done automatically at compile time.
-
-// Authentication
-#define SECRET_MQTT_USERNAME "xxxxxxxxx"
+#define SECRET_MQTT_SERVER "192.168.xxx.xxx" // Broker IP address or host name
+#define SECRET_MQTT_USERNAME "xxxxxxxxx"     // Broker login
 #define SECRET_MQTT_PASSWORD "xxxxxxxxxxxxxxx"
 
-// Debugging
-// 1 = enable verbose MQTT output on serial
-// 0 = disable (default)
-#define ENABLE_MQTT_DEBUGGING 0
-
-// Home Assistant MQTT discovery publishing
-// Controls whether the firmware publishes Home Assistant discovery topics
-// under homeassistant/... at startup.
-//
-// 1 (default): Publish discovery topics for automatic Home Assistant entity creation
-// 0:           Disable discovery publishing (raw MQTT topics only)
-//
-#define ENABLE_HA_DISCOVERY 1
-
-// Meter number prefix in entity IDs
-// Controls whether the meter serial number is included as a prefix in MQTT entity IDs
-// and Home Assistant entity names. This is useful for distinguishing entities when
-// running multiple meters on the same broker.
-//
-// 1 (default): Include meter serial as prefix (e.g., "123456_everblu_meter_value")
-//              Use this for multiple meters or to preserve multi-meter MQTT history
-// 0:           Omit meter serial prefix (e.g., "everblu_meter_value")
-//              Use this for single meters where you want to keep existing Home Assistant history
-//
-#define ENABLE_METER_PREFIX_IN_ENTITY_IDS 1
+// If your broker has no login, set both to NULL, without quotation marks:
+//   #define SECRET_MQTT_USERNAME NULL
+//   #define SECRET_MQTT_PASSWORD NULL
 
 // ============================================================================
-// TIME AND SCHEDULING
+// 3. METER
 // ============================================================================
+//
+// Copy the code printed UNDER THE BARCODE on your meter label.
+// Keep the dashes and enter the result as a quoted string.
+// The 3-digit suffix is optional.
+//
+// Label format:  YY - SSSSSSS - NNN
+//                ^^   ^^^^^^^   ^^^ <- 3-digit suffix (optional; checked at boot, a mismatch logs a warning)
+//                |    serial number (leading zeros are allowed)
+//                2-digit year
+//
+// Examples:
+//   Label text:  99-1234567-174
+//   With suffix:    METER_CODE  "99-1234567-174"
+//   Without suffix: METER_CODE  "99-1234567"
+//
+// Common mistakes:
+//   - Removing dashes
+//   - Using the date printed further down the label instead of the code
+//
+#define METER_CODE "xx-xxxxxxx-xxx"
+
+// Meter type
+// "water" = water meter (default): readings in litres (L)
+// "gas"   = gas meter: readings in cubic metres (m³)
+#define METER_TYPE "water"
+
+// ============================================================================
+// 4. RADIO PINS
+// ============================================================================
+// The GPIO numbers that the CC1101's GDO0 and GDO2 pins are wired to.
+// The values below suit the Wemos D1 Mini, NodeMCU and Feather HUZZAH.
+// ESP32 DevKit: change GDO0 to 4 and GDO2 to 27.
+// Wiring diagrams: docs/getting-started/wiring.md
+
+#define GDO0 5 // CC1101 GDO0 (data ready)
+#define GDO2 4 // CC1101 GDO2 (FIFO threshold)
+
+// GDO2 is required. If you cannot wire it, comment out the GDO2 line above
+// and uncomment the line below instead. The firmware will not compile with
+// neither. Background: docs/GDO2_FIFO_MANAGEMENT.md
+// #define DISABLE_GDO2_FIFO_MANAGEMENT
+
+// ============================================================================
+// OPTIONAL SETTINGS
+// ============================================================================
+// The values below work for most people. See docs/MQTT_FIRMWARE.md.
+
+// ----------------------------------------------------------------------------
+// Schedule and time (see docs/getting-started/wake-hours.md)
+// ----------------------------------------------------------------------------
 
 // NTP server for time synchronisation
 #define SECRET_NTP_SERVER "pool.ntp.org"
 
-// Time zone offset in minutes relative to UTC
-// Examples: 0 = UTC, 60 = UTC+1, -300 = UTC-5
+// Time zone offset in minutes relative to UTC. Fixed: it does not follow
+// summer time. Examples: 0 = UTC, 60 = UTC+1, -300 = UTC-5
 #define TIMEZONE_OFFSET_MINUTES 0
 
 // Reading schedule
@@ -87,8 +113,10 @@
 #define AUTO_ALIGN_READING_TIME 1
 
 // Alignment strategy when auto-alignment is enabled
-// 0 = align to time_start
-// 1 = align to midpoint of [time_start, time_end]
+// 0 = align to the start of the wake window
+// 1 = align to the middle of the wake window
+// If this line is removed, the firmware uses 1. The ESPHome build also
+// defaults to the middle (auto_align_midpoint: true).
 #define AUTO_ALIGN_USE_MIDPOINT 0
 
 // Disable automatic scheduled readings entirely.
@@ -96,37 +124,31 @@
 // 1 = disabled (manual reads via the request-read command/button still work)
 #define DISABLE_SCHEDULED_READINGS 0
 
-// ============================================================================
-// METER IDENTIFICATION
-// ============================================================================
-//
-// Copy the code printed UNDER THE BARCODE on your meter label.
-// Keep the dashes and enter the result as a quoted string.
-// The 3-digit suffix is optional.
-//
-// Label format:  YY - SSSSSSS - NNN
-//                ^^   ^^^^^^^   ^^^ <- 3-digit suffix (optional; checked at boot, a mismatch logs a warning)
-//                |    serial section (leading zeros are allowed in input, but normalized after parsing)
-//                2-digit year
-//
-// Examples:
-//   Label text:  99-1234567-174
-//   With suffix:    METER_CODE  "99-1234567-174"
-//   Without suffix: METER_CODE  "99-1234567"
-//
-// Common mistakes:
-//   - Removing dashes
-//   - Using the 4-digit date printed below the barcode instead of the code
-//
-#define METER_CODE "xx-xxxxxxx-xxx"
+// ----------------------------------------------------------------------------
+// MQTT and Home Assistant
+// ----------------------------------------------------------------------------
 
-// Meter type configuration
-// "water" = water meter (default) - readings in liters (L), device class water
-// "gas"   = gas meter - internally stored in the meter's native format (like water)
-//           and converted to cubic meters (m³) for display and MQTT, device class gas
-#define METER_TYPE "water"
+// MQTT client identifier. The meter serial is appended automatically, so
+// METER_CODE "99-1234567-174" gives the client ID "everbluMeters-1234567".
+// Several devices can then share one broker. Do not add the serial yourself.
+#define SECRET_MQTT_CLIENT_ID "everbluMeters"
 
-// Gas meter volume divisor (only used when METER_TYPE is "gas")
+// Home Assistant MQTT discovery publishing
+// 1 (default): publish discovery topics under homeassistant/... so the
+//              entities appear in Home Assistant on their own
+// 0:           raw MQTT topics only
+#define ENABLE_HA_DISCOVERY 1
+
+// Meter number prefix in entity IDs
+// 1 (default): include the meter serial (e.g. "123456_everblu_meter_value").
+//              Use this for several meters on one broker.
+// 0:           omit it (e.g. "everblu_meter_value"). Single meter only.
+// See docs/METER_PREFIX_CONFIGURATION.md
+#define ENABLE_METER_PREFIX_IN_ENTITY_IDS 1
+
+// ----------------------------------------------------------------------------
+// Gas meters only
+// ----------------------------------------------------------------------------
 //
 // Leave this commented out: the firmware then reads the meter's pulse value
 // (litres per pulse) from each reading and publishes m³ from it.
@@ -137,97 +159,66 @@
 //   - 100: 10 L per pulse (0.01 m³)
 //   - 1000: 1 L per pulse (0.001 m³)
 // A warning is logged once if it differs from the meter's pulse value.
+// See docs/GAS_METER_CONFIGURATION.md
 //
 // #define GAS_VOLUME_DIVISOR 100
 
 // ============================================================================
-// RADIO / CC1101 CONFIGURATION
+// ADVANCED SETTINGS
 // ============================================================================
+// Change these only if a guide or an issue tells you to.
 
-// Optional: manually set meter centre frequency (MHz)
-// Defaults to 433.82 MHz if not defined.
+// ----------------------------------------------------------------------------
+// Frequency (see docs/getting-started/frequency.md)
+// ----------------------------------------------------------------------------
+
+// Base frequency (MHz). Defaults to 433.82 MHz if not defined.
 //
-// Most users should leave this at the default. The CC1101 RX bandwidth is 270 kHz
-// with ±67.7 kHz of automatic frequency-offset compensation, so the radio locks
-// onto the meter at the nominal 433.82 MHz carrier even with a significantly
-// off-spec reference crystal - no frequency scan is normally required. Only set
-// this (or run a Deep scan) if reads consistently fail due to extreme drift.
+// Most users should leave this alone: the radio corrects small errors by
+// itself on every read. A saved offset from a scan handles larger ones.
+// A saved offset is added on top of this value, so never copy the Tuned
+// Frequency into it while an offset is saved. Clear the offset at the same
+// time (Reset Frequency Offset button, or on ESP8266 CLEAR_EEPROM_ON_BOOT below).
 // #define FREQUENCY                 433.820000
 
-// Optional: clear EEPROM on next boot to force frequency rediscovery
+// Clear the saved frequency offset on the next boot (ESP8266 only; on ESP32
+// use the Reset Frequency Offset button instead)
 //
 // Set to 1 for a single boot if you:
-//   - Replace the ESP8266 / ESP32
 //   - Replace the CC1101 module
 //   - Move to a different meter
+//   - Change FREQUENCY
 //
-// After one successful boot, set back to 0 to retain the stored frequency.
+// After one boot, set back to 0 so new offsets are kept.
 #define CLEAR_EEPROM_ON_BOOT 0
 
-// Enable Deep frequency scan when no stored offset exists
-//
-// 0 (default): Skip scan even if no offset is stored
-// 1:           Perform a Deep scan before MQTT connection
-//
-// To re-run the scan, set CLEAR_EEPROM_ON_BOOT to 1 or re-enable this.
+// Deep frequency scan at boot when no offset is saved
+// 0: no scan (this file's value)
+// 1: run a Deep scan before connecting to MQTT. It takes several minutes.
+// If this line is removed, the firmware uses 1.
 #define AUTO_SCAN_ENABLED 0
 
-// Enable automatic frequency scan after repeated read failures
-//
-// When a full streak of read attempts fails (MAX_RETRIES reached) and the
-// firmware enters its cooldown period, automatically run a frequency scan to
-// check for meter carrier-frequency (crystal) drift. This helps users who
-// never trigger a manual scan recover from offset drift. Runs at most once per
-// failure streak (re-armed by the next successful read or scheduled reading).
-//
-// 0 (default): Never auto-scan on failure (manual scan only)
-// 1:           Auto-scan once when entering cooldown after max retries
+// Automatic frequency scan after repeated read failures
+// 0: never (manual scans only). The firmware also uses 0 if the line is removed.
+// 1: run one scan when a read has failed MAX_RETRIES times, to recover from
+//    frequency drift. Re-armed by the next successful read or scheduled reading.
+// The ESPHome build turns this on by default (auto_scan_on_failure: true).
 #define AUTO_SCAN_ON_FAILURE_ENABLED 0
 
-// CC1101 GDO0 (data-ready) pin assignment
-// ESP8266 (D1 mini / HUZZAH): GPIO5 (D1)
-// ESP32 DevKit: GPIO4 or GPIO27
-#define GDO0 5
-
-// CC1101 GDO2 (FIFO threshold signal) pin assignment - ENABLED BY DEFAULT (v3.0.0+)
-//
-// ⚠️ BREAKING CHANGE (v3.0.0): GDO2 hardware-assisted FIFO management is now the default.
-// You MUST either wire CC1101 GDO2 to a free GPIO and set the pin below, OR explicitly
-// opt out by defining DISABLE_GDO2_FIFO_MANAGEMENT. The firmware will not compile if
-// neither is set (a clear compile-time error is emitted from src/core/cc1101.cpp).
-//
-// When defined, GDO2 is dynamically reconfigured per phase:
-//   TX phase: IOCFG2=0x02 (HIGH when TX FIFO >=25 bytes) - prevents TXFIFO_UNDERFLOW
-//   RX phase: IOCFG2=0x01 (HIGH when RX FIFO >=40 bytes OR end-of-packet)
-// The main benefit is TXFIFO_UNDERFLOW prevention during transmit. The RX payload
-// stage runs in infinite-length mode (no end-of-packet), so it always polls RXBYTES
-// and does not rely on GDO2 to gate reads.
-// Connect CC1101 GDO2 to any free GPIO. Avoid SPI bus pins and GDO0:
-//   ESP8266 SPI bus: GPIO12 (D6)=MISO, GPIO13 (D7)=MOSI, GPIO14 (D5)=SCK, GPIO15 (D8)=CS
-// ESP8266 example: GPIO4 (D2) when GDO0 uses GPIO5 (D1), or GPIO5 (D1) when GDO0 uses GPIO4
-// ESP32 example:   GPIO27, GPIO26
-//
-// The pin is configured as INPUT_PULLUP, so a disconnected/miswired GDO2 reads HIGH and
-// fails loudly (watch for a "GDO2 still HIGH - check wiring" warning) instead of floating.
-// Prefer a GPIO with a usable internal pull-up: on ESP8266 every GPIO except GPIO16 has one.
-#define GDO2 4
-//
-// To OPT OUT and keep the legacy SPI-polling behaviour, comment out the #define GDO2 line
-// above and uncomment the line below instead:
-// #define DISABLE_GDO2_FIFO_MANAGEMENT
+// ----------------------------------------------------------------------------
+// Radio
+// ----------------------------------------------------------------------------
 
 // Radio protocol debug output
-// 1 = enable verbose CC1101 / RADIAN logging
+// 1 = enable verbose CC1101 / RADIAN logging and hex dumps
 // 0 = disable (default)
 #define DEBUG_CC1101 0
 
 // Front-end RX input attenuation (dB)
-// Use this if the device is permanently mounted close to the meter (<0.5 m) and
-// near-field saturation causes CRC failures despite strong RSSI (e.g. flat −31 dBm
-// plateau, correct header received but every frame fails CRC).
-// The setting limits the CC1101 LNA gain via AGCCTRL2 MAX_LNA_GAIN.
-// Values: 0 (default, no attenuation), 6 (~6 dB), 12 (~12 dB), 18 (~18 dB)
-// At normal installation distance (−60 to −85 dBm) keep this at 0.
+// Use this only if the device has to sit very close to the meter (under 0.5 m)
+// and every frame fails CRC despite a very strong signal (RSSI above -50 dBm).
+// Values: 0 (default, no attenuation), 6, 12, 18
+// At normal distance (RSSI -60 to -85 dBm) keep this at 0.
 #define RX_ATTENUATION_DB 0
 
 // Wake-up burst length (ms) sent before each request
@@ -242,36 +233,42 @@
 // meter's reply is unaffected.
 #define TX_STOP_BITS 3
 
-// ============================================================================
-// READING RETRY CONFIGURATION
-// ============================================================================
+// ----------------------------------------------------------------------------
+// Retries
+// ----------------------------------------------------------------------------
 
-// Maximum number of retry attempts when reading fails
-// After this many failed attempts, the system enters a 1-hour cooldown period
-// Default: 5 retries
+// Read attempts (5 seconds apart) before the 1-hour cooldown
+// Default: 5
 #define MAX_RETRIES 5
 
-// Adaptive frequency tracking threshold
 // Has no effect: adaptive FREQEST tracking is turned off (#179).
 // Kept so existing private.h files still build.
 #define ADAPTIVE_THRESHOLD 1
 
-// ============================================================================
-// WIFI SERIAL MONITOR CONFIGURATION
-// ============================================================================
+// ----------------------------------------------------------------------------
+// Network and debugging
+// ----------------------------------------------------------------------------
 
-// Enable WiFi-based serial monitor for remote debugging via Telnet
-// WARNING: This exposes all serial output (including credentials and internal state)
-// to any device on your local network. Only enable if needed for debugging.
+// Force 802.11g Wi-Fi
+// 1 = enable 11g mode
+// 0 = use default PHY selection
+#define ENABLE_WIFI_PHY_MODE_11G 0
+
+// Verbose MQTT output on serial
+// 1 = enable
+// 0 = disable (default)
+#define ENABLE_MQTT_DEBUGGING 0
+
+// Wi-Fi serial monitor: the log over Telnet on port 23 (telnet <device-ip> 23)
+// WARNING: this exposes all serial output (including credentials and internal
+// state) to any device on your local network. Only enable it for debugging.
+// It can also make meter reads fail. See docs/WIFI_SERIAL_MONITOR.md
 //
-// 0 (default): Disabled - improves security and reduces overhead
-// 1:           Enabled - allows remote monitoring via telnet on port 23
+// 0 (default): disabled
+// 1:           enabled
 //
 // Wrapped in #ifndef so a build can override it with -DWIFI_SERIAL_MONITOR_ENABLED=1
 // without a macro redefinition. CI uses that to compile the monitor on both paths.
-//
-// To use when enabled:
-//   telnet <device-ip> 23
 #ifndef WIFI_SERIAL_MONITOR_ENABLED
 #define WIFI_SERIAL_MONITOR_ENABLED 0
 #endif

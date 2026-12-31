@@ -4,7 +4,7 @@ Start with the **Diagnostic Report** button (MQTT and ESPHome). It prints the pi
 
 | Symptom                                                        | Most likely cause                    | Go to                                                                                |
 | -------------------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------ |
-| Radio State is `unavailable`, buttons greyed out               | Wiring or power to the CC1101        | [Radio not detected](#radio-not-detected)                                            |
+| CC1101 State is `unavailable`, buttons greyed out              | Wiring or power to the CC1101        | [Radio not detected](#radio-not-detected)                                            |
 | "No ACK frame received" or "No data frame received"            | Meter asleep, too far, or off-tune   | [Meter does not answer](#meter-does-not-answer)                                      |
 | Frames received but every one fails CRC, RSSI above -50 dBm    | Device too close to the meter        | [Near-field saturation](#reads-fail-with-a-very-strong-signal-near-field-saturation) |
 | Volume is tiny, negative or jumps around                       | Corrupt frame or a different layout  | [Wrong values](#volume-readings-are-wrong)                                           |
@@ -15,7 +15,8 @@ Start with the **Diagnostic Report** button (MQTT and ESPHome). It prints the pi
 ## Radio not detected
 
 - Check that VCC goes to **3.3V**, not 5V, and that GND is connected.
-- Check SCK, MISO, MOSI and CSN against [HARDWARE.md](HARDWARE.md).
+- Check SCK, MISO, MOSI and CSN against [Wiring](getting-started/wiring.md).
+- MQTT build on an ESP32 DevKit: check `GDO0` is `4` and `GDO2` is `27` in `private.h`. The example file is set up for ESP8266 boards.
 - In ESPHome, check the `spi:` pins match your board. The ESP8266 examples use GPIO 14/13/12, and ESP32 DevKit uses GPIO 18/23/19.
 - Run the Diagnostic Report. It expects PARTNUM `0x00` and VERSION `0x04` or `0x14`. If every register reads the same value (all `0x00` or all `0xFF`), the SPI link is not working.
 
@@ -24,9 +25,9 @@ Start with the **Diagnostic Report** button (MQTT and ESPHome). It prints the pi
 Work through these in order:
 
 1. **Meter code.** Check `METER_CODE` / `meter_code` against the code under the barcode, with dashes. A wrong serial gets no reply at all.
-2. **Time of day.** Many meters only answer during working hours to save battery, typically 08:00 to 16:00, Monday to Friday. This is common in the UK. Do your first tests in that window. After one good read, the Wake Time (Local) and Sleep Time (Local) sensors show your meter's hours in local time.
+2. **Time of day.** Many meters only answer during working hours to save battery, typically 08:00 to 16:00, Monday to Friday. This is common in the UK. Do your first tests in that window. After one good read, the Wake Time (Local) and Sleep Time (Local) sensors show your meter's hours in local time. See [When the meter answers](getting-started/wake-hours.md).
 3. **Distance.** Move the device to within a few metres of the meter, with as few walls and as little metal in between as possible.
-4. **Frequency.** If the signal is fine but reads still fail, press **Frequency Scan**, or **Deep Frequency Scan** for a wider search. A scan can take several minutes. A CC1101 whose crystal is far off can need this, but most do not.
+4. **Frequency.** If the signal is fine but reads still fail, press **Frequency Scan**, or **Deep Frequency Scan** for a wider search. A scan can take several minutes. A CC1101 whose crystal is far off can need this, but most do not. See [Frequency calibration in plain words](getting-started/frequency.md).
 5. **Wiring.** If none of the above helps, check GDO0 and GDO2 with the Diagnostic Report.
 6. **Wake-up and stop bits.** If everything above checks out and the meter still never answers, try a longer wake-up burst (`WAKEUP_DURATION_MS 3000` / `wakeup_duration: 3s`) or 2 stop bits in the request (`TX_STOP_BITS 2` / `tx_stop_bits: 2`), one at a time. Neither is known to help yet, so go back to the defaults if they make no difference.
 
