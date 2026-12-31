@@ -39,6 +39,7 @@ void test_report_states_the_configuration_it_was_given(void);
 void test_report_distinguishes_a_gas_meter_and_an_uninitialised_reader(void);
 void test_report_falls_back_to_the_pins_the_driver_is_using(void);
 void test_report_works_without_any_context(void);
+void test_cc1101_cs_overrides_the_esp32_chip_select(void);
 void test_report_says_the_register_values_are_meaningless_on_a_stuck_bus(void);
 void test_report_calls_out_a_gdo0_line_that_is_not_wired(void);
 void test_report_is_truncated_rather_than_overrunning_its_buffer(void);
@@ -131,6 +132,7 @@ int main(int, char **)
     RUN_TEST(test_report_distinguishes_a_gas_meter_and_an_uninitialised_reader);
     RUN_TEST(test_report_falls_back_to_the_pins_the_driver_is_using);
     RUN_TEST(test_report_works_without_any_context);
+    RUN_TEST(test_cc1101_cs_overrides_the_esp32_chip_select);
     RUN_TEST(test_report_says_the_register_values_are_meaningless_on_a_stuck_bus);
     RUN_TEST(test_report_calls_out_a_gdo0_line_that_is_not_wired);
     RUN_TEST(test_report_is_truncated_rather_than_overrunning_its_buffer);

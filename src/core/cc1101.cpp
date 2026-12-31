@@ -405,16 +405,13 @@ bool cc1101_set_tx_stop_bits(uint8_t stop_bits)
 #define SPI_CSK SCK
 #define SPI_MISO MISO
 #define SPI_MOSI MOSI
-// Chip select: CC1101_CS from private.h if set. Otherwise GPIO 25 on the classic
-// ESP32, the pin the ESPHome examples use (the core's SS, GPIO 5, is a strapping
-// pin), and the core's SS pin on other ESP32 chips.
-#if defined(CC1101_CS)
-#define SPI_SS CC1101_CS
-#elif defined(CONFIG_IDF_TARGET_ESP32)
-#define SPI_SS 25
-#else
-#define SPI_SS SS
 #endif
+
+// Chip select on an ESP32 MQTT build: see cc1101_cs_pin.h. The classic-ESP32 host
+// tests define CONFIG_IDF_TARGET_ESP32 without ESP32 and take it from there too.
+#if (defined(ESP32) || defined(CONFIG_IDF_TARGET_ESP32)) && !defined(USE_ESPHOME)
+#include "cc1101_cs_pin.h"
+#define SPI_SS CC1101_ESP32_CS_PIN
 #endif
 
 int _spi_speed = 0;

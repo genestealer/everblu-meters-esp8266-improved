@@ -528,7 +528,8 @@ void test_report_falls_back_to_the_pins_the_driver_is_using(void)
     assertReportContains(report, "Meter Code: unknown ");
 #if defined(CONFIG_IDF_TARGET_ESP32)
     // Classic ESP32 MQTT build: chip select is GPIO 25 by default, not the core's SS pin.
-#define EXPECTED_CS_TEXT "CS Pin: GPIO15 (chip select)"
+    // native_cc1101_esp32 takes it from cc1101_cs_pin.h like a real esp32dev build.
+#define EXPECTED_CS_TEXT "CS Pin: GPIO25 (chip select)"
 #else
 #define EXPECTED_CS_TEXT "CS Pin: GPIO15 (hardware SPI SS)"
 #endif
