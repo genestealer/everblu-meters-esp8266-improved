@@ -15,8 +15,9 @@ Write the pages as normal GitHub Markdown. The site reads `.md` files as CommonM
 - shows GitHub alerts (`> [!NOTE]`, `> [!WARNING]` and so on) as coloured boxes
 - hides photo and screenshot placeholders: a quote that starts with `**[Photo to add]**` or `**[Screenshot to add]**`. When the picture exists, replace the placeholder with the image
 - sends links to files that are not on the site (code, YAML examples, technical docs) to the file on GitHub, on `main`
+- in the release notes, sends links to pages that are on the site to the page on the site
 
-A link to a file or heading that does not exist stops the build.
+A link to a missing file stops the build, as does a link to a missing heading on a site page. Links to headings in files on GitHub are not checked.
 
 ## Build it
 

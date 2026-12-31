@@ -3,10 +3,10 @@ name: Docs website
 # Builds the documentation website in website/ (Docusaurus) and publishes it to
 # GitHub Pages at https://genestealer.github.io/everblu-meters-esp8266-improved/.
 #
-# Pull requests into develop and main only build it: the build fails on any
-# broken link or missing page. Only a push to main publishes it, so the site
-# always describes the released version. The github-pages environment also
-# only accepts deployments from main.
+# Pull requests into develop and main only build it: the build fails if a link
+# points to a missing page, file, image or heading on the site. Only a push to
+# main publishes it, so the site always describes the released version. The
+# github-pages environment also only accepts deployments from main.
 
 on:
   pull_request:

@@ -8,7 +8,8 @@
 //   exists, replace the placeholder with the image in the page.
 // - Relative links to repository files that are not on the website point to
 //   the file on GitHub instead. A link to a file that does not exist stops the
-//   build.
+//   build. With linkPagesByRoute (the blog), links to site pages get the
+//   page's address on the site.
 //
 // It runs before Docusaurus's own Markdown plugins (beforeDefaultRemarkPlugins).
 
@@ -77,11 +78,17 @@ function rewriteLink(node, file, options) {
   if (!url || SCHEME_RE.test(url) || url.startsWith('#') || url.startsWith('/')) {
     return;
   }
-  const hashAt = url.indexOf('#');
-  const target = hashAt === -1 ? url : url.slice(0, hashAt);
-  const hash = hashAt === -1 ? '' : url.slice(hashAt);
+  const cut = url.search(/[?#]/);
+  const target = cut === -1 ? url : url.slice(0, cut);
+  const suffix = cut === -1 ? '' : url.slice(cut);
   const absolute = path.resolve(path.dirname(file.path), decodeURIComponent(target));
-  if (options.pages.has(comparable(absolute))) {
+  const page = options.pages.get(comparable(absolute));
+  if (page) {
+    // Docusaurus resolves links between docs pages itself, but not from a blog
+    // post to a docs page, so those get the page's address on the site.
+    if (options.linkPagesByRoute) {
+      node.url = `/${page.replace(/\.md$/i, '').replace(/(^|\/)(README|index)$/i, '')}${suffix}`;
+    }
     return;
   }
   const relative = path.relative(options.repoRoot, absolute).split(path.sep).join('/');
@@ -91,7 +98,7 @@ function rewriteLink(node, file, options) {
   }
   const kind = fs.statSync(absolute).isDirectory() ? 'tree' : 'blob';
   const encoded = relative.split('/').map(encodeURIComponent).join('/');
-  node.url = `${options.repoUrl}/${kind}/${options.branch}/${encoded}${hash}`;
+  node.url = `${options.repoUrl}/${kind}/${options.branch}/${encoded}${suffix}`;
 }
 
 function walk(parent, visit) {
@@ -112,7 +119,9 @@ function walk(parent, visit) {
 export default function remarkRepoMarkdown(options) {
   const settings = {
     ...options,
-    pages: new Set(options.pages.map((page) => comparable(path.resolve(options.repoRoot, page)))),
+    pages: new Map(
+      options.pages.map((page) => [comparable(path.resolve(options.repoRoot, page)), page]),
+    ),
   };
   return (tree, file) => {
     walk(tree, (node) => {

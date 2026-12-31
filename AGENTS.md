@@ -30,9 +30,9 @@ Reads Itron/Actaris EverBlu Cyble water and gas meters through a CC1101 433 MHz 
 | `.github/scripts/` | Python scripts the workflows run (CI gate, ESPHome release watch); tested by `tests/ci/` |
 | `scripts/agents/` | Claims, git-guard and worktree scripts for agents working in parallel (Node 22.18+). Settings in `parallel-agents.json` |
 | `docs/` | User guides and technical reference. Not shipped. Index: `docs/README.md` |
-| `website/` | Docusaurus documentation website. Reads the pages listed in `website/site-pages.js` in place (no copies) and the blog from `release_notes/`. See `website/README.md` |
 | `docs/archive/` | Old reviews, reports and superseded guides, kept as a record. They do not describe the current code |
 | `docs/datasheets/` | Reference material by source: originals in each `source/`, generated Markdown beside them (`scripts/convert_references.py`). Not covered by the MIT licence |
+| `website/` | Docusaurus documentation website. Reads the pages listed in `website/site-pages.js` in place (no copies) and the blog from `release_notes/`. See `website/README.md` |
 | `THIRD_PARTY_NOTICES.md` | Third-party material and the `radian_trx`-derived parts of `src/core/` |
 | `research/` | Notes on the meters and the RADIAN protocol, with sources. Index: `research/README.md` |
 | `research-data/` | Raw and private research (vendor apps, downloads, correspondence, working notes). Git-ignored; may not exist |

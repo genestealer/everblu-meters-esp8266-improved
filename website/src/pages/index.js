@@ -43,8 +43,8 @@ function WhatItDoes() {
             <h2>What it does</h2>
             <p>
               You need an ESP32 or ESP8266 Wi-Fi board and a CC1101 433 MHz radio module, joined by
-              eight wires. Buy boards with their pins already fitted and you will not need to
-              solder. You get:
+              eight wires. Buy boards with their pins already fitted and a radio with a screw-on
+              aerial and you will not need to solder. You get:
             </p>
             <ul>
               <li>Total water use in litres, or gas in m³, for the Home Assistant Energy dashboard.</li>
@@ -91,8 +91,8 @@ function WillItWork() {
             <p>
               It works with the <strong>Itron EverBlu Cyble Enhanced</strong> radio module on water
               and gas meters. That is the plastic unit clipped onto the meter over its dial. Some
-              related Itron modules probably work too. Cyble 5 and wireless M-Bus modules use other
-              radio systems and do not.
+              related Itron modules probably work too. The AnyQuest Cyble Basic often does not
+              answer. Cyble 5 and wireless M-Bus modules use other radio systems and do not work.
             </p>
             <p>Read the name on the module's label before you buy anything.</p>
             <Link className="button button--primary" to="/docs/getting-started/meters">

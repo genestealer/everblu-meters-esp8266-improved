@@ -16,9 +16,16 @@ const repoUrl = 'https://github.com/genestealer/everblu-meters-esp8266-improved'
 const baseUrl = '/everblu-meters-esp8266-improved/';
 
 // Links to repository files that are not on the site go to the released code.
-const remarkPlugins = [
-  [remarkRepoMarkdown, {repoRoot, repoUrl, branch: 'main', pages: sitePages}],
-];
+const linkSettings = {repoRoot, repoUrl, branch: 'main', pages: sitePages};
+const docsRemarkPlugins = [[remarkRepoMarkdown, linkSettings]];
+const blogRemarkPlugins = [[remarkRepoMarkdown, {...linkSettings, linkPagesByRoute: true}]];
+
+// After either Get Started guide, "Next" leads on to the wake hours rather
+// than to the other build's guide, which is next in the sidebar.
+const pageSettings = {
+  'docs/getting-started/esphome.md': {pagination_next: 'docs/getting-started/wake-hours'},
+  'docs/getting-started/mqtt.md': {pagination_next: 'docs/getting-started/wake-hours'},
+};
 
 /** @type {import('@docusaurus/types').Config} */
 const config = {
@@ -41,6 +48,14 @@ const config = {
     // .md files are read as CommonMark, as GitHub does, so the pages need no
     // MDX escaping and HTML comments and <details> blocks keep working.
     format: 'detect',
+    // Page settings that would otherwise need front matter, which GitHub shows
+    // as a table at the top of the page.
+    parseFrontMatter: async (params) => {
+      const result = await params.defaultParseFrontMatter(params);
+      const page = path.relative(repoRoot, params.filePath).split(path.sep).join('/');
+      Object.assign(result.frontMatter, pageSettings[page]);
+      return result;
+    },
     hooks: {
       onBrokenMarkdownLinks: 'throw',
       onBrokenMarkdownImages: 'throw',
@@ -70,7 +85,7 @@ const config = {
           routeBasePath: '/',
           sidebarPath: './sidebars.js',
           editUrl: ({docPath}) => `${repoUrl}/edit/develop/${docPath}`,
-          beforeDefaultRemarkPlugins: remarkPlugins,
+          beforeDefaultRemarkPlugins: docsRemarkPlugins,
         },
         blog: {
           path: '../release_notes',
@@ -95,7 +110,7 @@ const config = {
             title: 'EverBlu Cyble meter reader releases',
             copyright: 'MIT licence, see LICENSE.md in the repository',
           },
-          beforeDefaultRemarkPlugins: remarkPlugins,
+          beforeDefaultRemarkPlugins: blogRemarkPlugins,
         },
         theme: {
           customCss: './src/css/custom.css',
