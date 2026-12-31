@@ -125,9 +125,9 @@ static const unsigned long OFFLINE_LED_BLINK_MS = 500UL;
 #endif
 
 // Control whether the firmware performs the Deep auto scan on first boot
-// 1 = enabled (default), 0 = disabled
+// 0 = disabled (default, as in private.example.h), 1 = enabled
 #ifndef AUTO_SCAN_ENABLED
-#define AUTO_SCAN_ENABLED 1
+#define AUTO_SCAN_ENABLED 0
 #endif
 
 // Control whether the firmware automatically runs a frequency scan after a full

@@ -193,9 +193,8 @@
 #define CLEAR_EEPROM_ON_BOOT 0
 
 // Deep frequency scan at boot when no offset is saved
-// 0: no scan (this file's value)
+// 0: no scan (default; the firmware also uses 0 if this line is removed)
 // 1: run a Deep scan before connecting to MQTT. It takes several minutes.
-// If this line is removed, the firmware uses 1.
 #define AUTO_SCAN_ENABLED 0
 
 // Automatic frequency scan after repeated read failures
