@@ -21,7 +21,7 @@ A link to a missing file stops the build, as does a link to a missing heading on
 
 ## Build it
 
-Needs the Node.js version in [.nvmrc](.nvmrc) (or any version from 20 up).
+Needs the Node.js version in [.nvmrc](.nvmrc) (or any version from 20.19 up).
 
 ```sh
 cd website
