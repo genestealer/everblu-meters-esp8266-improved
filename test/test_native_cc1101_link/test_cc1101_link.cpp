@@ -573,9 +573,10 @@ void test_report_says_the_register_values_are_meaningless_on_a_stuck_bus(void)
 #if defined(CONFIG_IDF_TARGET_ESP32)
     // An ESP32 board wired for v3.7.0 or earlier has CSN on GPIO 5, so the link fails
     // after the update; the report is where a board updated over Wi-Fi learns why.
-    assertReportContains(report, "Hint: CSN is on GPIO 25 since v3.8.0 (was GPIO 5)");
+    assertReportContains(report, "meaningless\n  Hint: CSN is on GPIO 25 since v3.8.0 (was GPIO 5)");
 #else
     TEST_ASSERT_NULL_MESSAGE(strstr(report, "Hint: CSN"), "the CSN hint is for the classic ESP32 only");
+    assertReportContains(report, "meaningless\n  PARTNUM:");
 #endif
 }
 
