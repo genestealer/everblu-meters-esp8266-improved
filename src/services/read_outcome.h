@@ -24,6 +24,15 @@
 namespace ReadOutcome
 {
 
+// The helpers that take a ReadState, and main.cpp's readState(), are always
+// inlined so the compiler never builds a ReadState in memory. Otherwise GCC
+// fills it from a constant copy in .rodata, which is RAM on ESP8266 (48 B).
+#if defined(__GNUC__)
+#define READ_OUTCOME_ALWAYS_INLINE inline __attribute__((always_inline))
+#else
+#define READ_OUTCOME_ALWAYS_INLINE inline
+#endif
+
 /**
  * The main.cpp globals that carry a read sequence from one attempt to the next.
  * main.cpp builds one from its globals for each call, so the helpers below
@@ -51,7 +60,7 @@ struct ReadState
  * Every sequence says whether it is the scheduled read, as MeterReader does:
  * a manual read after a failed scheduled read must not auto-align the read time.
  */
-inline void startReadSequence(const ReadState &state, bool scheduled, bool scheduledReadingsDisabled)
+READ_OUTCOME_ALWAYS_INLINE void startReadSequence(const ReadState &state, bool scheduled, bool scheduledReadingsDisabled)
 {
     if (scheduled || scheduledReadingsDisabled)
     {
@@ -60,6 +69,95 @@ inline void startReadSequence(const ReadState &state, bool scheduled, bool sched
     }
     state.retry = 0;
     state.isScheduledRead = scheduled;
+}
+
+/** End the cooldown, or record that none is running. */
+READ_OUTCOME_ALWAYS_INLINE void clearCooldown(const ReadState &state)
+{
+    state.inCooldown = false;
+    state.lastFailedAttempt = 0;
+}
+
+/**
+ * A sequence failed its last attempt: start the cooldown and reset the retry
+ * state for the next sequence. The flag, not a non-zero time, marks the
+ * cooldown, because millis() is 0 for the first millisecond after boot.
+ */
+READ_OUTCOME_ALWAYS_INLINE void enterCooldown(const ReadState &state, unsigned long now)
+{
+    state.inCooldown = true;
+    state.lastFailedAttempt = now;
+    state.retry = 0;
+    state.sequenceFailure = ReadFailure::None;
+}
+
+/** A read succeeded: end the sequence and re-arm recovery for the next failure streak. */
+READ_OUTCOME_ALWAYS_INLINE void finishSuccessfulRead(const ReadState &state)
+{
+    state.retry = 0;
+    clearCooldown(state);
+    state.sequenceFailure = ReadFailure::None;
+    state.autoScanAfterFailureDone = false;
+    state.postScanReadAttempted = false;
+    state.isScheduledRead = false;
+}
+
+/**
+ * Queue the one read owed after a scan (see postScanReadOwed()). It gets a
+ * single attempt and skips the cooldown. A miss must not start another sweep
+ * straight away. A scheduled read the scan held up stays owed: onScheduled()
+ * defers it while this read is queued and onUpdateData() marks it served only
+ * if the read succeeds.
+ */
+READ_OUTCOME_ALWAYS_INLINE void queueConfirmationRead(const ReadState &state, bool scanRetryRead, int pendingDateKey, int maxRetries)
+{
+    if (scanRetryRead) state.postScanReadAttempted = true;
+    state.confirmingRecovery = scanRetryRead;
+    state.autoScanAfterFailureDone = true;
+    clearCooldown(state);
+    if (pendingDateKey != -1) state.isScheduledRead = true;
+    state.confirmationQueued = true;
+    state.retry = maxRetries - 1;
+}
+
+/** A deferred scheduled read is owed only on the day it was due. */
+inline int livePendingDateKey(int pendingDateKey, int today)
+{
+    return pendingDateKey == today ? pendingDateKey : -1;
+}
+
+/**
+ * Commands that need the radio wait for a running scan and, unless they only
+ * read the meter, for a retry sequence.
+ *
+ * @return The status_message text for a refused command, or nullptr to run it
+ */
+inline const char *busyReason(bool scanInProgress, bool retriesBlock, int retry)
+{
+    if (scanInProgress) return "Busy: frequency scan in progress";
+    if (retriesBlock && retry > 0) return "Busy: read retries in progress";
+    return nullptr;
+}
+
+/** A scan, a frequency reset or a diagnostic report must not start while the radio is in use. */
+inline bool radioBusy(bool scanInProgress, int retry)
+{
+    return scanInProgress || retry > 0;
+}
+
+/** active_reading published on an MQTT (re)connect, which can land mid-sequence. */
+inline const char *reconnectActiveReading(int retry)
+{
+    return retry > 0 ? "true" : "false";
+}
+
+/** cc1101_state published on an MQTT (re)connect. */
+inline const char *reconnectRadioState(bool radioConnected, bool scanInProgress, int retry)
+{
+    if (!radioConnected) return "unavailable";
+    if (scanInProgress) return "Frequency Scanning";
+    if (retry > 0) return "Reading";
+    return "Idle";
 }
 
 /** The confirmation flags onUpdateData() takes for one read, and whether it reads. */

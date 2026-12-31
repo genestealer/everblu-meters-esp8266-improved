@@ -285,3 +285,121 @@ void test_read_outcome_post_scan_read_owed(void)
     TEST_ASSERT_FALSE(ReadOutcome::postScanReadOwed(false, false, 0.01f, 0.01f, true));
     TEST_ASSERT_FALSE(ReadOutcome::postScanReadOwed(false, false, 0.02f, 0.01f, false));
 }
+
+void test_read_outcome_failed_sequence_enters_cooldown(void)
+{
+    MqttGlobals globals;
+    globals.retry = 4;
+    globals.sequenceFailure = ReadFailure::CrcFailed;
+    globals.isScheduledRead = true;
+    ReadOutcome::enterCooldown(globals.state(), 12345);
+
+    TEST_ASSERT_TRUE(globals.inCooldown);
+    TEST_ASSERT_EQUAL_UINT32(12345, globals.lastFailedAttempt);
+    TEST_ASSERT_EQUAL_INT(0, globals.retry);
+    TEST_ASSERT_EQUAL_INT((int)ReadFailure::None, (int)globals.sequenceFailure);
+    // A recovery scan's confirmation read can still serve this scheduled read.
+    TEST_ASSERT_TRUE(globals.isScheduledRead);
+
+    // A failure at millis() 0 is still a cooldown.
+    MqttGlobals atBoot;
+    ReadOutcome::enterCooldown(atBoot.state(), 0);
+    TEST_ASSERT_TRUE(atBoot.inCooldown);
+}
+
+void test_read_outcome_success_resets_the_sequence(void)
+{
+    MqttGlobals globals;
+    globals.retry = 2;
+    globals.inCooldown = true;
+    globals.lastFailedAttempt = 777;
+    globals.sequenceFailure = ReadFailure::NoReply;
+    globals.autoScanAfterFailureDone = true;
+    globals.postScanReadAttempted = true;
+    globals.isScheduledRead = true;
+    ReadOutcome::finishSuccessfulRead(globals.state());
+
+    TEST_ASSERT_EQUAL_INT(0, globals.retry);
+    TEST_ASSERT_FALSE(globals.inCooldown);
+    TEST_ASSERT_EQUAL_UINT32(0, globals.lastFailedAttempt);
+    TEST_ASSERT_EQUAL_INT((int)ReadFailure::None, (int)globals.sequenceFailure);
+    TEST_ASSERT_FALSE(globals.autoScanAfterFailureDone);
+    TEST_ASSERT_FALSE(globals.postScanReadAttempted);
+    TEST_ASSERT_FALSE(globals.isScheduledRead);
+}
+
+void test_read_outcome_scheduled_read_clears_an_expired_cooldown(void)
+{
+    MqttGlobals globals;
+    globals.inCooldown = true;
+    globals.lastFailedAttempt = 777;
+    ReadOutcome::clearCooldown(globals.state());
+    TEST_ASSERT_FALSE(globals.inCooldown);
+    TEST_ASSERT_EQUAL_UINT32(0, globals.lastFailedAttempt);
+}
+
+void test_read_outcome_confirmation_read_after_a_recovery_scan(void)
+{
+    const int today = 20261230;
+    MqttGlobals globals;
+    globals.inCooldown = true;
+    globals.lastFailedAttempt = 777;
+    ReadOutcome::queueConfirmationRead(globals.state(), true, today, 5);
+
+    TEST_ASSERT_TRUE(globals.postScanReadAttempted);
+    TEST_ASSERT_TRUE(globals.confirmingRecovery);
+    TEST_ASSERT_TRUE(globals.autoScanAfterFailureDone);
+    TEST_ASSERT_FALSE(globals.inCooldown);
+    TEST_ASSERT_EQUAL_UINT32(0, globals.lastFailedAttempt);
+    TEST_ASSERT_TRUE(globals.isScheduledRead);
+    TEST_ASSERT_TRUE(globals.confirmationQueued);
+    // One attempt: decideFailure() gives up at retry == maxRetries - 1.
+    TEST_ASSERT_EQUAL_INT(4, globals.retry);
+}
+
+void test_read_outcome_confirmation_read_after_a_manual_scan(void)
+{
+    // A manual scan that moved the offset: no streak to mark and no scheduled read owed.
+    MqttGlobals globals;
+    globals.confirmingRecovery = true;
+    ReadOutcome::queueConfirmationRead(globals.state(), false, -1, 1);
+
+    TEST_ASSERT_FALSE(globals.postScanReadAttempted);
+    TEST_ASSERT_FALSE(globals.confirmingRecovery);
+    TEST_ASSERT_TRUE(globals.autoScanAfterFailureDone);
+    TEST_ASSERT_FALSE(globals.isScheduledRead);
+    TEST_ASSERT_TRUE(globals.confirmationQueued);
+    TEST_ASSERT_EQUAL_INT(0, globals.retry);
+}
+
+void test_read_outcome_stale_pending_date_key_is_dropped(void)
+{
+    TEST_ASSERT_EQUAL_INT(20261230, ReadOutcome::livePendingDateKey(20261230, 20261230));
+    TEST_ASSERT_EQUAL_INT(-1, ReadOutcome::livePendingDateKey(20261229, 20261230));
+    TEST_ASSERT_EQUAL_INT(-1, ReadOutcome::livePendingDateKey(-1, 20261230));
+}
+
+void test_read_outcome_busy_commands_are_refused_with_a_reason(void)
+{
+    TEST_ASSERT_EQUAL_STRING("Busy: frequency scan in progress", ReadOutcome::busyReason(true, false, 0));
+    TEST_ASSERT_EQUAL_STRING("Busy: frequency scan in progress", ReadOutcome::busyReason(true, true, 2));
+    TEST_ASSERT_EQUAL_STRING("Busy: read retries in progress", ReadOutcome::busyReason(false, true, 2));
+    // Read commands are not held up by retries.
+    TEST_ASSERT_NULL(ReadOutcome::busyReason(false, false, 2));
+    TEST_ASSERT_NULL(ReadOutcome::busyReason(false, true, 0));
+
+    TEST_ASSERT_FALSE(ReadOutcome::radioBusy(false, 0));
+    TEST_ASSERT_TRUE(ReadOutcome::radioBusy(true, 0));
+    TEST_ASSERT_TRUE(ReadOutcome::radioBusy(false, 1));
+}
+
+void test_read_outcome_reconnect_states(void)
+{
+    TEST_ASSERT_EQUAL_STRING("false", ReadOutcome::reconnectActiveReading(0));
+    TEST_ASSERT_EQUAL_STRING("true", ReadOutcome::reconnectActiveReading(1));
+
+    TEST_ASSERT_EQUAL_STRING("unavailable", ReadOutcome::reconnectRadioState(false, true, 1));
+    TEST_ASSERT_EQUAL_STRING("Frequency Scanning", ReadOutcome::reconnectRadioState(true, true, 1));
+    TEST_ASSERT_EQUAL_STRING("Reading", ReadOutcome::reconnectRadioState(true, false, 1));
+    TEST_ASSERT_EQUAL_STRING("Idle", ReadOutcome::reconnectRadioState(true, false, 0));
+}

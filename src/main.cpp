@@ -334,7 +334,7 @@ float g_offsetBeforeScan = 0.0f; // Offset when the running scan started, to spo
 ReadFailure g_retryFailureReason = ReadFailure::None; // Most informative failure seen so far in the current retry sequence
 
 // The read-sequence globals above, for the shared decisions in services/read_outcome.h.
-static ReadOutcome::ReadState readState()
+static READ_OUTCOME_ALWAYS_INLINE ReadOutcome::ReadState readState()
 {
   return {_retry, g_inCooldown, lastFailedAttempt, g_retryFailureReason, g_autoScanAfterFailureDone,
           g_postScanReadAttempted, g_isScheduledRead, g_confirmationQueued, g_confirmingRecovery};
@@ -793,8 +793,7 @@ void onUpdateData()
     else
     {
       // Max retries reached, enter cooldown period
-      g_inCooldown = true;
-      lastFailedAttempt = millis();
+      ReadOutcome::enterCooldown(readState(), millis());
       if (outcome.countFailedRead) failedReads++;
       lastErrorMessage = outcome.lastError;
       TS_PRINTF("[ERROR] Max retries (%d) reached. Entering 1-hour cooldown period.\n", max_retries);
@@ -810,8 +809,6 @@ void onUpdateData()
       snprintf(buffer, sizeof(buffer), "%lu", totalReadAttempts);
       publishSub("total_attempts", buffer, true);
       digitalWrite(LED_BUILTIN, HIGH); // Turn off LED
-      _retry = 0;                      // Reset retry counter for next scheduled attempt
-      g_retryFailureReason = ReadFailure::None;
 
       // When the meter cannot be reached after all retries, a drifted carrier
       // frequency (crystal offset) is a common cause. Automatically run a
@@ -1008,13 +1005,8 @@ void onUpdateData()
   publishSub("cc1101_state", cc1101RadioConnected ? "Idle" : "unavailable", true);
   digitalWrite(LED_BUILTIN, HIGH); // Turn off LED to indicate completion
 
-  // Reset retry counter and cooldown on successful read
-  _retry = 0;
-  g_inCooldown = false;
-  lastFailedAttempt = 0;
-  g_retryFailureReason = ReadFailure::None;
-  g_autoScanAfterFailureDone = false; // Allow a fresh auto-scan on the next failure streak
-  g_postScanReadAttempted = false;    // Allow a fresh post-scan re-read on the next failure streak
+  // Reset retry counter, cooldown, recovery guards and the scheduled-read flag
+  ReadOutcome::finishSuccessfulRead(readState());
   successfulReads++;
   lastErrorMessage = "None";
 
@@ -1037,9 +1029,6 @@ void onUpdateData()
     g_lastScheduledReadDateKey = g_pendingScheduledReadDateKey;
     g_pendingScheduledReadDateKey = -1;
   }
-
-  // Reset scheduled read flag for next invocation
-  g_isScheduledRead = false;
 
   EVB_PRINTLN("========================================");
   EVB_PRINTLN("        METER READ - COMPLETE");
@@ -1079,7 +1068,7 @@ void onScheduled()
   const int today = ScheduleManager::dateKey(ptm);
 
   // An occurrence owed by an earlier day is stale: that day is over.
-  if (g_pendingScheduledReadDateKey != today) g_pendingScheduledReadDateKey = -1;
+  g_pendingScheduledReadDateKey = ReadOutcome::livePendingDateKey(g_pendingScheduledReadDateKey, today);
 
   const bool dueNow = ScheduleManager::isReadingDay(ptm) && timeMatch;
   if (ReadOutcome::scheduledReadDue(dueNow, g_pendingScheduledReadDateKey, today, g_lastScheduledReadDateKey))
@@ -1109,8 +1098,7 @@ void onScheduled()
     }
 
     // Cooldown period is over, reset and proceed
-    g_inCooldown = false;
-    lastFailedAttempt = 0;
+    ReadOutcome::clearCooldown(readState());
 
     // A running scan owns the radio and onUpdateData() would return immediately.
     // Defer without latching the day, as for cooldown, so the read still fires
@@ -1583,11 +1571,7 @@ void publishHADiscovery()
 // dropping the command without a word.
 static bool refuseWhileBusy(const char *command, bool retriesBlock)
 {
-  const char *reason = nullptr;
-  if (FrequencyManager::isScanInProgress())
-    reason = "Busy: frequency scan in progress";
-  else if (retriesBlock && _retry > 0)
-    reason = "Busy: read retries in progress";
+  const char *reason = ReadOutcome::busyReason(FrequencyManager::isScanInProgress(), retriesBlock, _retry);
   if (reason == nullptr)
     return false;
   TS_PRINTF("[WARN] %s ignored. %s\n", command, reason);
@@ -1801,7 +1785,7 @@ void onConnectionEstablished()
   // in the middle of either.
   char topicBuffer[MQTT_TOPIC_BUFFER_SIZE];
   snprintf(topicBuffer, sizeof(topicBuffer), "%s/active_reading", mqttBaseTopic);
-  mqtt.publish(topicBuffer, _retry > 0 ? "true" : "false", true);
+  mqtt.publish(topicBuffer, ReadOutcome::reconnectActiveReading(_retry), true);
   delay(5);
 
   // Publish CC1101 radio availability status for button enable/disable
@@ -1812,13 +1796,8 @@ void onConnectionEstablished()
   // Publish initial diagnostic metrics (using char buffers instead of String)
   char metricBuffer[16];
 
-  const char *radioState = "Idle";
-  if (!cc1101RadioConnected)
-    radioState = "unavailable";
-  else if (FrequencyManager::isScanInProgress())
-    radioState = "Frequency Scanning";
-  else if (_retry > 0)
-    radioState = "Reading";
+  const char *radioState = ReadOutcome::reconnectRadioState(cc1101RadioConnected,
+                                                            FrequencyManager::isScanInProgress(), _retry);
   snprintf(topicBuffer, sizeof(topicBuffer), "%s/cc1101_state", mqttBaseTopic);
   mqtt.publish(topicBuffer, radioState, true);
   delay(5);
@@ -1927,7 +1906,7 @@ static void publishTunedFrequencyToMqtt()
 //              status + resulting offset topic).
 void performDeepFrequencyScan(float scanRangeMHz, float scanStepMHz)
 {
-  if (FrequencyManager::isScanInProgress() || _retry > 0) return;
+  if (ReadOutcome::radioBusy(FrequencyManager::isScanInProgress(), _retry)) return;
   g_scanRetryRead = false;
   g_offsetBeforeScan = FrequencyManager::getOffset();
   FrequencyManager::beginDeepFrequencyScan(scanRangeMHz, scanStepMHz, mqttFrequencyStatus);
@@ -1951,7 +1930,7 @@ static void startRecoveryScan(bool retryRead)
 //              storage/re-tune logic stays single-sourced across both targets.
 void resetFrequencyOffset()
 {
-  if (FrequencyManager::isScanInProgress() || _retry > 0) return;
+  if (ReadOutcome::radioBusy(FrequencyManager::isScanInProgress(), _retry)) return;
   TS_PRINTLN("[FREQ] Resetting frequency offset to 0");
 
   // Erase rather than store a zero, so the meter counts as uncalibrated again and
@@ -1991,7 +1970,7 @@ void resetFrequencyOffset()
 //              know about, and the output matches the ESPHome "Diagnostic Report" button.
 void printDiagnosticReport()
 {
-  if (FrequencyManager::isScanInProgress() || _retry > 0) return;
+  if (ReadOutcome::radioBusy(FrequencyManager::isScanInProgress(), _retry)) return;
   cc1101_report_context_t ctx;
   ctx.meter_code = METER_CODE;
   ctx.meter_year = g_meterYear;
@@ -2470,17 +2449,8 @@ void loop()
                                         g_offsetBeforeScan,
                                         FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found))
       {
-        if (g_scanRetryRead) g_postScanReadAttempted = true;
-        g_confirmingRecovery = g_scanRetryRead;
-        g_autoScanAfterFailureDone = true; // a miss here must not start another sweep straight away
-        g_inCooldown = false;
-        lastFailedAttempt = 0;
-        // A scheduled read the scan held up stays owed: onScheduled() defers it while
-        // this read is queued and onUpdateData() marks it served only if the read
-        // succeeds. A miss restarts the cooldown, after which it runs in full.
-        if (g_pendingScheduledReadDateKey != -1) g_isScheduledRead = true;
-        g_confirmationQueued = true;
-        _retry = max_retries - 1;
+        // A miss restarts the cooldown, after which an owed scheduled read runs in full.
+        ReadOutcome::queueConfirmationRead(readState(), g_scanRetryRead, g_pendingScheduledReadDateKey, max_retries);
         executeDelayed(2000, onUpdateData);
       }
       g_scanRetryRead = false;
