@@ -1,6 +1,9 @@
-# ESPHome Integration for EverBlu Cyble Enhanced Meters
+# ESPHome component for EverBlu Cyble meters
 
-Native ESPHome external component for reading EverBlu Cyble Enhanced water and gas meters (RADIAN protocol, 433 MHz) with an ESP8266/ESP32 + CC1101. It integrates directly with Home Assistant via the ESPHome API (no MQTT broker required) and shares the same core radio/protocol code as the standalone MQTT firmware.
+An ESPHome external component that reads Itron EverBlu Cyble Enhanced water and gas meters (RADIAN protocol, 433 MHz) with an ESP8266 or ESP32 and a CC1101 radio. It talks to Home Assistant through the ESPHome API, so no MQTT broker is needed. It shares its radio and protocol code with the standalone MQTT firmware.
+
+> [!TIP]
+> **New to this?** Follow [Get started with ESPHome](../docs/getting-started/esphome.md). It goes from the meter label to readings in Home Assistant, with wiring diagrams and about six lines of YAML. This page is the reference for every option and sensor.
 
 <details>
 <summary>Table of Contents</summary>
@@ -10,58 +13,40 @@ Native ESPHome external component for reading EverBlu Cyble Enhanced water and g
 **Table of Contents**
 
 - [Documentation](#documentation)
-  - [For End Users](#for-end-users)
-  - [For Developers](#for-developers)
-- [Quick Start](#quick-start)
-- [Breaking Change: SPI Configuration Required](#breaking-change-spi-configuration-required)
-  - [1. Use as External Component](#1-use-as-external-component)
-  - [2. Build and Upload](#2-build-and-upload)
-- [ESPHome Device Builder (Visual Dashboard)](#esphome-device-builder-visual-dashboard)
-- [Board-Specific Configuration](#board-specific-configuration)
-  - [Arduino Nano ESP32 (ESP32S3)](#arduino-nano-esp32-esp32s3)
-  - [Other ESP32 Boards](#other-esp32-boards)
-- [Configuration Reference](#configuration-reference)
-  - [Key Parameters](#key-parameters)
-  - [Schedule Options](#schedule-options)
-  - [Custom Schedule Example](#custom-schedule-example)
+- [Quick start](#quick-start)
+  - [The packages](#the-packages)
+  - [Change a package setting](#change-a-package-setting)
+  - [Another board with the packages](#another-board-with-the-packages)
+  - [Stay on one version](#stay-on-one-version)
+- [Example configurations](#example-configurations)
+- [Requirements](#requirements)
+- [Board-specific configuration](#board-specific-configuration)
+  - [Arduino Nano ESP32 (ESP32-S3)](#arduino-nano-esp32-esp32-s3)
+  - [Other ESP32 boards](#other-esp32-boards)
+  - [Boards with a built-in CC1101 and a shared SPI bus](#boards-with-a-built-in-cc1101-and-a-shared-spi-bus)
+- [ESPHome Device Builder](#esphome-device-builder)
+- [Configuration reference](#configuration-reference)
+  - [Key parameters](#key-parameters)
+  - [Schedule options](#schedule-options)
+  - [Custom schedule example](#custom-schedule-example)
+  - [Timezone adjustment](#timezone-adjustment)
+  - [Radio frequency](#radio-frequency)
   - [Logging](#logging)
-  - [Timezone Adjustment](#timezone-adjustment)
-- [Features](#features)
-- [Example Configurations](#example-configurations)
-- [Hardware Requirements](#hardware-requirements)
-  - [Software Requirements](#software-requirements)
-  - [Wiring (ESP8266 D1 Mini)](#wiring-esp8266-d1-mini)
-  - [Wiring (ESP32)](#wiring-esp32)
-- [Benefits](#benefits)
-  - [vs. Standalone MQTT Mode](#vs-standalone-mqtt-mode)
-  - [ESPHome Mode Advantages](#esphome-mode-advantages)
-- [Home Assistant Best Practice: Utility Meter Helper](#home-assistant-best-practice-utility-meter-helper)
-  - [Migrating Sensor History Between Platforms](#migrating-sensor-history-between-platforms)
-  - [Historical Data from Meter](#historical-data-from-meter)
-- [Architecture](#architecture)
-- [Available Sensors](#available-sensors)
-  - [Numeric Sensors](#numeric-sensors)
-  - [Text Sensors](#text-sensors)
-  - [Binary Sensors](#binary-sensors)
-  - [Alarms, Leak, Backflow and Meter Details](#alarms-leak-backflow-and-meter-details)
-  - [Control Buttons](#control-buttons)
+- [Available sensors](#available-sensors)
+  - [Numeric sensors](#numeric-sensors)
+  - [Text sensors](#text-sensors)
+  - [Binary sensors](#binary-sensors)
+  - [Alarms, leak, backflow and meter details](#alarms-leak-backflow-and-meter-details)
+  - [Monthly history](#monthly-history)
+  - [Control buttons](#control-buttons)
+  - [Sensor options](#sensor-options)
+- [Several meters on one board](#several-meters-on-one-board)
   - [Frequency scans in multi-meter setups](#frequency-scans-in-multi-meter-setups)
-- [Common Configuration Patterns](#common-configuration-patterns)
-  - [Water Meter - Basic](#water-meter---basic)
-  - [Gas Meter - Basic](#gas-meter---basic)
-  - [With Full Monitoring](#with-full-monitoring)
+- [Home Assistant](#home-assistant)
 - [Troubleshooting](#troubleshooting)
-  - [Corrupted or Invalid Volume Readings](#corrupted-or-invalid-volume-readings)
-  - [No Meter Response](#no-meter-response)
-  - [Signal Quality Issues](#signal-quality-issues)
-- [Quick Troubleshooting](#quick-troubleshooting)
-  - [Quick Fixes](#quick-fixes)
-- [License](#license)
+- [Licence](#licence)
 - [Credits](#credits)
 - [Links](#links)
-- [Development: Code Style & Formatting](#development-code-style--formatting)
-  - [Running the formatter](#running-the-formatter)
-  - [Linting & pre-commit](#linting--pre-commit)
 
 <!-- END doctoc generated TOC please keep comment here to allow auto update -->
 
@@ -69,181 +54,142 @@ Native ESPHome external component for reading EverBlu Cyble Enhanced water and g
 
 ## Documentation
 
-### For End Users
+| Page | What it covers |
+| --- | --- |
+| [Get started with ESPHome](../docs/getting-started/esphome.md) | Parts, wiring, Device Builder and the first reading, step by step |
+| This page | Every option, sensor and button, the packages and the examples |
+| [ESPHome and Home Assistant](docs/ESPHOME_HOME_ASSISTANT_INTEGRATION.md) | Templates for the meter's history, utility meters and dashboards |
+| [Upgrading](docs/UPGRADING.md) | Changes to check when you update from an older version |
+| [Troubleshooting](../docs/TROUBLESHOOTING.md) | What to do when the meter does not answer or readings look wrong |
+| [Developer guide](docs/DEVELOPER_GUIDE.md) | How the component is built, its code style and linting |
+| [Build notes](docs/ESPHOME_BUILD_NOTES.md) | How `ESPHOME-release/` is prepared from the shared source |
 
-- **[ESPHome Integration Guide](docs/ESPHOME_INTEGRATION_GUIDE.md)** - Complete installation and configuration guide
-  - Hardware requirements and wiring
-  - Installation steps
-  - Full configuration reference
-  - Sensor documentation
-  - Troubleshooting guide
+## Quick start
 
-- **[Home Assistant Integration](docs/ESPHOME_HOME_ASSISTANT_INTEGRATION.md)** - Accessing meter data and historical readings in Home Assistant
-  - Template sensors and utility meters
-  - Historical data extraction
-  - Long-term consumption tracking
-  - Calibration and hardware change handling
+There are two ways to set up a meter:
 
-- **[Configuration Reference](#configuration-reference)** - Quick lookup for common tasks on this page
-  - Configuration parameter tables
-  - Common configuration patterns
-  - Wiring diagrams
-  - Troubleshooting quick fixes
+1. **With the packages** (recommended). Your device YAML keeps what the ESPHome Device Builder wrote and loads ready-made settings from this repository. [Get started with ESPHome](../docs/getting-started/esphome.md) shows each step.
+2. **With a complete YAML file** that you write and change yourself. Start from one of the [example configurations](#example-configurations).
 
-### For Developers
+Both fetch the component from this repository's `main` branch each time ESPHome builds the firmware, at most once a day (`refresh: 1d`).
 
-- **[Developer Guide](docs/DEVELOPER_GUIDE.md)** - Technical architecture and integration patterns
-  - Architecture overview and design principles
-  - Dependency injection pattern
-  - ESPHome integration patterns
-  - How to extend the component
-  - Advanced customisation
+### The packages
 
-- **[Build Notes](docs/ESPHOME_BUILD_NOTES.md)** - Advanced build configuration
-  - Source file access strategies
-  - Distribution preparation
-  - Build troubleshooting
-  - **Important**: When to run `prepare-component-release` scripts
+The files are in [packages/](packages/). Load one board file and one meter file:
 
-> Developer Note: If you modify source files in `src/`, you must run `prepare-component-release.ps1/.sh` to update the `ESPHOME-release` folder.
+| File | What it sets |
+| --- | --- |
+| [esp32-devkit.yaml](packages/esp32-devkit.yaml) | The SPI bus (`everblu_spi`) and CC1101 pins for an ESP32 DevKit (`board: esp32dev`): SCK 18, MISO 19, MOSI 23, CSN 25, GDO0 4, GDO2 27 |
+| [d1-mini.yaml](packages/d1-mini.yaml) | The same for a Wemos D1 Mini (`board: d1_mini`): SCK 14, MISO 12, MOSI 13, CSN 15, GDO0 5, GDO2 4. Also right for a NodeMCU or Feather HUZZAH |
+| [water-meter.yaml](packages/water-meter.yaml) | The component, a Home Assistant time source (`everblu_time`) and a water meter with id `water_meter`, its buttons and sensors |
+| [gas-meter.yaml](packages/gas-meter.yaml) | The same for a gas meter, with id `gas_meter` |
 
-## Quick Start
+Your own YAML sets the meter code with `substitutions:` and lists the two files:
 
-Getting a reading takes three steps: update your SPI configuration (see the breaking change below), add the external component to your ESPHome YAML, then build and flash.
+```yaml
+substitutions:
+  meter_code: "21-1234567-180"
 
-## Breaking Change: SPI Configuration Required
+packages:
+  everblu:
+    url: https://github.com/genestealer/everblu-meters-esp8266-improved
+    files:
+      - ESPHOME/packages/esp32-devkit.yaml
+      - ESPHOME/packages/water-meter.yaml
+```
 
-This component uses ESPHome's native `spi:` bus integration, so any older YAML that relied on the CC1101's implicit SPI pins must be updated.
+On an ESP32 your own `esp32:` block must use `framework: type: arduino`. The component does not build with ESP-IDF, which the Device Builder picks for new ESP32 devices.
 
-Previous configuration:
+The meter files add these sensors: volume, read counter, battery, RSSI, LQI, status, last reading time, history, reading active, last error, CC1101 state, CC1101 connected, GDO2 timeouts, firmware version, the read statistics, the frequency sensors, the meter's serial, year, clock, ID and clock offset, the wake and sleep times and the reading schedule. The buttons are Read Meter Now, Stop Reading, Frequency Scan, Deep Frequency Scan, Reset Frequency Offset and Diagnostic Report. Each is described under [Available sensors](#available-sensors).
+
+### Change a package setting
+
+Add a block that extends the meter from the package. Use `water_meter` or `gas_meter`:
 
 ```yaml
 everblu_meter:
-  meter_code: "21-1234567-180"
-  gdo0_pin: 4
-  time_id: ha_time
+  - id: !extend water_meter
+    read_hour: 11
+    leak:
+      name: "Leak"
 ```
 
-Current configuration:
+The same works for any option in the [configuration reference](#configuration-reference) and any sensor under [Available sensors](#available-sensors). To remove a sensor from a package, use `!remove`:
 
 ```yaml
-spi:
-  id: main_bus
-  clk_pin: GPIO14
-  mosi_pin: GPIO13
-  miso_pin: GPIO12
-
 everblu_meter:
-  spi_id: main_bus
-  cs_pin: GPIO15
-  meter_code: "21-1234567-180"
-  gdo0_pin: 4
-  time_id: ha_time
+  - id: !extend water_meter
+    lqi: !remove
 ```
 
-### 1. Use as External Component
+### Another board with the packages
 
-The component is ready to use directly from the `ESPHOME-release` folder. Add to your ESPHome YAML configuration:
+Leave out the board file and give the pins yourself. The SPI bus must have the id `everblu_spi`. This is for an ESP32-C3 DevKitM-1:
 
 ```yaml
-external_components:
-  - source:
-      type: git
-      url: https://github.com/genestealer/everblu-meters-esp8266-improved
-      ref: main
-      path: ESPHOME-release
-    components: [ everblu_meter ]
-    refresh: 1d
-
-# Force Arduino framework (required for everblu_meter)
-esp32:
-  board: esp32dev
-  framework:
-    type: arduino
-# For ESP8266, Arduino is the only framework, but you can be explicit:
-# esp8266:
-#   board: d1_mini
-#   framework:
-#     version: recommended
-
-# Or use locally:
-# external_components:
-#   - source:
-#       type: local
-#       path: path/to/everblu-meters-esp8266-improved/ESPHOME-release
-#     components: [ everblu_meter ]
-
-time:
-  - platform: homeassistant
-    id: ha_time
+substitutions:
+  meter_code: "21-1234567-180"
+  everblu_cs_pin: GPIO10
+  everblu_gdo0_pin: GPIO4
+  everblu_gdo2_pin: GPIO3
 
 spi:
-  id: main_bus
-  clk_pin: GPIO14
-  mosi_pin: GPIO13
-  miso_pin: GPIO12
+  - id: everblu_spi
+    clk_pin: GPIO6
+    miso_pin: GPIO5
+    mosi_pin: GPIO7
 
-everblu_meter:
-  spi_id: main_bus
-  cs_pin: GPIO15
+packages:
+  everblu:
+    url: https://github.com/genestealer/everblu-meters-esp8266-improved
+    files:
+      - ESPHOME/packages/water-meter.yaml
+```
+
+### Stay on one version
+
+By default the packages and the component both come from `main`, so a rebuild picks up the latest release. To stay on one release, give its tag in both places:
+
+```yaml
+substitutions:
   meter_code: "21-1234567-180"
-  meter_type: water
-  gdo0_pin: 4
-  time_id: ha_time
+  everblu_ref: v3.8.0          # the component
 
-  # Optional: base radio frequency in MHz (default: 433.82). Set it where the meter answers
-  # if that is far from 433.82 MHz, or after its saved offset has been reset. A saved
-  # offset is added on top, so reset the offset (add reset_frequency_button) after changing this.
-  # frequency: 433.82
-
-  # Optional: Enable for troubleshooting corrupted readings (default: false)
-  # debug_cc1101: true
-
-  volume:
-    name: "Water Volume"
-    device_class: water
-    state_class: total_increasing
-
-  status:
-    name: "Status"
+packages:
+  everblu:
+    url: https://github.com/genestealer/everblu-meters-esp8266-improved
+    ref: v3.8.0                # the package files
+    files:
+      - ESPHOME/packages/esp32-devkit.yaml
+      - ESPHOME/packages/water-meter.yaml
 ```
 
-For a manual local install, use the `external_components` feature with a local path:
+## Example configurations
+
+Complete files, for when you want to write the whole configuration yourself. Each is in two parts. Part 1 is the device: board, Wi-Fi, API and updates. Part 2 is the meter. If the Device Builder made your device, keep its own lines and copy only Part 2. Otherwise copy the whole file and put `wifi_ssid`, `wifi_password`, `ap_password` and `api_encryption_key` in your `secrets.yaml`.
+
+1. **[Water meter](example-water-meter.yaml)**: every sensor, on a Wemos D1 Mini.
+2. **[Gas meter](example-gas-meter-minimal.yaml)**: a smaller set of sensors, on an ESP32 DevKit.
+3. **[Advanced](example-advanced.yaml)**: a custom schedule, more retries, a web server and debug logging, on an ESP32 DevKit.
+4. **[Two meters](example-multi-meter.yaml)**: two meters on one board and one radio, each its own device in Home Assistant.
+5. **[Arduino Nano ESP32](example-nano-esp32.yaml)**: the build options and pins for that board.
+
+## Requirements
+
+- An ESP8266 or ESP32 board, wired to a 433 MHz CC1101 radio. Parts and wiring: [Get started with ESPHome](../docs/getting-started/esphome.md#2-get-the-parts) and the [pin reference](../docs/HARDWARE.md).
+- An Itron EverBlu Cyble Enhanced radio module on a water or gas meter.
+- ESPHome 2026.1.0 or later. The component's config validation checks this, so an older ESPHome stops with a clear message. The examples are written for 2026.9 or later and the two-meter example for 2026.11 or later.
+- On ESP32, the Arduino framework (`framework: type: arduino`).
+
+## Board-specific configuration
+
+### Arduino Nano ESP32 (ESP32-S3)
+
+The Arduino Nano ESP32 may need these `platformio_options`, depending on your ESPHome and PlatformIO versions. They select the board's USB mode at build time.
 
 ```yaml
-external_components:
-  - source:
-      type: local
-      path: /path/to/ESPHOME-release
-    components: [ everblu_meter ]
-```
-
-### 2. Build and Upload
-
-```bash
-esphome run your-config.yaml
-```
-
-## ESPHome Device Builder (Visual Dashboard)
-
-ESPHome 2026.6.0 replaced the legacy dashboard with the new **Device Builder**. This component works with it, with one caveat:
-
-- **YAML editor:** Fully supported. Paste any of the example configs (which use `external_components:`) into the Device Builder's YAML editor and it validates, compiles, flashes, and OTA-updates exactly as before.
-- **Visual component catalog:** Not supported. The drag-and-drop catalog is generated from a nightly sync of ESPHome's *built-in* component schemas, so `everblu_meter` (like every other `external_components:` source) does not appear as a catalog card. This is a Device Builder limitation for all external components, not specific to this project.
-
-## Board-Specific Configuration
-
-### Arduino Nano ESP32 (ESP32S3)
-
-If using an **Arduino Nano ESP32** board, you may still need the following `platformio_options` depending on your ESPHome/PlatformIO toolchain configuration. These flags address board USB mode selection at build time; they are separate from the `Stream&` compatibility fix in `WifiSerialStream`.
-
-```yaml
-esp32:
-  board: arduino_nano_esp32
-  framework:
-    type: arduino
-
-  # May be required on some Arduino Nano ESP32 toolchain setups
+esphome:
+  name: everblu-nano-esp32
   platformio_options:
     build_unflags:
       - -DARDUINO_USB_CDC_ON_BOOT=0
@@ -253,13 +199,18 @@ esp32:
     build_flags:
       - -DARDUINO_USB_CDC_ON_BOOT=1
       - -DARDUINO_USB_MODE=1
+
+esp32:
+  board: arduino_nano_esp32
+  framework:
+    type: arduino
 ```
 
-See [example-nano-esp32.yaml](example-nano-esp32.yaml) for a complete working configuration.
+See [example-nano-esp32.yaml](example-nano-esp32.yaml) for a complete configuration with pins.
 
-### Other ESP32 Boards
+### Other ESP32 boards
 
-For other ESP32 boards (e.g., `esp32dev`), these platformio options are not needed:
+Other ESP32 boards, such as the ESP32 DevKit (`esp32dev`) and the ESP32-C3, need no `platformio_options`. Use the Arduino framework:
 
 ```yaml
 esp32:
@@ -268,72 +219,107 @@ esp32:
     type: arduino
 ```
 
-## Configuration Reference
+### Boards with a built-in CC1101 and a shared SPI bus
 
-### Key Parameters
+On boards where the CC1101 shares the SPI bus with a display or an SD card (for example the LilyGO T-Embed CC1101 Plus), every other device's chip-select pin must be held high (inactive) so it does not fight the radio for MISO. A floating display or SD chip-select makes MISO read a stuck value (often `0x0F`), which looks like "the radio received data that decodes to nothing". Also check that `gdo0_pin` is the pin the board actually wires to GDO0: on some T-Embed variants it is GPIO 3. The firmware runs an SPI self-test at boot and logs `CC1101 SPI self-test FAILED ... MISO is stuck` when it sees this.
+
+## ESPHome Device Builder
+
+The component works in the Device Builder's YAML editor: it validates, compiles, installs and updates over the air like any other configuration. It does not appear in the Device Builder's visual catalogue of components, which only lists ESPHome's built-in components. That is true of every external component.
+
+## Configuration reference
+
+The snippets on this page use `!extend water_meter`, so you can add them to a configuration made with the packages. In a configuration you wrote yourself, put the options in your own `everblu_meter:` block instead.
+
+### Key parameters
 
 <!-- markdownlint-disable MD060 -->
-| Parameter            | Type     | Default       | Required | Description                                                                                                                                                                                                                                  |
-| -------------------- | -------- | ------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `meter_code`         | string   | -             | Yes      | Dashed meter code: `YY-SSSSSSS` or `YY-SSSSSSS-NNN` (suffix optional)                                                                                                                                                                        |
-| `spi_id`             | id       | -             | Yes      | SPI bus ID from the top-level `spi:` block                                                                                                                                                                                                   |
-| `cs_pin`             | pin      | -             | Yes      | CC1101 chip select pin                                                                                                                                                                                                                       |
-| `meter_type`         | enum     | water         | No       | `water` or `gas`                                                                                                                                                                                                                             |
-| `gdo0_pin`           | pin      | -             | Yes      | CC1101 GDO0 pin (e.g. `GPIO4`, `D2`, `4`)                                                                                                                                                                                                    |
-| `gdo2_pin`           | pin      | -             | Yes\*    | **Required by default (v3.0.0+).** CC1101 GDO2 pin for hardware FIFO threshold signal. Dynamically reconfigured per phase: TX phase prevents `TXFIFO_UNDERFLOW`; RX phase eliminates unnecessary SPI reads and improves ESPHome scheduler efficiency. \*Not required only if `disable_gdo2_fifo_management: true` is set. |
-| `disable_gdo2_fifo_management` | bool | false | No | Opt out of the GDO2 hardware FIFO mechanism and use the legacy SPI-polling behaviour. When `true`, `gdo2_pin` is not required and need not be wired. |
-| `time_id`            | id       | -             | Yes      | Time component ID                                                                                                                                                                                                                            |
-| `frequency`          | float    | 433.82        | No       | RF frequency (MHz)                                                                                                                                                                                                                           |
-| `auto_scan`          | bool     | false         | No       | Auto frequency scan                                                                                                                                                                                                                          |
-| `auto_scan_on_failure` | bool   | true          | No       | Auto frequency scan (once) after read attempts keep failing and the component enters cooldown, to recover from carrier-frequency drift                                                                                                       |
-| `reading_schedule`   | string   | Monday-Friday | No       | Reading schedule. Presets: `Monday-Friday`, `Monday-Saturday`, `Monday-Sunday`, or any single day name                                                                                                                                       |
-| `read_hour`          | int      | 10            | No       | Read hour (0-23)                                                                                                                                                                                                                             |
-| `read_minute`        | int      | 0             | No       | Read minute (0-59)                                                                                                                                                                                                                           |
-| `timezone_offset`    | int      | 0             | No       | Local time offset from UTC in **minutes**. Examples: `60` = UTC+1, `-300` = UTC-5, `330` = UTC+5:30. Applied to scheduling; does **not** auto-adjust for DST.                                                                               |
-| `auto_align_time`    | bool     | true          | No       | After a scheduled read, move the read time into the meter's wake window, corrected for the meter's clock error                                                                                                                               |
-| `auto_align_midpoint`| bool     | true          | No       | When auto-aligning, target the midpoint of the wake window instead of its start                                                                                                                                                              |
-| `max_retries`        | int      | 5             | No       | Max read attempts                                                                                                                                                                                                                            |
-| `retry_cooldown`     | duration | 1h            | No       | Cooldown time                                                                                                                                                                                                                                |
-| `disable_scheduled_readings` | bool | false   | No       | Skip the automatic scheduled reads. Manual and on-demand reads still work |
-| `initial_read_on_boot` | bool   | false         | No       | Trigger a read immediately after the time component syncs (useful for fast first-boot data; disabled by default to avoid blocking during meter-absent setups)                                                                                |
-| `adaptive_threshold` | int      | 1             | No       | No effect. Adaptive FREQEST tracking is turned off (#179); kept so existing configurations still validate                                                                                          |
-| `gas_volume_divisor` | int      | unset         | No       | Gas only. Overrides the meter's pulse value: m³ = index / divisor. Leave unset to use the pulse value                                                                                                                                        |
-| `debug_cc1101`       | bool     | false         | No       | Enable hex dump for debugging                                                                                                                                                                                                                |
-| `rx_attenuation`     | int      | 0             | No       | Front-end LNA gain limit for close-mounted installations. Values: `0` (default, no limit), `6`, `12`, `18` (dB, approximate). Increase when `*** NEAR-FIELD SATURATION DETECTED ***` is logged and moving the device further is not practical. |
-| `wakeup_duration`    | duration | 2s            | No       | Wake-up burst sent before each request: `2s`, `2.5s` or `3s`. Set per meter, so meters on one radio can differ. Try a longer burst only for a meter that never answers. |
-| `tx_stop_bits`       | int      | 3             | No       | Stop bits between the bytes of the request: `3` or `2`. Set per meter. Try `2` only for a meter that never answers. |
+| Parameter | Type | Default | Required | Description |
+| --- | --- | --- | --- | --- |
+| `meter_code` | string | - | Yes | The code under the barcode on the meter's label, with dashes: `YY-SSSSSSS-NNN`. The last three digits are optional. If they do not match the year and serial, validation and the boot log warn so a typing mistake can be spotted; the meter is still read |
+| `meter_type` | enum | `water` | No | `water` or `gas` |
+| `spi_id` | id | - | Yes | The id of your `spi:` bus |
+| `cs_pin` | pin | - | Yes | The CC1101's CSN (chip select) pin |
+| `gdo0_pin` | pin | - | Yes | The CC1101's GDO0 pin |
+| `gdo2_pin` | pin | - | Yes\* | The CC1101's GDO2 pin. The firmware uses it to know when the radio's buffer needs filling or emptying. \*Not needed if `disable_gdo2_fifo_management: true` |
+| `disable_gdo2_fifo_management` | bool | `false` | No | Use the older method that checks the radio's buffer over SPI instead of watching GDO2. With `true`, `gdo2_pin` is not needed and GDO2 need not be wired |
+| `time_id` | id | - | Yes | The id of your `time:` component |
+| `frequency` | float | `433.82` | No | Base radio frequency in MHz. A saved offset from a scan is added on top. See [Radio frequency](#radio-frequency) before changing it |
+| `auto_scan` | bool | `false` | No | Run a Deep Scan once after time is set, if this meter has no saved offset yet |
+| `auto_scan_on_failure` | bool | `true` | No | Run a Scan once when reads keep failing and the component goes into cooldown, to follow a meter whose frequency has drifted |
+| `reading_schedule` | string | `Monday-Friday` | No | Days to read on. See [Schedule options](#schedule-options) |
+| `read_hour` | int | `10` | No | Hour of the daily reading, 0 to 23, in UTC |
+| `read_minute` | int | `0` | No | Minute of the daily reading, 0 to 59 |
+| `timezone_offset` | int | `0` | No | Your local time's offset from UTC in **minutes**. Used for the schedule's days, auto-align and the wake-time sensors. See [Timezone adjustment](#timezone-adjustment) |
+| `auto_align_time` | bool | `true` | No | After a scheduled reading, move the reading time into the meter's wake hours, corrected for the meter's clock error |
+| `auto_align_midpoint` | bool | `true` | No | When moving the reading time, aim for the middle of the wake hours instead of their start |
+| `disable_scheduled_readings` | bool | `false` | No | No daily reading. The buttons still work |
+| `initial_read_on_boot` | bool | `false` | No | Read as soon as time is set after a restart |
+| `max_retries` | int | `5` | No | Attempts before cooldown, 1 to 50. Attempts are 5 seconds apart |
+| `retry_cooldown` | duration | `1h` | No | Wait after `max_retries` failed attempts |
+| `gas_volume_divisor` | int | unset | No | Gas only. Overrides the meter's pulse value: m³ = index / divisor. Leave unset to use the pulse value |
+| `debug_cc1101` | bool | `false` | No | Write the raw frames to the log as hex, for reporting wrong readings |
+| `rx_attenuation` | int | `0` | No | Lower the radio's input gain by `6`, `12` or `18` dB, for a board that must sit very close to the meter. Use it only when the log shows `*** NEAR-FIELD SATURATION DETECTED ***` |
+| `wakeup_duration` | duration | `2s` | No | Length of the wake-up signal before each request: `2s`, `2.5s` or `3s`. Try a longer one only for a meter that never answers |
+| `tx_stop_bits` | int | `3` | No | Stop bits between the bytes of the request: `3` or `2`. Try `2` only for a meter that never answers |
 <!-- markdownlint-enable MD060 -->
 
-### Schedule Options
+`adaptive_threshold` is still accepted so older configurations validate, but it does nothing. See [Upgrading](docs/UPGRADING.md).
 
-- Monday-Friday - Weekdays (default)
-- Monday-Saturday - Monday through Saturday
-- Monday-Sunday - All days
-- Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday - Read only on the selected day
+### Schedule options
 
-### Custom Schedule Example
+`reading_schedule` takes one of:
+
+- `Monday-Friday`: weekdays (the default)
+- `Monday-Saturday`: Monday to Saturday
+- `Monday-Sunday`: every day
+- `Monday`, `Tuesday`, `Wednesday`, `Thursday`, `Friday`, `Saturday` or `Sunday`: that day only
+
+Many meters only answer on weekdays during working hours, so a weekend schedule may never get a reading.
+
+### Custom schedule example
 
 ```yaml
 everblu_meter:
-  spi_id: main_bus
-  cs_pin: GPIO15
-  meter_code: "21-1234567-180"
-  gdo0_pin: 4
-  meter_type: water
-  time_id: ha_time
+  - id: !extend water_meter
+    # Tuesday only, early morning
+    reading_schedule: Tuesday
+    read_hour: 6
+    read_minute: 30
 
-  # Weekend-only, early morning
-  reading_schedule: Saturday
-  read_hour: 6
-  read_minute: 30
-
-  # Aggressive retries
-  max_retries: 15
-  retry_cooldown: 30min
-
-  volume:
-    name: "Volume"
+    # More attempts, shorter cooldown
+    max_retries: 15
+    retry_cooldown: 30min
 ```
+
+### Timezone adjustment
+
+The daily reading time (`read_hour`, `read_minute`) is always in UTC. `timezone_offset` tells the component your local time, as an offset from UTC in minutes. Meters keep local time, so the component uses it to:
+
+- decide which day it is for `reading_schedule`;
+- turn the meter's wake hours into UTC when auto-align moves the reading time;
+- show the wake and sleep times in local time.
+
+Examples: `60` for UTC+1, `-300` for UTC-5, `330` for UTC+5:30. It does not follow summer time: change it when the clocks change, or pick one value for the whole year. ESPHome's own `timezone:` setting on the `time:` component is not used for this.
+
+With auto-align aiming for the middle of the wake hours (the default), an offset that is an hour or two out still puts the reading inside them. So you can leave it at `0` unless you live far from UTC.
+
+```yaml
+everblu_meter:
+  - id: !extend water_meter
+    timezone_offset: 60   # UTC+1, for example the UK in summer
+```
+
+### Radio frequency
+
+Most meters answer at the default 433.82 MHz and need no change.
+
+- **Scans.** Frequency Scan and Deep Frequency Scan search for the meter and save an offset from `frequency` for that meter. The offset survives restarts and is added to `frequency` on every reading. After a scan finds the meter, leave `frequency` as it is.
+- **When to change `frequency`.** Only when the meter transmits so far from 433.82 MHz that the scans cannot reach it: they search up to 200 kHz either side. Set `frequency` near the meter, press **Reset Frequency Offset** so the old offset is not added on top, then run a scan.
+- **Automatic scans.** `auto_scan_on_failure` (on by default) runs a Scan once when reads keep failing. `auto_scan` (off by default) runs a Deep Scan once at start-up for a meter with no saved offset.
+- The `-D FREQUENCY` build flag of the MQTT firmware has no effect in ESPHome.
+
+How the scans work, with one meter or several, is under [Frequency scans in multi-meter setups](#frequency-scans-in-multi-meter-setups).
 
 ### Logging
 
@@ -342,148 +328,117 @@ logger:
   level: DEBUG
   logs:
     everblu_meter: VERBOSE  # Maximum detail
-    sensor: WARN            # Reduce sensor noise
+    sensor: WARN            # Fewer sensor messages
 ```
 
-### Timezone Adjustment
+## Available sensors
+
+All are optional: leave one out and it is not created. The packages include most of them (see [The packages](#the-packages)).
+
+### Numeric sensors
+
+| Key | Unit | What it shows |
+| --- | --- | --- |
+| `volume` | L (water) or m³ (gas) | The meter's reading |
+| `counter` | - | The meter's read counter. It goes up by one each time the meter is read and wraps from 255 to 0 |
+| `battery` | months | Battery life left, as the meter estimates it |
+| `rssi` | dBm | Signal strength of the meter's reply. -60 to -85 dBm is typical |
+| `rssi_percentage` | % | RSSI shown as 0 to 100% (-120 to -40 dBm), for a signal bar. Judge the link from the dBm value |
+| `lqi` | - | Link quality, 0 to 127. Lower is better |
+| `lqi_percentage` | % | LQI shown as 0 to 100%. Higher is better |
+| `total_attempts` | - | Read attempts since restart |
+| `successful_reads` | - | Successful readings since restart |
+| `failed_reads` | - | Failed attempts since restart |
+| `gdo2_timeouts` | - | GDO2 faults since restart. A count that keeps growing points at GDO2 wiring, not at the radio link |
+| `frequency_offset` | kHz | This meter's saved offset from `frequency` |
+| `tuned_frequency` | MHz | `frequency` plus the saved offset: the frequency this meter is read on |
+| `frequency_estimate` | kHz | The radio's estimate of how far off tune the last reply was. Helps to watch drift |
+| `meter_clock_offset` | min | How far the meter's clock is ahead (+) or behind (-) local time. Shown after a reading once ESPHome has the time |
+
+`frequency_offset`, `tuned_frequency` and `frequency_estimate` belong to each meter. With several meters, add them to each `everblu_meter:` entry.
+
+### Text sensors
+
+| Key | What it shows |
+| --- | --- |
+| `status` | What the component is doing: `Ready`, `Reading successful`, `Retry scheduled`, `Failed after max retries`, `Reading stopped`, `Confirming new calibration`, `Auto frequency scan after failed reads`, scan progress messages or `Error` |
+| `error` | The last error, or `None` after a successful reading |
+| `radio_state` | The CC1101: `Idle`, `Reading`, `Frequency Scanning` or `unavailable` |
+| `timestamp` | Time of the last successful reading |
+| `history_json` | The meter's monthly history. See [Monthly history](#monthly-history) |
+| `firmware_version` | Version of this component |
+| `meter_serial_sensor` | The serial number from `meter_code` |
+| `meter_year_sensor` | The year from `meter_code` |
+| `meter_clock_sensor` | The meter's own clock (`YYYY-MM-DD HH:MM:SS`) |
+| `meter_model_sensor` | The meter's ID, for example `99XX123456` |
+| `time_start` / `time_end` | The meter's wake and sleep hours, on the meter's own clock (`HH:MM`) |
+| `wake_time_local` / `sleep_time_local` | The same, corrected for the meter's clock error, in local time (`HH:MM`) |
+| `next_wake_time` / `next_sleep_time` | When the meter next starts and stops answering |
+| `reading_schedule_sensor` | The days readings are taken |
+| `reading_time_utc_sensor` | The reading time in use, in UTC. It moves when auto-align puts it inside the meter's wake hours |
+
+If the send guard ever refuses a request, `status` and `error` both show `Request blocked by send guard: firmware bug, report it` and the read is not retried. Please report it.
+
+The meter ID on `meter_model_sensor` is not published if it holds a byte above `0x7E` or a control character other than padding. Keep the sensor's `name:` as it is: ESPHome builds the Home Assistant entity ID from the name, so renaming it creates a new entity.
+
+### Binary sensors
+
+| Key | What it shows |
+| --- | --- |
+| `active_reading` | On while a reading is in progress |
+| `radio_connected` | On when the board can talk to the CC1101 |
+
+### Alarms, leak, backflow and meter details
+
+These come from the reply the meter already sends on every reading. All are optional. If you use none of them, the firmware is built without them. They update after each successful reading.
+
+The evidence for each is in [RADIAN_READ_PROTOCOL.md](../docs/protocol/RADIAN_READ_PROTOCOL.md) (sections 6.1, 6.4 and 10). "Verified" means two independent sources agree, or one plus our own captures. "App-only" means only the study of Itron's apps supports it; no capture confirms the meaning.
+
+| Key | Type | What it shows | Evidence |
+| --- | --- | --- | --- |
+| `pulse_value` | sensor, L | Litres per pulse (0.0001 to 1000). Not published when the meter sends a code the protocol does not define | verified (codes 4 and 5) |
+| `leak_threshold` | sensor | The meter's leak threshold, in L/h (water) or m³/h (gas). 0 means leak detection is off. How the meter uses it to count a leak day is not known | layout verified; meaning app-only |
+| `leak_days` | sensor, d | Days with a leak so far this month. Only sent by meters that include monthly history | verified |
+| `backflow_volume` | sensor | The meter's backflow index, in the volume's units. Only sent by meters that include monthly history | app-only |
+| `battery_past_life` | binary | On when the battery byte is `0xFF`, which Itron's configuration tool shows as past its expected life. `battery` then shows 0 months | app-only |
+| `leak` | binary | The meter's daily leak flag | app-only |
+| `backflow` | binary | The meter's daily backflow flag | app-only |
+| `battery_alarm` | binary | The meter's battery alarm. What sets it is not known | app-only |
+| `magnetic_tamper_alarm` | binary | The meter's magnetic tamper alarm | app-only |
+| `removal_alarm` | binary | The meter's current removal alarm | app-only |
+| `stored_removal_alarm` | binary | The meter's stored removal alarm | app-only |
+| `detection_alarm` | binary | The meter's "detection" alarm. Its exact cause is not described | app-only |
+| `memory_alarm` | binary | The meter's memory alarm | app-only |
+| `radio_wakeup_alarm` | binary | The meter's radio wake-up alarm. Its exact cause is not described | app-only |
+
+`leak`, `backflow`, `leak_days` and `backflow_volume` show on the device page; the rest are diagnostic entities. The binary sensors use the `problem` device class (Home Assistant shows Problem or OK), except the tamper and removal alarms (`tamper`) and `battery_past_life` (`battery`, shown as Low or Normal). Every one of them is off on the three water meters we have captured.
+
+The other flags in the same field (module state, an option flag, fixed-network support and mode, daylight saving and two medium flags) are not published: they describe how the module is set up or their meanings are not known. They are written to the log after each reading as `Diagnostic word`. The "neither cold nor hot water" flag does not mean a gas meter.
+
+`pulse_value` has 4 decimals so the smallest pulse value shows. Set `accuracy_decimals: 0` if your meter is at 1 L per pulse or more.
 
 ```yaml
 everblu_meter:
-  timezone_offset: -300  # Minutes from UTC (e.g. UTC-5 = -300). Range: -720 to +720.
-                         # ⚠️ Does NOT auto-adjust for DST. Update manually when clocks change.
+  - id: !extend water_meter
+    pulse_value:
+      name: "Pulse Value"
+    leak:
+      name: "Leak"
+    backflow:
+      name: "Backflow"
+    leak_days:
+      name: "Leak Days This Month"
+    battery_alarm:
+      name: "Battery Alarm"
+    battery_past_life:
+      name: "Battery Past Expected Life"
+    magnetic_tamper_alarm:
+      name: "Magnetic Tamper"
 ```
 
-## Features
+### Monthly history
 
-- **Native ESPHome Integration**: Works with Home Assistant via the ESPHome API
-- **Automatic Discovery**: Sensors appear automatically in Home Assistant
-- **Scheduled Readings**: Configure when and how often to read the meter
-- **Frequency Management**: Automatic frequency scanning and optimisation
-- **Comprehensive Monitoring**: Track signal quality, battery life, and reading statistics
-- **Multiple Meter Types**: Supports both water and gas meters
-- **Retry Logic**: Configurable retry attempts with cooldown periods
-- **Low Power**: Efficient reading schedule minimises power consumption
-
-## Example Configurations
-
-Five complete example configurations are provided:
-
-1. **[Water Meter Example](example-water-meter.yaml)** - Full-featured water meter configuration (ESP8266)
-2. **[Gas Meter Example](example-gas-meter-minimal.yaml)** - Minimal gas meter configuration
-3. **[Advanced Example](example-advanced.yaml)** - Advanced scheduling, retry, and debug options
-4. **[Multi-Meter Example](example-multi-meter.yaml)** - Two meters on one ESP with shared CC1101
-5. **[Arduino Nano ESP32 Example](example-nano-esp32.yaml)** - Board-specific setup for Nano ESP32 (ESP32-S3)
-
-## Hardware Requirements
-
-- **ESP8266** (e.g., D1 Mini) or **ESP32** board
-- **CC1101** RF transceiver module (433 MHz version)
-- **EverBlu Cyble Enhanced** meter with RF module installed
-
-### Software Requirements
-
-- **ESPHome 2026.1.0 or later.** The component reports its pin assignments through
-  `GPIOPin::dump_summary(char *, size_t)`, which first shipped in that release. The
-  component's config validation enforces this, so an older install fails during
-  validation with a clear message rather than part-way through the C++ compile.
-
-### Wiring (ESP8266 D1 Mini)
-
-| CC1101 Pin | D1 Mini | GPIO         |
-| ---------- | ------- | ------------ |
-| VCC        | 3.3V    | -            |
-| GND        | GND     | -            |
-| SCK        | D5      | 14           |
-| MISO       | D6      | 12           |
-| MOSI       | D7      | 13           |
-| CSN        | D8      | 15           |
-| GDO0       | D1      | 5            |
-| GDO2       | D2      | 4 (required) |
-
-### Wiring (ESP32)
-
-| CC1101 | ESP32         |
-| ------ | ------------- |
-| VCC    | 3.3V          |
-| GND    | GND           |
-| SCK    | 18            |
-| MISO   | 19            |
-| MOSI   | 23            |
-| CSN    | 25            |
-| GDO0   | 4             |
-| GDO2   | 27 (required) |
-
-Important: The CC1101 requires 3.3V power. Do not connect to 5V!
-
-> **Breaking change (v3.0.0): GDO2 is now required by default.** You must wire CC1101 GDO2 to a free GPIO and set `gdo2_pin:`. GDO2 is dynamically reconfigured per phase: during TX it acts as a TX FIFO threshold signal preventing `TXFIFO_UNDERFLOW`; during RX it signals when the RX FIFO has data (or end-of-packet), eliminating unnecessary `RXBYTES` SPI reads and allowing the ESPHome scheduler to run freely between batches. If you cannot or do not want to wire GDO2, explicitly opt out by setting `disable_gdo2_fifo_management: true`, which restores the original SPI-polling behaviour (still fully functional). If you neither set `gdo2_pin:` nor opt out, the configuration will fail validation with an error pointing you back here.
-
-## Benefits
-
-### vs. Standalone MQTT Mode
-
-| Feature       | ESPHome Mode | MQTT Mode   |
-| ------------- | ------------ | ----------- |
-| Configuration | YAML         | C++ defines |
-| Integration   | ESPHome API  | MQTT Broker |
-| Discovery     | Automatic    | Manual      |
-| Updates       | OTA          | OTA         |
-| Logging       | ESPHome logs | Serial/WiFi |
-| Complexity    | Low          | Medium      |
-
-### ESPHome Mode Advantages
-
-- **Simple Configuration**: YAML-based instead of C++ defines
-- **Native Integration**: Direct Home Assistant integration
-- **No MQTT Broker**: Reduces infrastructure complexity
-- **All ESPHome Features**: Web server, logging, diagnostics, etc.
-- **Automatic Discovery**: Sensors appear in Home Assistant automatically
-
-## Home Assistant Best Practice: Utility Meter Helper
-
-**Recommended:** Create a Home Assistant Utility Meter helper to preserve historical data across platform or meter changes.
-
-**Why use a utility meter helper?**
-
-If you switch between ESPHome and MQTT, change meter serial numbers, or replace hardware, a utility meter helper acts as a stable interface. You simply update the source sensor in the helper configuration, and all your historical data, dashboards, and automations remain intact.
-
-**Quick Setup:**
-
-1. In Home Assistant: **Settings** → **Devices & Services** → **Helpers**
-2. **Create Helper** → **Utility Meter**
-3. Configure:
-   - **Name**: "Master Water Meter" (or "Master Gas Meter")
-   - **Input sensor**: Your volume sensor (e.g., `sensor.water_volume`)
-   - **Meter type**: Daily/monthly/yearly or none
-
-**Benefits:**
-
-- Preserve history when switching ESPHome ↔ MQTT
-- Update the meter serial number in one place
-- Single point to update for hardware changes
-- Stable entity ID for dashboards and automations
-
-**Example:**
-
-```yaml
-utility_meter:
-  master_water_meter:
-    source: sensor.water_volume  # Just update this when you change platforms
-    name: Master Water Meter
-```
-
-When changing platforms or meters, update only the `source` - your history stays intact!
-
-### Migrating Sensor History Between Platforms
-
-**Migrating from MQTT to ESPHome (or replacing hardware)?** A utility meter helper protects future data, but it does not move the history that already accumulated on your *old* sensor onto the *new* one. To merge the past readings from the old entity into the new entity (both raw states and long-term statistics for the Energy dashboard), use the [HA Merge Sensor History](https://github.com/mayerwin/HA-Merge-Sensor-History) custom component. It imports the older history in front of the new sensor in a single atomic, idempotent transaction, so your consumption graphs and lifetime totals stay continuous across the switch. Back up your recorder database first.
-
-> Thanks to [rommess](https://github.com/rommess) for sharing this tip in [discussion #129](https://github.com/genestealer/everblu-meters-esp8266-improved/discussions/129).
-
-### Historical Data from Meter
-
-The ESPHome component exposes a **history text sensor** containing up to 13 months of historical readings stored directly in the meter. This data is retrieved from the meter itself and provided in JSON format.
-
-**Example JSON payload:**
+`history_json` holds up to 13 months of readings stored in the meter itself, as JSON:
 
 ```json
 {
@@ -493,136 +448,43 @@ The ESPHome component exposes a **history text sensor** containing up to 13 mont
 }
 ```
 
-**Data Structure:**
+- `monthly_usage`: use in each past month, oldest first.
+- `current_month_usage`: use so far this month.
+- `months_available`: how many months the meter holds (usually 13).
 
-- `monthly_usage`: monthly consumption values (differences between successive monthly snapshots), oldest to newest
-- `current_month_usage`: Current month consumption
-- `months_available`: Months of data (typically 13)
+The values are in pulses. On a meter at 1 L per pulse they are litres. It updates when the meter is read. Templates that turn it into Home Assistant sensors are in [ESPHome and Home Assistant](docs/ESPHOME_HOME_ASSISTANT_INTEGRATION.md#accessing-historical-data).
 
-> [!IMPORTANT]
-> **Changed in this release: the cumulative `history` array was removed from this
-> sensor.** Home Assistant rejects entity states longer than 255 characters and
-> shows the entity as `unknown`, and 13 seven-digit cumulative readings pushed the
-> document well past that limit ([#67](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/67)).
-> The deltas in `monthly_usage` are small enough to always fit.
->
-> If you had a template reading `history.history[-1]` (the newest cumulative
-> snapshot), derive it instead from the `volume` sensor:
-> `volume - current_month_usage`. The history is in pulses, so on a meter not at
-> 1 L per pulse convert `current_month_usage` first: for water multiply it by the
-> litres per pulse, for gas divide it by the divisor (100 for a meter at 10 L per
-> pulse, or your `gas_volume_divisor`). See
-> [ESPHOME_HOME_ASSISTANT_INTEGRATION.md](docs/ESPHOME_HOME_ASSISTANT_INTEGRATION.md)
-> for the updated templates. The full cumulative series is still published in the
-> MQTT (standalone) build, where history is an attribute and has no length limit.
+### Control buttons
 
-**Use Cases:**
+| Key | What it does |
+| --- | --- |
+| `request_reading_button` | Read the meter now |
+| `stop_reading_button` | Stop the current reading and its retries. Also asks a running Deep Scan to stop at its next step |
+| `scan_button` | Search within 20 kHz either side of this meter's saved frequency, then run a Deep Scan if nothing answers |
+| `deep_scan_button` | Search 200 kHz either side of this meter's `frequency`, then fine-tune around the first answer |
+| `reset_frequency_button` | Clear this meter's saved offset |
+| `diagnostic_report_button` | Write one block to the log with the pins, an SPI self-test, the key CC1101 settings and the GDO0 and GDO2 levels. It works even when the radio never started. Press it first when reporting a problem |
 
-- Bootstrap Home Assistant with up to 13 months of existing data on first setup
-- Analyse historical consumption patterns
-- Compare current vs. previous month usage
-- Verify readings against utility bills
-- Pre-populate energy dashboards
+### Sensor options
 
-**Accessing in Home Assistant:**
-
-The history sensor appears as `sensor.{device_name}_meter_history_json` (e.g., `sensor.water_meter_monitor_meter_history_json`). Parse it using template sensors:
+Each sensor takes ESPHome's usual sensor options:
 
 ```yaml
-template:
-  - sensor:
-      - name: "Last Month Usage"
-        unit_of_measurement: "L"
-        state: >-
-          {% set data = states('sensor.water_meter_monitor_meter_history_json') | from_json %}
-          {{ data.monthly_usage[-1] if data.monthly_usage else 0 }}
-
-      - name: "Average Monthly Usage"
-        unit_of_measurement: "L"
-        state: >-
-          {% set data = states('sensor.water_meter_monitor_meter_history_json') | from_json %}
-          {% if data.monthly_usage %}
-            {{ (data.monthly_usage[1:] | sum / (data.monthly_usage[1:] | length)) | round(0) }}
-          {% else %}
-            0
-          {% endif %}
+everblu_meter:
+  - id: !extend water_meter
+    volume:
+      name: "Water Volume"
+      accuracy_decimals: 1
+      icon: "mdi:water"
+      filters:
+        - delta: 0.1
 ```
 
-**Note:** This is historical data from the meter's internal memory, updated when the meter is read. It's separate from Home Assistant's own historical database.
+## Several meters on one board
 
-## Architecture
+One board and one CC1101 can read several meters. List one `everblu_meter:` entry per meter, each with its own `id`, `meter_code` and entity names. All entries share the radio, so declare the shared pins with `allow_other_uses: true` on `cs_pin`, `gdo0_pin` and `gdo2_pin` in every entry. [example-multi-meter.yaml](example-multi-meter.yaml) shows two meters, each as its own device in Home Assistant.
 
-The component uses a clean adapter pattern to separate platform-specific code from core meter reading logic:
-
-```text
-EverbluMeterComponent (ESPHome)
-├── ESPHomeConfigProvider    → Configuration from YAML
-├── ESPHomeTimeProvider      → Time synchronisation
-├── ESPHomeDataPublisher     → Sensor publishing
-└── MeterReader (shared)
-    ├── CC1101               → Radio hardware
-    ├── FrequencyManager     → Frequency optimisation
-    └── ScheduleManager      → Reading schedule
-```
-
-**Key Benefits**:
-
-- Most code is shared between ESPHome and standalone modes
-- Clean separation of concerns
-- Easy to test and maintain
-- Extensible for other platforms
-
-## Available Sensors
-
-### Numeric Sensors
-
-- **volume** - Current meter reading (L or m³)
-- **battery** - Estimated battery life (months)
-- **counter** - Meter's read counter (wraps from 255 to 0)
-- **rssi** / **rssi_percentage** - Radio signal strength. `rssi_percentage` maps -120 to -40 dBm onto 0-100%; the scale is an arbitrary display convenience so Home Assistant can show a signal bar, not a calibrated measurement. Judge link quality from the dBm and LQI values instead.
-- **lqi** / **lqi_percentage** - Link quality indicator (raw `lqi` is 0-127 where *lower is better*; `lqi_percentage` inverts this so higher % = better link)
-- **meter_clock_offset** - Minutes the meter's clock is ahead (+) or behind (-) real local time (diagnostic). Not published until a read has both a meter clock and a set ESPHome time
-- **frequency_offset** - Current frequency offset (kHz)
-- **tuned_frequency** - Actual tuned frequency (MHz)
-- **frequency_estimate** - CC1101 FREQEST reading from this meter's last frame (kHz) - helps monitor frequency drift. Like `frequency_offset` and `tuned_frequency`, it is **per-meter**: declare it on every `everblu_meter:` entry to compare how far apart your meters actually transmit
-- **total_attempts** / **successful_reads** / **failed_reads** - Statistics
-- **gdo2_timeouts** - GDO2 wiring faults since boot (failed boot self-test plus runtime FIFO-threshold timeouts). A non-zero, growing value points at a miswired or wrong-GPIO GDO2 rather than an RF problem
-
-### Text Sensors
-
-- **status** - Current meter status (Idle/Reading/Success/Error)
-- **error** - Last error message
-- **radio_state** - Radio state (Init/Scanning/Receiving/Idle)
-- **time_start** / **time_end** - Wake window hours as the meter reports them, on the meter's own clock
-- **timestamp** - Last successful reading time
-- **history_json** - Meter history JSON payload
-- **firmware_version** - Firmware version string
-- **meter_serial_sensor** - Parsed serial section from `meter_code`
-- **meter_year_sensor** - Parsed year (`YY`) from `meter_code`
-- **meter_clock_sensor** - The meter's own real-time clock, decoded from the frame (`YYYY-MM-DD HH:MM:SS`)
-- **meter_model_sensor** - The meter's ID, for example `99XX123456`. Read the right way round since v3.8.0; earlier versions showed it backwards, so the value changes once on upgrade
-- **wake_time_local** / **sleep_time_local** - The meter's wake window corrected for its clock error, as local `HH:MM` (diagnostic)
-- **next_wake_time** / **next_sleep_time** - Next time the meter starts / stops answering, as timestamps (diagnostic). Rolled forward as soon as they pass
-- **reading_schedule_sensor** - Active reading schedule
-- **reading_time_utc_sensor** - Read time in use (UTC). Starts at the configured time and moves when auto-align puts it inside the meter's wake window
-
-### Binary Sensors
-
-- **active_reading** - Whether a reading is currently in progress
-- **radio_connected** - CC1101 radio connectivity status
-
-### Alarms, Leak, Backflow and Meter Details
-
-Optional, from the reply the meter already sends: **pulse_value**, **leak_threshold**, **leak_days**, **backflow_volume**, **battery_past_life** and the meter's own flags **leak**, **backflow**, **battery_alarm**, **magnetic_tamper_alarm**, **removal_alarm**, **stored_removal_alarm**, **detection_alarm**, **memory_alarm** and **radio_wakeup_alarm**. See the [integration guide](docs/ESPHOME_INTEGRATION_GUIDE.md#alarms-leak-backflow-and-meter-details) for what each shows and how well it is supported.
-
-### Control Buttons
-
-- **request_reading_button** - Trigger a manual reading
-- **stop_reading_button** - Cancel the current read/retry sequence. Also requests best-effort cancellation of an in-progress deep frequency scan (it bails at the next step; see [#133](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/133))
-- **scan_button** - Search within ±20 kHz of this meter's saved tuning, then run a full Deep Scan if no response is found.
-- **deep_scan_button** - Search ±200 kHz around this meter's configured frequency, then refine around the first response.
-- **reset_frequency_button** - Reset the frequency offset
-- **diagnostic_report_button** - Print a single copy-pasteable block covering the configured pins, the live SPI link self-test, the key CC1101 registers and the current GDO0/GDO2 levels. Press this first when raising an issue; it captures in one place everything needed to tell a wiring fault from an RF problem, and it works even when the radio never came up. The standalone MQTT build prints the same block from its own **Diagnostic Report** button
+Give each meter its own `read_minute` so their daily readings start at different times, as the example does.
 
 ### Frequency scans in multi-meter setups
 
@@ -672,152 +534,38 @@ the next successful read or scheduled reading or, with scheduled readings disabl
 starts a Deep Scan once after time synchronises when that meter has no saved
 calibration. A stored zero offset is a valid calibration, not a request to scan again.
 
-**Upgrade:** older versions saved a single `freq_offset` without a meter identity.
-A meter with no saved calibration of its own starts from that value, so a
-single-meter setup keeps its tuning. With several meters each one starts from the
-same value; run Deep Scan once per meter if any of them read poorly. Offsets use keys based on
-meter year and serial and survive reboot. Reset/recalibrate after changing a
-meter's base `frequency`. Standalone MQTT retains its existing storage key.
+Offsets are saved under a key made from the meter's year and serial, so each meter
+keeps its own and they survive a restart. Reset and scan again after changing a
+meter's base `frequency`. How offsets saved by older versions are carried over is
+in [Upgrading](docs/UPGRADING.md).
 
 FREQEST comes from the data-frame sync measurement. Compare each meter's tuned
 frequency and residual estimate; do not assume that nearby meters require the
 same tuning or that RSSI alone identifies a usable setting.
 
-## Common Configuration Patterns
+## Home Assistant
 
-### Water Meter - Basic
+- Add the volume sensor to the **Energy dashboard** as a water or gas source.
+- A **Utility Meter helper** on top of the volume sensor keeps dashboards and automations working if you later change hardware or switch to the MQTT firmware.
+- To move old history onto a new sensor, see [moving history to a new sensor](../docs/HOME_ASSISTANT.md#moving-history-to-a-new-sensor).
 
-```yaml
-everblu_meter:
-  meter_code: "21-1234567-180"
-  meter_type: water
-  gdo0_pin: 4
-  time_id: ha_time
-  debug_cc1101: false  # Optional: Enable hex dump debugging (default: false)
-  volume:
-    name: "Water Volume"
-```
-
-### Gas Meter - Basic
-
-```yaml
-everblu_meter:
-  meter_code: "22-8765432-228"
-  meter_type: gas
-  gdo0_pin: 4
-  time_id: ha_time
-  # gas_volume_divisor: 100  # Optional: overrides the meter's pulse value
-  debug_cc1101: false  # Optional: Enable hex dump debugging (default: false)
-  volume:
-    name: "Gas Volume"
-```
-
-### With Full Monitoring
-
-```yaml
-everblu_meter:
-  meter_code: "21-1234567-180"
-  meter_type: water
-  gdo0_pin: 4
-  time_id: ha_time
-  debug_cc1101: false  # Optional: Enable hex dump debugging (default: false)
-
-  volume:
-    name: "Volume"
-  battery:
-    name: "Battery"
-  rssi_percentage:
-    name: "Signal"
-  status:
-    name: "Status"
-  active_reading:
-    name: "Reading Active"
-```
+Steps and examples: [Using the readings in Home Assistant](../docs/HOME_ASSISTANT.md) and [ESPHome and Home Assistant](docs/ESPHOME_HOME_ASSISTANT_INTEGRATION.md).
 
 ## Troubleshooting
 
-### Corrupted or Invalid Volume Readings
+Press **Diagnostic Report** first and read the block it writes to the log. Then:
 
-If you're seeing:
+- **CC1101 State is `unavailable` or CC1101 Connected is off.** The board cannot talk to the radio. Check the 3.3 V supply and the SPI wiring.
+- **"No meter response".** Check `meter_code`, try again on a weekday during working hours (many meters answer only between about 08:00 and 16:00, Monday to Friday) and put the board 1 to 5 m from the meter. After one good reading, `wake_time_local` and `sleep_time_local` show your meter's hours.
+- **"Corrupted frame received".** The signal is weak or slightly off tune. Move the board. If it keeps happening, press **Frequency Scan**.
+- **Every frame fails its check with a very strong signal** (RSSI above -50 dBm). The board is too close to the meter and the radio is overloaded; the log shows `*** NEAR-FIELD SATURATION DETECTED ***`. Move it 1 to 2 m away. If it must stay close, add `rx_attenuation: 6` (or `12` or `18`).
+- **The volume is 0, tiny, negative or jumps.** Add `debug_cc1101: true`, take a reading and follow [readings are wrong](../docs/TROUBLESHOOTING.md#volume-readings-are-wrong).
+- **A gas reading is out by a factor of 10 or 100.** Check the meter's pulse value; set `gas_volume_divisor` only if it is wrong.
+- **"requires ESP32 Arduino framework".** Change `type: esp-idf` to `type: arduino` in your `esp32:` block.
 
-- Volume reading as 0, small values, or negative numbers
-- Historical data showing impossible decreases
-- Battery showing as 0 months on a meter that had months left (0 is also what a battery past its expected life shows)
+More: [Troubleshooting](../docs/TROUBLESHOOTING.md).
 
-**Enable hex dump debugging:**
-
-```yaml
-everblu_meter:
-  debug_cc1101: true  # Show raw 200-byte payload (default: false)
-```
-
-This will output detailed hex dumps of the decoded frame, helping identify:
-
-- Wrong byte offsets for your meter variant
-- Regional/manufacturing differences in data layout
-- Specific bytes causing parsing errors
-
-**Complete troubleshooting guide:** [../docs/TROUBLESHOOTING.md](../docs/TROUBLESHOOTING.md#volume-readings-are-wrong)
-
-### No Meter Response
-
-1. **Check hardware connections** (see hardware setup section)
-2. **Verify frequency**: Try frequency scan button
-3. **Check wake window**: Meter may only respond during specific hours. After one good read, `wake_time_local` and `sleep_time_local` show those hours in your local time
-4. **Increase retries**: `max_retries: 15`
-
-### Signal Quality Issues
-
-- **Low RSSI (< −90 dBm)**: Move ESP closer or improve antenna
-- **Very high RSSI (> −50 dBm) + CRC failures**: Near-field saturation, the signal is **too strong**. Move the device at least 1–2 m away from the meter. When the device is too close, the CC1101 front-end clips and every frame fails CRC even though RSSI looks excellent. The log will show `*** NEAR-FIELD SATURATION DETECTED ***` to confirm this. If the device must be permanently mounted close to the meter, add `rx_attenuation: 6` (or `12` / `18`) to your YAML configuration to limit the CC1101 LNA gain:
-
-  ```yaml
-  everblu_meter:
-    rx_attenuation: 6  # dB, values: 0 (default), 6, 12, 18
-  ```
-
-- **Enable auto_scan**: `auto_scan: true` (opt-in; enables startup Deep scan for extreme frequency drift)
-- **Try different times**: Signal quality varies by time of day
-
----
-
-## Quick Troubleshooting
-
-### Quick Fixes
-
-**No readings received:**
-
-```yaml
-everblu_meter:
-  auto_scan: true        # Enable startup Deep frequency scan (opt-in; default is false)
-  max_retries: 15        # Increase retry attempts
-```
-
-**Poor signal quality:**
-
-```yaml
-everblu_meter:
-  frequency: 433.85      # Try different frequency
-  auto_scan: false       # Disable auto-scan once optimal found
-```
-
-**Wrong volume reading (gas meters):**
-
-```yaml
-everblu_meter:
-  gas_volume_divisor: 1000  # Only if the meter's pulse value is wrong: try 100 or 1000
-```
-
-**Incorrect time or timezone:**
-
-```yaml
-everblu_meter:
-  timezone_offset: -300  # Minutes from UTC (UTC-5 = -300, UTC+1 = 60, UTC+5:30 = 330)
-```
-
-For detailed troubleshooting, see the [Integration Guide](docs/ESPHOME_INTEGRATION_GUIDE.md#troubleshooting).
-
-## License
+## Licence
 
 MIT, see [LICENSE.md](../LICENSE.md). Parts of the radio code derive from radian_trx and are not covered by the MIT licence: see [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
@@ -827,85 +575,7 @@ Based on the EverBlu Meters ESP8266 project with architectural improvements for 
 
 ## Links
 
-- **Main Project**: [Main README](../README.md)
-- **GitHub Repository**: <https://github.com/genestealer/everblu-meters-esp8266-improved>
-- **ESPHome Documentation**: <https://esphome.io/>
+- **Main project**: [README](../README.md)
+- **GitHub repository**: <https://github.com/genestealer/everblu-meters-esp8266-improved>
+- **ESPHome documentation**: <https://esphome.io/>
 - **Home Assistant**: <https://www.home-assistant.io/>
-
----
-
-**Need Help?**
-
-- Start with the [Integration Guide](docs/ESPHOME_INTEGRATION_GUIDE.md)
-- See [Home Assistant Integration](docs/ESPHOME_HOME_ASSISTANT_INTEGRATION.md) for accessing meter data in Home Assistant
-- See the Configuration Reference above for parameters and quick fixes
-- See [Troubleshooting](docs/ESPHOME_INTEGRATION_GUIDE.md#troubleshooting) for common issues
-- Developers: See [Developer Guide](docs/DEVELOPER_GUIDE.md) for architecture details
-
-## Development: Code Style & Formatting
-
-The C++ sources of this ESPHome component follow **ESPHome's own coding standards** so the
-code matches what ships in ESPHome core and stays compatible with the upstream review bar.
-
-- **Formatter:** [`clang-format`](https://clang.llvm.org/docs/ClangFormat.html), configured with a
-  verbatim copy of ESPHome's upstream style.
-- **Style file:** [`components/everblu_meter/.clang-format`](components/everblu_meter/.clang-format)
-  - copied from [esphome/esphome `.clang-format`](https://github.com/esphome/esphome/blob/dev/.clang-format).
-  It is placed in the component directory (not the repo root) so it applies **only** to the
-  ESPHome component; the portable library under [`src/`](../src) keeps its own house style.
-- **Naming / `this->` / `final` conventions** follow ESPHome's
-  [code standards](https://developers.esphome.io/contributing/code/) and
-  [`.clang-tidy`](https://github.com/esphome/esphome/blob/dev/.clang-tidy)
-  (private/protected members use a trailing `_`, `lower_case` methods, leaf classes marked `final`).
-
-### Running the formatter
-
-The component clang-format style is wired into pre-commit (below), so it runs automatically on
-commit. To run it manually, use the helper scripts (they auto-install the latest `clang-format`
-if it is missing):
-
-```powershell
-# Windows / PowerShell
-./ESPHOME/format-component.ps1          # check only (non-zero exit if changes needed)
-./ESPHOME/format-component.ps1 -Fix     # reformat in place
-```
-
-```bash
-# Linux / macOS
-ESPHOME/format-component.sh             # check only
-ESPHOME/format-component.sh --fix       # reformat in place
-```
-
-Or invoke `clang-format` directly (it auto-discovers the component `.clang-format`):
-
-```bash
-clang-format -style=file -i ESPHOME/components/everblu_meter/everblu_meter.{cpp,h}
-```
-
-### Linting & pre-commit
-
-Repo-wide linting mirrors ESPHome's toolchain and runs through [pre-commit](https://pre-commit.com):
-
-| Tool | Scope | Config |
-| --- | --- | --- |
-| **ruff** (lint + format) | all Python | [`ruff.toml`](../ruff.toml) (mirrors ESPHome) |
-| **yamllint** | all YAML | [`.yamllint`](../.yamllint) |
-| **clang-format** | ESPHome component C++ | [`.clang-format`](components/everblu_meter/.clang-format) |
-| trailing-whitespace, end-of-file, check-yaml, … | repo hygiene | [`.pre-commit-config.yaml`](../.pre-commit-config.yaml) |
-
-All tools install **unpinned** (latest), so there are no versions to maintain.
-
-```bash
-pip install pre-commit
-pre-commit install          # run automatically on every commit
-pre-commit run --all-files  # run across the whole repo now
-```
-
-On pull requests, the **[pre-commit.ci](https://pre-commit.ci)** app (if enabled for the repo,
-via the `ci:` block in [`.pre-commit-config.yaml`](../.pre-commit-config.yaml)) runs these hooks
-and can auto-fix them. They are advisory, not a hard merge gate.
-
-> Note: ESPHome also enforces `clang-tidy` upstream, but that requires a full ESPHome/PlatformIO
-> build environment (a compilation database with the ESPHome headers), so it is not wired into this
-> repository's lightweight CI. The [`.clang-tidy`](https://github.com/esphome/esphome/blob/dev/.clang-tidy)
-> rules are linked above for reference.

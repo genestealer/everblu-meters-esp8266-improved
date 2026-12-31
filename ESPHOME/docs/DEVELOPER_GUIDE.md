@@ -1,8 +1,8 @@
 # ESPHome Integration - Developer Guide
 
-> **📚 For end-users**: See the complete [ESPHome Integration Guide](ESPHOME_INTEGRATION_GUIDE.md) for installation instructions, configuration, and troubleshooting. For Home Assistant integration details, see [Home Assistant Integration](ESPHOME_HOME_ASSISTANT_INTEGRATION.md).
+> **📚 For end-users**: See [Get started with ESPHome](../../docs/getting-started/esphome.md) to set up a meter and the [ESPHome reference](../README.md) for every option and sensor. For Home Assistant integration details, see [Home Assistant Integration](ESPHOME_HOME_ASSISTANT_INTEGRATION.md).
 
-This document contains technical architecture details for developers who want to understand or extend the ESPHome integration.
+This document contains technical architecture details for developers who want to understand or extend the ESPHome integration. The [component structure](#component-structure), [extending the component](#extending-the-component) and [code style](#code-style-and-formatting) sections at the end describe the component as it is now.
 
 ## Architecture Overview
 
@@ -476,3 +476,130 @@ This refactored architecture provides **maximum flexibility** for ESPHome integr
 4. Easily port to new platforms
 
 The key is the callback pattern - your code tells FrequencyManager "use MY functions" rather than FrequencyManager dictating which functions you must have.
+
+## Component structure
+
+Moved here from the ESPHome README and the old integration guide.
+
+The component uses an adapter pattern to keep platform-specific code apart from the meter reading logic:
+
+```text
+EverbluMeterComponent (ESPHome)
+├── ESPHomeConfigProvider    → Configuration from YAML
+├── ESPHomeTimeProvider      → Time synchronisation
+├── ESPHomeDataPublisher     → Sensor publishing
+└── MeterReader (shared)
+    ├── CC1101               → Radio hardware
+    ├── FrequencyManager     → Frequency optimisation
+    └── ScheduleManager      → Reading schedule
+```
+
+The shared code is in three layers:
+
+1. **Core services** (`src/services/`): `MeterReader` (reading orchestration), `FrequencyManager` (frequency calibration), `ScheduleManager` (daily schedule) and `StorageAbstraction` (persistent storage).
+2. **Adapter interfaces** (`src/adapters/`): `IConfigProvider`, `ITimeProvider` and `IDataPublisher`.
+3. **ESPHome adapters** (`src/adapters/implementations/`): `ESPHomeConfigProvider` reads the YAML settings, `ESPHomeTimeProvider` uses ESPHome's `RealTimeClock` and `ESPHomeDataPublisher` publishes to the ESPHome entities.
+
+`prepare-component-release.ps1` (or `.sh`) copies the shared code into `ESPHOME-release/everblu_meter/`, which is what users load:
+
+```text
+ESPHOME-release/everblu_meter/
+├── __init__.py              # Python config schema and code generation
+├── everblu_meter.h          # Component header
+├── everblu_meter.cpp        # Component implementation
+├── core/                    # From src/core/: CC1101 driver, utilities
+├── services/                # From src/services/: meter reader, frequency, schedule, history, storage
+└── adapters/                # From src/adapters/: interfaces and ESPHome implementations
+```
+
+## Extending the component
+
+To add a setting:
+
+1. Add it to `CONFIG_SCHEMA` in `ESPHOME/components/everblu_meter/__init__.py`.
+2. Add a setter to `everblu_meter.h`.
+3. Call the setter from `to_code()`.
+4. Pass it on to the shared code through the adapter interface.
+
+Then regenerate `ESPHOME-release/` with the prepare script and add the setting to the [configuration reference](../README.md#configuration-reference).
+
+## Code style and formatting
+
+Moved here from the ESPHome README.
+
+The C++ sources of this ESPHome component follow **ESPHome's own coding standards** so the
+code matches what ships in ESPHome core and stays compatible with the upstream review bar.
+
+- **Formatter:** [`clang-format`](https://clang.llvm.org/docs/ClangFormat.html), configured with a
+  verbatim copy of ESPHome's upstream style.
+- **Style file:** [`components/everblu_meter/.clang-format`](../components/everblu_meter/.clang-format)
+  - copied from [esphome/esphome `.clang-format`](https://github.com/esphome/esphome/blob/dev/.clang-format).
+  It is placed in the component directory (not the repo root) so it applies **only** to the
+  ESPHome component; the portable library under [`src/`](../../src) keeps its own house style.
+- **Naming / `this->` / `final` conventions** follow ESPHome's
+  [code standards](https://developers.esphome.io/contributing/code/) and
+  [`.clang-tidy`](https://github.com/esphome/esphome/blob/dev/.clang-tidy)
+  (private/protected members use a trailing `_`, `lower_case` methods, leaf classes marked `final`).
+
+### Running the formatter
+
+The component clang-format style is wired into pre-commit (below), so it runs automatically on
+commit. To run it manually, use the helper scripts (they auto-install the latest `clang-format`
+if it is missing):
+
+```powershell
+# Windows / PowerShell
+./ESPHOME/format-component.ps1          # check only (non-zero exit if changes needed)
+./ESPHOME/format-component.ps1 -Fix     # reformat in place
+```
+
+```bash
+# Linux / macOS
+ESPHOME/format-component.sh             # check only
+ESPHOME/format-component.sh --fix       # reformat in place
+```
+
+Or invoke `clang-format` directly (it auto-discovers the component `.clang-format`):
+
+```bash
+clang-format -style=file -i ESPHOME/components/everblu_meter/everblu_meter.{cpp,h}
+```
+
+### Linting and pre-commit
+
+Repo-wide linting mirrors ESPHome's toolchain and runs through [pre-commit](https://pre-commit.com):
+
+| Tool | Scope | Config |
+| --- | --- | --- |
+| **ruff** (lint + format) | all Python | [`ruff.toml`](../../ruff.toml) (mirrors ESPHome) |
+| **yamllint** | all YAML | [`.yamllint`](../../.yamllint) |
+| **clang-format** | ESPHome component C++ | [`.clang-format`](../components/everblu_meter/.clang-format) |
+| trailing-whitespace, end-of-file, check-yaml, … | repo hygiene | [`.pre-commit-config.yaml`](../../.pre-commit-config.yaml) |
+
+All tools install **unpinned** (latest), so there are no versions to maintain.
+
+```bash
+pip install pre-commit
+pre-commit install          # run automatically on every commit
+pre-commit run --all-files  # run across the whole repo now
+```
+
+On pull requests, the **[pre-commit.ci](https://pre-commit.ci)** app (if enabled for the repo,
+via the `ci:` block in [`.pre-commit-config.yaml`](../../.pre-commit-config.yaml)) runs these hooks
+and can auto-fix them. They are advisory, not a hard merge gate.
+
+> Note: ESPHome also enforces `clang-tidy` upstream, but that requires a full ESPHome/PlatformIO
+> build environment (a compilation database with the ESPHome headers), so it is not wired into this
+> repository's lightweight CI. The [`.clang-tidy`](https://github.com/esphome/esphome/blob/dev/.clang-tidy)
+> rules are linked above for reference.
+
+### The example and package checks
+
+CI runs `esphome config` on every example in `ESPHOME/`, every file in `ESPHOME/packages/` and the YAML a beginner ends up with by following [Get started with ESPHome](../../docs/getting-started/esphome.md). `.ci/esphome/prepare_examples.py` writes those configs into `.ci/esphome/examples/`: it builds the Device Builder's own starting YAML with ESPHome's wizard, makes the one-word change the page asks for and adds the YAML blocks marked `<!-- ci: packages -->` and `<!-- ci: extend -->` on that page. To check them locally:
+
+```bash
+python .ci/esphome/prepare_examples.py
+for config in .ci/esphome/examples/example-*.yaml; do esphome config "$config"; done
+```
+
+A new file in `ESPHOME/packages/` must be added to `BOARDS` or `METERS` in the script, or it stops with an error.
