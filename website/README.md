@@ -36,6 +36,6 @@ On Windows in a Google Drive folder, `npm ci` can be slow or fail on file locks.
 
 ## Publishing
 
-`.github/workflows/docs-site.yml` builds the site on every pull request into `develop` or `main` and publishes it to GitHub Pages on every push to `main`, so the site always matches the released version.
+`.github/workflows/docs-site.yml` builds the site on pull requests into `develop` or `main` (not drafts) and publishes it to GitHub Pages on every push to `main`, so the site always matches the released version.
 
 Dependencies are pinned in `package.json` and `package-lock.json`. Update them by hand: change the versions, run `npm install`, build and check the site, then commit both files.
