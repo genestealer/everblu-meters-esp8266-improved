@@ -220,6 +220,39 @@ bool radian_reply_is_from_meter(const uint8_t *decoded_buffer, size_t size,
                                 uint8_t meter_year, uint32_t meter_serial);
 
 /**
+ * @brief Check only the addresses of a frame from a meter.
+ *
+ * As radian_reply_is_from_meter() without the control byte, so it applies to
+ * the meter's acknowledgement too: the reader address our request carries
+ * first, then the meter's year and serial in address bytes 2 to 5.
+ */
+bool radian_frame_is_from_meter(const uint8_t *decoded_buffer, size_t size,
+                                uint8_t meter_year, uint32_t meter_serial);
+
+/// Control byte of an acknowledgement (section 3).
+static constexpr uint8_t RADIAN_CONTROL_ACK = 0x06;
+
+/// First payload byte, after the 16-byte envelope (section 4.1).
+static constexpr size_t RADIAN_PAYLOAD_OFFSET = 16;
+
+/// What a frame from a meter is, from its length byte and control byte.
+enum class RadianReplyKind : uint8_t
+{
+    Invalid, // shorter than its length byte, or no known length and control
+    Ack,     // the 18-byte acknowledgement: control 0x06, no payload
+    Error,   // a one-byte payload: an error code for 0x70 and 0x6A (5.5), a failed read for 0x40
+    Data,    // control 0x11 with a payload of two bytes or more
+};
+
+/**
+ * @brief Classify a decoded frame whose CRC has been checked.
+ *
+ * Uses the length byte, not @p size: the bytes after the frame are noise.
+ * @p size must cover the whole frame.
+ */
+RadianReplyKind radian_reply_kind(const uint8_t *decoded_buffer, size_t size);
+
+/**
  * @brief Litres per pulse for a pulse value code (byte 46), as a power of ten.
  *
  * Codes 0 to 7 and 11 to 18 are defined; each run means 0.0001, 0.001, 0.01,

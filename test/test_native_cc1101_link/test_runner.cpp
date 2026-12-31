@@ -83,6 +83,12 @@ void test_parse_meter_report_without_the_tail(void);
 void test_parse_meter_report_meter_type_is_empty_for_an_unprintable_id(void);
 void test_receive_recovers_a_radio_that_ignores_the_first_rx_strobe(void);
 void test_receive_gives_up_on_a_radio_that_never_enters_rx(void);
+void test_read_captures_a_full_reply_as_before(void);
+void test_read_stops_a_short_reply_at_its_length_byte(void);
+void test_read_reports_a_one_byte_reply_as_no_reading(void);
+void test_read_takes_the_acknowledgement_then_the_data_frame(void);
+void test_read_listens_again_after_an_acknowledgement_in_the_data_window(void);
+void test_read_listens_again_only_once(void);
 
 void setUp(void)
 {
@@ -175,6 +181,12 @@ int main(int, char **)
     RUN_TEST(test_parse_meter_report_meter_type_is_empty_for_an_unprintable_id);
     RUN_TEST(test_receive_recovers_a_radio_that_ignores_the_first_rx_strobe);
     RUN_TEST(test_receive_gives_up_on_a_radio_that_never_enters_rx);
+    RUN_TEST(test_read_captures_a_full_reply_as_before);
+    RUN_TEST(test_read_stops_a_short_reply_at_its_length_byte);
+    RUN_TEST(test_read_reports_a_one_byte_reply_as_no_reading);
+    RUN_TEST(test_read_takes_the_acknowledgement_then_the_data_frame);
+    RUN_TEST(test_read_listens_again_after_an_acknowledgement_in_the_data_window);
+    RUN_TEST(test_read_listens_again_only_once);
 
     return UNITY_END();
 }

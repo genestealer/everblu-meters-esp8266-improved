@@ -117,7 +117,7 @@ The exchange:
 
 1. **Wake-up.** The reader sends about 2 s of alternating bits [verified: 2016 capture, apps]. The module listens for 10 ms every 2 s [verified: P1 and other Itron documents]. Our default is 616 bytes of `0x55`, about 2.05 s. That the exact figure is 4928 bits is a [community claim: C1].
 2. **Request.** In the 2016 capture about 30 ms pass between the end of the wake-up and the request, with a mark run of about 14.4 ms just before its first start bit [observed: 2016 capture]. Our firmware sends its sync (`0101`, 34 zeros, 34 ones) straight after the wake-up, a pattern inherited from community code [community claim: C1, C3]. Whether the gap matters is [unconfirmed].
-3. **Meter acknowledgement.** An 18-byte frame (envelope and CRC, no payload, control byte `0x06`) [observed: 2016 capture]. Older modules put `0x0A` in its byte 15 and newer ones `0x06` (4.1). Our firmware waits for it but never decodes it, so its contents on our meters are [unconfirmed]. The 2017 `radian_trx` timing comment puts its end about 190 ms after the request [community claim: C3]. No capture we hold measures the times between frames.
+3. **Meter acknowledgement.** An 18-byte frame (envelope and CRC, no payload, control byte `0x06`) [observed: 2016 capture]. Older modules put `0x0A` in its byte 15 and newer ones `0x06` (4.1). Our firmware does not check it. It decodes it only for its debug log and no such log has been checked yet, so its contents on our meters are [unconfirmed]. The 2017 `radian_trx` timing comment puts its end about 190 ms after the request [community claim: C3]. No capture we hold measures the times between frames.
 4. **Data.** The meter then sends its reply. For a 124-byte reply the bytes alone last about 580 ms, or about 642 ms with the preamble and sync [observed: framing measured, duration computed]. The gap of about 110 ms after the acknowledgement is a [community claim: C3].
 5. **Reader acknowledgement.** The 2016 handheld sends an 18-byte acknowledgement (control byte `0x06`, bytes 14 and 15 `00 0A`) after a good data frame, but only to older modules. 54 of the 55 older modules that sent good data got one. None of the 8 newer modules did. When it had not received an older module's data, the handheld sent the request again and the meter answered again, so the acknowledgement works as a receipt [observed: 2016 capture]. Our firmware never sends it. Newer modules, our meters among them, answer normally without it [observed: 2016 capture, our captures]. What an older module does without it is [unconfirmed].
 
@@ -526,7 +526,7 @@ Every predefined frame starts with the status byte at byte 16 (5.5). No real `0x
 | 9 | Irrigation volume FDR | 118 | 136 | |
 | 10 | Irrigation threshold FDR | 121 | 139 | |
 
-All but frames 0, 4, 5 and 6 are longer than the 124 bytes our receiver captures today.
+All but frames 0, 4, 5 and 6 are longer than the 124-byte `0x40` reply, the longest frame our receiver expects today.
 
 ### 6.4 Field dictionary
 

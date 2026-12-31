@@ -890,3 +890,233 @@ void test_receive_gives_up_on_a_radio_that_never_enters_rx(void)
 
     TEST_ASSERT_EQUAL_UINT8(0x11, nativeCC1101().marcstate);
 }
+
+// ---------------------------------------------------------------------------
+// Replies of any length (#198)
+// ---------------------------------------------------------------------------
+
+namespace
+{
+    /// Oversampled samples, packed eight to a byte, first sample in bit 7.
+    struct MeterSamples
+    {
+        std::vector<uint8_t> samples;
+
+        void level(int value, int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                samples.push_back((uint8_t)(value & 1));
+            }
+        }
+
+        std::vector<uint8_t> packed(size_t raw_bytes) const
+        {
+            std::vector<uint8_t> out(raw_bytes, 0xFF);
+            for (size_t i = 0; i < samples.size() && i / 8 < raw_bytes; i++)
+            {
+                if (!samples[i])
+                {
+                    out[i / 8] = (uint8_t)(out[i / 8] & ~(0x80 >> (i % 8)));
+                }
+            }
+            return out;
+        }
+    };
+
+    enum class AfterFrame
+    {
+        Noise, // the meter stops and the receiver hears noise
+        Mark,  // the meter holds its carrier at mark, as it does before its data frame
+    };
+
+    /// A frame as the receiver's FIFO holds it after the frame-start sync: from
+    /// data bit 0 of the length byte, each byte as 8 data bits (least significant
+    /// first), 2 stop bits and a quarter-bit idle, then a start bit (section 3).
+    std::vector<uint8_t> meterStream(const std::vector<uint8_t> &frame, AfterFrame after, size_t raw_bytes = 1200)
+    {
+        MeterSamples s;
+        for (size_t n = 0; n < frame.size(); n++)
+        {
+            if (n > 0)
+            {
+                s.level(0, 4); // start bit
+            }
+            for (int bit = 0; bit < 8; bit++)
+            {
+                s.level((frame[n] >> bit) & 1, 4);
+            }
+            s.level(1, 9); // 2 stop bits and a quarter-bit idle
+        }
+        if (after == AfterFrame::Noise)
+        {
+            uint32_t lcg = 12345;
+            while (s.samples.size() < raw_bytes * 8)
+            {
+                lcg = lcg * 1103515245u + 12345u;
+                s.level((int)((lcg >> 16) & 1), 4);
+            }
+        }
+        return s.packed(raw_bytes);
+    }
+
+    /// Envelope of a frame from the fixture meter to our reader (section 4.1).
+    std::vector<uint8_t> replyFrame(uint8_t control, const std::vector<uint8_t> &payload)
+    {
+        std::vector<uint8_t> frame = {0, control, 0x00, 0x45, 0x20, 0x0A, 0x50, 0x14,
+                                      0x00, 0x45, kFixtureMeterYear, (uint8_t)(kFixtureMeterSerial >> 16),
+                                      (uint8_t)(kFixtureMeterSerial >> 8), (uint8_t)kFixtureMeterSerial,
+                                      0x00, (uint8_t)(control == 0x06 ? 0x06 : 0x01)};
+        frame.insert(frame.end(), payload.begin(), payload.end());
+        frame[0] = (uint8_t)(frame.size() + 2);
+        const uint16_t crc = crc_kermit(frame.data(), frame.size());
+        frame.push_back((uint8_t)(crc >> 8));
+        frame.push_back((uint8_t)(crc & 0xFF));
+        return frame;
+    }
+
+    /// The meter's acknowledgement: control 0x06, no payload (section 3).
+    std::vector<uint8_t> ackFrame()
+    {
+        return replyFrame(0x06, {});
+    }
+
+    /// A 0x40 reply without its optional tail (L = 52, section 6.1): index
+    /// 123456, a set clock, battery 100 months, wake hours 6 to 18, counter 9.
+    std::vector<uint8_t> shortReadingFrame()
+    {
+        std::vector<uint8_t> payload(34, 0);
+        payload[2] = 0x40; // index 123456 = 0x0001E240, bytes 18 to 21
+        payload[3] = 0xE2;
+        payload[4] = 0x01;
+        payload[8] = 15; // 15/06/2026 10:20:30, a Monday
+        payload[9] = 6;
+        payload[10] = 26;
+        payload[11] = 1;
+        payload[12] = 10;
+        payload[13] = 20;
+        payload[14] = 30;
+        payload[15] = 100;
+        payload[28] = 6;
+        payload[29] = 18;
+        payload[30] = 4;
+        payload[31] = 1;
+        payload[32] = 9;
+        return replyFrame(0x11, payload);
+    }
+
+    /// Bytes the receiver pulled from the reply in each window's data stage,
+    /// newest last. Every window flushes three times: at the start, before its
+    /// data stage and at the end.
+    size_t drainedInWindowFromEnd(size_t windows_back)
+    {
+        const std::vector<size_t> &flushes = nativeCC1101().rxPosAtFlush;
+        const size_t index = flushes.size() - 1 - 3 * windows_back;
+        return index < flushes.size() ? flushes[index] : 0;
+    }
+}
+
+void test_read_captures_a_full_reply_as_before(void)
+{
+    // The full 124-byte 0x40 reply and the 18-byte acknowledgement are captured
+    // exactly as every release has: 748 and 112 oversampled bytes.
+    RawCapture capture;
+    if (!armRadioWithCapture(capture))
+    {
+        TEST_IGNORE_MESSAGE("raw_frames.lst not found; skipping radio replay");
+    }
+    nativeCC1101().rxPosAtFlush.clear();
+
+    const tmeter_data data = readFixtureMeter();
+
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
+    TEST_ASSERT_EQUAL_UINT32(748, (uint32_t)drainedInWindowFromEnd(0));
+    TEST_ASSERT_EQUAL_UINT32(112, (uint32_t)drainedInWindowFromEnd(1));
+}
+
+void test_read_stops_a_short_reply_at_its_length_byte(void)
+{
+    // A reply without the tail is followed by noise. The capture stops eight
+    // bytes after the frame, so nothing after it is read as history.
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    nativeCC1101ArmReply(meterStream(shortReadingFrame(), AfterFrame::Noise));
+
+    const tmeter_data data = readFixtureMeter();
+
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
+    TEST_ASSERT_EQUAL(123456, data.volume);
+    TEST_ASSERT_EQUAL(100, data.battery_left);
+    TEST_ASSERT_EQUAL(9, data.reads_counter);
+    TEST_ASSERT_FALSE(data.history_available);
+    TEST_ASSERT_FALSE(data.has_tail);
+    TEST_ASSERT_EQUAL_UINT32(((52 + 8) * 12 / 8 + 1) * 4, (uint32_t)drainedInWindowFromEnd(0));
+}
+
+void test_read_reports_a_one_byte_reply_as_no_reading(void)
+{
+    // An error-code reply (L = 19, section 5.5). 0x40 has no error replies, so
+    // it is a failed read, never a reading of noise after the frame.
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    nativeCC1101ArmReply(meterStream(replyFrame(0x11, {0x04}), AfterFrame::Noise));
+
+    const tmeter_data data = readFixtureMeter();
+
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::ParseRejected);
+    TEST_ASSERT_EQUAL(0, data.volume);
+    TEST_ASSERT_EQUAL_UINT32(((19 + 8) * 12 / 8 + 1) * 4, (uint32_t)drainedInWindowFromEnd(0));
+}
+
+void test_read_takes_the_acknowledgement_then_the_data_frame(void)
+{
+    // The meter holds its carrier at mark after the acknowledgement, so its last
+    // byte is not closed by a start bit.
+    RawCapture capture;
+    if (!loadRawCapture("raw_257750_a", capture))
+    {
+        TEST_IGNORE_MESSAGE("raw_frames.lst not found; skipping radio replay");
+    }
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    nativeCC1101ArmWindows({meterStream(ackFrame(), AfterFrame::Mark), capture.oversampled});
+
+    const tmeter_data data = readFixtureMeter();
+
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
+    TEST_ASSERT_EQUAL_UINT32(capture.volume, (uint32_t)data.volume);
+}
+
+void test_read_listens_again_after_an_acknowledgement_in_the_data_window(void)
+{
+    // The acknowledgement window heard nothing, so the acknowledgement arrives
+    // in the data window. The data frame follows it, so listen once more.
+    RawCapture capture;
+    if (!loadRawCapture("raw_257750_a", capture))
+    {
+        TEST_IGNORE_MESSAGE("raw_frames.lst not found; skipping radio replay");
+    }
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    nativeCC1101ArmWindows({{}, meterStream(ackFrame(), AfterFrame::Mark), capture.oversampled});
+
+    const tmeter_data data = readFixtureMeter();
+
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
+    TEST_ASSERT_EQUAL_UINT32(capture.volume, (uint32_t)data.volume);
+    TEST_ASSERT_EQUAL_UINT32(112, (uint32_t)drainedInWindowFromEnd(1));
+}
+
+void test_read_listens_again_only_once(void)
+{
+    // A second acknowledgement where the data frame should be is a failed read.
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    const std::vector<uint8_t> ack = meterStream(ackFrame(), AfterFrame::Mark);
+    nativeCC1101ArmWindows({{}, ack, ack, ack});
+
+    const tmeter_data data = readFixtureMeter();
+
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::ParseRejected);
+    TEST_ASSERT_EQUAL_UINT32(3, (uint32_t)nativeCC1101().rxWindowIndex);
+}

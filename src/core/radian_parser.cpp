@@ -207,14 +207,18 @@ bool radian_reply_is_from_meter(const uint8_t *decoded_buffer, size_t size,
                                 uint8_t meter_year, uint32_t meter_serial)
 {
     constexpr RadianField CONTROL = radian_40_field(Radian40Field::Control);
+
+    return radian_frame_is_from_meter(decoded_buffer, size, meter_year, meter_serial) &&
+           decoded_buffer[CONTROL.offset] == RADIAN_CONTROL_DATA;
+}
+
+bool radian_frame_is_from_meter(const uint8_t *decoded_buffer, size_t size,
+                                uint8_t meter_year, uint32_t meter_serial)
+{
     constexpr RadianField READER = radian_40_field(Radian40Field::ReaderAddress);
     constexpr RadianField METER = radian_40_field(Radian40Field::MeterAddress);
 
     if (decoded_buffer == NULL || size < radian_field_end(METER))
-    {
-        return false;
-    }
-    if (decoded_buffer[CONTROL.offset] != RADIAN_CONTROL_DATA)
     {
         return false;
     }
@@ -233,6 +237,35 @@ bool radian_reply_is_from_meter(const uint8_t *decoded_buffer, size_t size,
            meter[3] == (uint8_t)(meter_serial >> 16) &&
            meter[4] == (uint8_t)(meter_serial >> 8) &&
            meter[5] == (uint8_t)meter_serial;
+}
+
+RadianReplyKind radian_reply_kind(const uint8_t *decoded_buffer, size_t size)
+{
+    constexpr RadianField CONTROL = radian_40_field(Radian40Field::Control);
+
+    if (decoded_buffer == NULL || size < RADIAN_PAYLOAD_OFFSET + 2)
+    {
+        return RadianReplyKind::Invalid;
+    }
+    const size_t length = decoded_buffer[0];
+    const uint8_t control = decoded_buffer[CONTROL.offset];
+    if (length > size)
+    {
+        return RadianReplyKind::Invalid;
+    }
+    if (control == RADIAN_CONTROL_ACK && length == RADIAN_PAYLOAD_OFFSET + 2)
+    {
+        return RadianReplyKind::Ack;
+    }
+    if (control == RADIAN_CONTROL_DATA && length == RADIAN_PAYLOAD_OFFSET + 3)
+    {
+        return RadianReplyKind::Error;
+    }
+    if (control == RADIAN_CONTROL_DATA && length > RADIAN_PAYLOAD_OFFSET + 3)
+    {
+        return RadianReplyKind::Data;
+    }
+    return RadianReplyKind::Invalid;
 }
 
 bool radian_pulse_weight_exponent(uint8_t code, int8_t *exponent)
