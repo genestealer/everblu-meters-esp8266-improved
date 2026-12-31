@@ -577,6 +577,9 @@ void MeterReader::handleSuccessfulRead(const tmeter_data &data)
     {
         autoAlignToWakeWindow();
     }
+    // As in the MQTT build: once a read succeeds, a later confirmation read after a
+    // manual scan is not the scheduled read and must not align the read time again.
+    m_isScheduledRead = false;
 
     // Published unconditionally: a reading that decoded no history must clear the
     // sensor rather than leave the previous reading's JSON in place.

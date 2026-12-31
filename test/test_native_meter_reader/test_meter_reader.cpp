@@ -1695,6 +1695,63 @@ void test_a_confirmation_read_stands_in_for_the_scheduled_read_it_held_up(void)
     TEST_ASSERT_EQUAL(1, (int)g_publisher.readings.size());
 }
 
+void test_a_confirmation_read_after_a_manual_scan_is_not_the_scheduled_read(void)
+{
+    // The day's scheduled read succeeded and aligned the read time. A later Deep
+    // Scan that moves the offset takes a confirmation read, which is not the
+    // scheduled read and must not align the read time again.
+    g_config.schedule = "Monday-Friday";
+    g_config.readHourUTC = 10;
+    g_config.readMinuteUTC = 0;
+    g_config.frequency = 433.82f;
+    g_config.autoAlign = true;
+    fakeRadio().carrierFrequency = 433.82f;
+
+    MeterReader reader = makeReader();
+    g_time.setUtc(2025, 6, 10, 10, 0, 0);
+    nativeClockAdvance(1000);
+    reader.loop();
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readings.size());
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readingTimes.size());
+
+    fakeRadio().carrierFrequency = 433.88f; // The meter drifts; the Deep Scan finds it
+    g_time.setUtc(2025, 6, 10, 11, 0, 0);
+    reader.performFrequencyScan(true);
+    drainFrequencyScan(reader);
+
+    TEST_ASSERT_TRUE(g_publisher.sawStatus("Confirming new calibration"));
+    TEST_ASSERT_EQUAL(2, (int)g_publisher.readings.size());
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readingTimes.size());
+}
+
+void test_a_confirmation_read_after_a_failed_scheduled_read_still_aligns(void)
+{
+    // The scheduled read failed, so its recovery scan's confirmation read is that
+    // scheduled read and aligns the read time when it succeeds.
+    g_config.schedule = "Monday-Friday";
+    g_config.readHourUTC = 10;
+    g_config.readMinuteUTC = 0;
+    g_config.maxRetries = 1;
+    g_config.autoScanOnFailure = true;
+    g_config.retryCooldownMs = 3600000;
+    g_config.frequency = 433.82f;
+    g_config.autoAlign = true;
+    fakeRadio().carrierFrequency = 433.88f; // Off the configured base, so only the scan reaches it
+
+    MeterReader reader = makeReader();
+    g_time.setUtc(2025, 6, 10, 10, 0, 0);
+    nativeClockAdvance(1000);
+    reader.loop();
+    TEST_ASSERT_EQUAL(0, (int)g_publisher.readings.size());
+    TEST_ASSERT_TRUE(reader.isScanInProgress());
+
+    drainFrequencyScan(reader);
+    TEST_ASSERT_TRUE(g_publisher.sawStatus("Confirming new calibration"));
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readings.size());
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readingTimes.size());
+    TEST_ASSERT_EQUAL_STRING("08:00", g_publisher.readingTimes.back().c_str());
+}
+
 void test_manual_reads_rearm_the_recovery_scan_when_scheduled_readings_are_off(void)
 {
     // Each scheduled reading arms one fresh recovery scan. With scheduled readings
