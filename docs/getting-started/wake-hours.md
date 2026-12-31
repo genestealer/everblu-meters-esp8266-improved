@@ -14,8 +14,8 @@ After the first good reading, these sensors show your meter's hours:
 | --- | --- | --- |
 | Wake Time (Local) | When the meter starts listening, in local time | `wake_time_local` |
 | Sleep Time (Local) | When it stops | `sleep_time_local` |
-| Next Wake | The next time it starts listening | `next_wake` |
-| Next Sleep | The next time it stops | `next_sleep` |
+| Next Wake | The next time it starts listening | `next_wake_time` |
+| Next Sleep | The next time it stops | `next_sleep_time` |
 
 The MQTT build always has these sensors. In ESPHome you add the ones you want under `everblu_meter:` in your YAML.
 
