@@ -10,6 +10,7 @@ A published description of the RADIAN read protocol, a guard that lets the firmw
 - **14 optional new sensors** from the reply the meter already sends ([#197](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/197)): pulse value, leak and backflow figures and the meter's alarm flags.
 - **Frequency scans search ±200 kHz** ([#233](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/233)), the full range of offsets that can be saved, instead of ±150 kHz.
 - **Meter-code check digits** are checked ([#246](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/246)) and an unset meter clock or wake hours the wrong way round no longer move the schedule ([#247](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/247)).
+- **Beginner documentation** ([#263](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/263)): a short README and new pages in `docs/getting-started/` on checking your meter, choosing a build, parts, wiring, wake hours, frequency and a step-by-step MQTT guide.
 
 ## The RADIAN protocol description
 
@@ -101,6 +102,7 @@ Two more came from the v3.8.0 release review:
 - MQTT: fix the scheduled-read flag after a failed read and test the remaining main.cpp decisions by @genestealer in [#259](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/259)
 - ESPHome: a confirmation read after a manual scan is not the scheduled read by @genestealer in [#260](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/260)
 - Show the frequency option in the water and gas examples (#233) by @genestealer in [#262](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/262)
+- Docs: MQTT Get Started, shared beginner pages and a short README by @genestealer in [#263](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/263)
 - Docs: ESPHome Get Started, beginner packages and checked examples by @genestealer in [#264](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/264)
 
 ## Issues closed
