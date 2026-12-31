@@ -10,7 +10,7 @@ This feature allows you to control whether the meter serial number is included a
 
 When running a single meter for an extended period, the firmware previously always prefixed MQTT entity IDs with the meter serial number. For example:
 
-- With meter serial `257750`, entities would be named: `257750_everblu_meter_value`, `257750_everblu_meter_counter`, etc.
+- With meter serial `1234567`, entities would be named: `1234567_everblu_meter_value`, `1234567_everblu_meter_counter`, etc.
 
 Upgrading to a new firmware version would change the entity ID format, causing Home Assistant to lose all historical data associated with those entities, even though it's the same meter.
 
@@ -30,7 +30,7 @@ Edit your `private.h` configuration file:
 // and Home Assistant entity names. This is useful for distinguishing entities when
 // running multiple meters on the same broker.
 //
-// 1 (default): Include meter serial as prefix (e.g., "257750_everblu_meter_value")
+// 1 (default): Include meter serial as prefix (e.g., "1234567_everblu_meter_value")
 //              Use this for multiple meters or to preserve multi-meter MQTT history
 // 0:           Omit meter serial prefix (e.g., "everblu_meter_value")
 //              Use this for single meters where you want to keep existing Home Assistant history
@@ -56,9 +56,9 @@ If you have a single meter and want to keep your Home Assistant history intact:
 
 **Entity ID Format:**
 
-- `everblu_meter_value` (instead of `257750_everblu_meter_value`)
-- `everblu_meter_counter` (instead of `257750_everblu_meter_counter`)
-- `everblu_meter_battery` (instead of `257750_everblu_meter_battery`)
+- `everblu_meter_value` (instead of `1234567_everblu_meter_value`)
+- `everblu_meter_counter` (instead of `1234567_everblu_meter_counter`)
+- `everblu_meter_battery` (instead of `1234567_everblu_meter_battery`)
 
 **Advantages:**
 
@@ -77,7 +77,7 @@ If you have multiple EverBlu meters on the same MQTT broker:
 
 **Entity ID Format per meter:**
 
-- Meter `257750`: `257750_everblu_meter_value`, `257750_everblu_meter_counter`, etc.
+- Meter `1234567`: `1234567_everblu_meter_value`, `1234567_everblu_meter_counter`, etc.
 - Meter `2777550`: `2777550_everblu_meter_value`, `2777550_everblu_meter_counter`, etc.
 
 **Advantages:**
@@ -103,8 +103,8 @@ Entity IDs are affected - the prefix is removed from the entity identifier:
 **With prefix enabled (`ENABLE_METER_PREFIX_IN_ENTITY_IDS = 1`):**
 
 ```
-uniq_id: 257750_everblu_meter_value
-obj_id: 257750_everblu_meter_value
+uniq_id: 1234567_everblu_meter_value
+obj_id: 1234567_everblu_meter_value
 ```
 
 **With prefix disabled (`ENABLE_METER_PREFIX_IN_ENTITY_IDS = 0`):**
@@ -120,8 +120,8 @@ obj_id: everblu_meter_value
 
 ```json
 {
-  "ids": ["257750"],
-  "name": "EverBlu Meter 257750"
+  "ids": ["1234567"],
+  "name": "EverBlu Meter 1234567"
 }
 ```
 
@@ -141,7 +141,7 @@ obj_id: everblu_meter_value
 
 If you had v1.15 running with a single meter and want to preserve your Home Assistant history:
 
-1. **Locate your v1.15 entity IDs** - They should look like `257750_water_meter` or similar
+1. **Locate your v1.15 entity IDs** - They should look like `1234567_water_meter` or similar
 2. **Set in private.h:**
 
    ```cpp
@@ -181,9 +181,9 @@ entity_id: binary_sensor.everblu_meter_active_reading
 For multiple meters, use the prefixed entity IDs:
 
 ```yaml
-# Meter 257750
-entity_id: sensor.257750_everblu_meter_value
-entity_id: sensor.257750_everblu_meter_battery
+# Meter 1234567
+entity_id: sensor.1234567_everblu_meter_value
+entity_id: sensor.1234567_everblu_meter_battery
 
 # Meter 2777550
 
@@ -225,7 +225,7 @@ entity_id: sensor.2777550_everblu_meter_battery
 - Set all devices to: `#define ENABLE_METER_PREFIX_IN_ENTITY_IDS 1`
 - Restart all devices
 - Home Assistant will discover them with unique prefixed entity IDs
-- Each meter will use unique MQTT topics (e.g., `everblu/cyble/257750/liters`, `everblu/cyble/2777550/liters`)
+- Each meter will use unique MQTT topics (e.g., `everblu/cyble/1234567/liters`, `everblu/cyble/2777550/liters`)
 
 ## Technical Details
 

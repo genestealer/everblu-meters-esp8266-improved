@@ -8,6 +8,8 @@ on:
       - .ci/esphome/everblu_meter/**
       - .ci/esphome/prepare_examples.py
       - ESPHOME/example-*.yaml
+      - ESPHOME/packages/**
+      - docs/getting-started/esphome.md
       - ESPHOME/README.md
       - .github/workflows/esphome-external-component.yml
       - tests/esphome/**
@@ -27,6 +29,8 @@ on:
       - .ci/esphome/everblu_meter/**
       - .ci/esphome/prepare_examples.py
       - ESPHOME/example-*.yaml
+      - ESPHOME/packages/**
+      - docs/getting-started/esphome.md
       - ESPHOME/README.md
       - .github/workflows/esphome-external-component.yml
       - tests/esphome/**
@@ -77,6 +81,9 @@ jobs:
           # ESP32 (gas meter), so an ESP32-only break is caught before merge
           - id: esp32-ard
             config: .ci/esphome/everblu_meter/test.esp32-ard.yaml
+          # ESP32 gas meter with every optional sensor, including the reply sensors
+          - id: esp32-full
+            config: .ci/esphome/everblu_meter/test.esp32-full.yaml
 
     name: ${{ matrix.id }}
     steps:
@@ -136,7 +143,7 @@ jobs:
           # CI scope rationale:
           # - Minimal baseline on every architecture family
           # - Full sensor/option coverage on ESP8266 (all paths exercised)
-          # - Gas meter path on ESP32 (different meter_type codegen)
+          # - Gas meter path on ESP32 (different meter_type codegen), minimal and full
           # - Legacy GDO2 opt-out on ESP8266 (disable_gdo2_fifo_management: true)
           # - RISC-V architecture on ESP32-C3
           # - Git external_components smoke test (real-world install, current repository and branch)
@@ -159,6 +166,9 @@ jobs:
           # Xtensa / Arduino - gas meter on ESP32
           - id: esp32-ard
             config: .ci/esphome/everblu_meter/test.esp32-ard.yaml
+          # Xtensa / Arduino - gas meter on ESP32 with every optional sensor
+          - id: esp32-full
+            config: .ci/esphome/everblu_meter/test.esp32-full.yaml
           # RISC-V / Arduino - different architecture family
           - id: esp32-c3-ard
             config: .ci/esphome/everblu_meter/test.esp32-c3-ard.yaml
@@ -170,6 +180,10 @@ jobs:
           # including a fork's published ESPHOME-release.
           - id: esp8266-git
             config: .ci/esphome/everblu_meter/test.esp8266-git.yaml
+          # The beginner route in docs/getting-started/esphome.md: the board and
+          # meter packages loaded from Git, with the component they point at.
+          - id: esp8266-packages-git
+            config: .ci/esphome/everblu_meter/test.esp8266-packages-git.yaml
 
     name: ${{ matrix.id }}
     steps:
@@ -303,7 +317,8 @@ jobs:
 
   # The user-facing examples in ESPHOME/ are what people copy, so they must pass
   # `esphome config`. prepare_examples.py points each copy at the checked-out
-  # ESPHOME-release/ bundle and fills in placeholder secrets.
+  # ESPHOME-release/ bundle and fills in placeholder secrets. It also writes the
+  # configs a beginner ends up with by following docs/getting-started/esphome.md.
   example-configs:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
@@ -335,7 +350,11 @@ jobs:
           for config in .ci/esphome/examples/example-*.yaml; do
             echo "::group::$config"
             if ! esphome config "$config"; then
-              echo "::error file=ESPHOME/$(basename "$config")::esphome config failed"
+              case "$(basename "$config")" in
+                example-get-started-*) source=docs/getting-started/esphome.md ;;
+                *) source="ESPHOME/$(basename "$config")" ;;
+              esac
+              echo "::error file=${source}::esphome config failed for $(basename "$config")"
               status=1
             fi
             echo "::endgroup::"

@@ -1,10 +1,16 @@
-# EverBlu Water Meter - Arduino Nano ESP32 Configuration
-# This example is specifically configured for Arduino Nano ESP32 (ESP32-S3)
-# Note: The platformio_options below are REQUIRED for this board to compile successfully
+# EverBlu water meter: example for the Arduino Nano ESP32 (ESP32-S3).
+#
+# Part 1 is the device itself. If the ESPHome Device Builder made your device, keep the
+# lines it wrote but change the esp32: block to match the one below, add the
+# platformio_options under esphome: and copy only Part 2 to the end of your file.
+# Otherwise copy the whole file and put wifi_ssid, wifi_password, ap_password and
+# api_encryption_key in your secrets.yaml. Written for ESPHome 2026.9 or later.
+
+# ---------- Part 1: the device ----------
 
 esphome:
   name: everblu-nano-esp32
-  # CRITICAL: These platformio options are required for Nano ESP32
+  # These platformio options are required for the Nano ESP32
   # to resolve USBSerial compilation errors
   platformio_options:
     build_unflags:
@@ -16,44 +22,33 @@ esphome:
       - -DARDUINO_USB_CDC_ON_BOOT=1
       - -DARDUINO_USB_MODE=1
 
-# Choose your board configuration below (uncomment one):
-
-# ========== Arduino Nano ESP32 (ESP32-S3) ==========
 esp32:
   board: arduino_nano_esp32
   framework:
-    type: arduino  # Required since ESPHome 2026.1.0 (everblu_meter needs Arduino.h)
+    type: arduino          # Required: everblu_meter does not build with ESP-IDF
 
-# ========== Generic ESP32 (uncomment to use esp32dev instead) ==========
-# esp32:
-#   board: esp32dev
-#   framework:
-#     type: arduino
-
-# ========== ESP8266 (uncomment to use instead of ESP32) ==========
-# esp8266:
-#   board: huzzah
-#   framework:
-#     version: recommended
-
-# WiFi configuration
-wifi:
-  ssid: "YourWiFiSSID"
-  password: "YourWiFiPassword"
-
-# Enable logging
 logger:
   level: DEBUG
 
-# Enable Home Assistant API
 api:
   encryption:
-    key: "your-32-byte-base64-encoded-key-here"
+    key: !secret api_encryption_key
 
-# Enable OTA updates
 ota:
   - platform: esphome
-    password: "YourOTAPassword"
+    encryption:            # Uses the api: key above
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  # Fallback hotspot: if the Wi-Fi details are wrong, the device starts its own
+  # network so you can enter new ones from a phone.
+  ap:
+    password: !secret ap_password
+
+captive_portal:
+
+# ---------- Part 2: the meter (Device Builder users copy from here) ----------
 
 # Time component (required for scheduled readings)
 time:
@@ -86,8 +81,8 @@ everblu_meter:
   # Enter the code printed under the barcode, with dashes.
   # Format on label: YY-SSSSSSS-NNN  (year - serial - suffix)
   # The 3-digit suffix is optional.
-  # Example (with suffix):    label '21-1234567-800' -> meter_code: '21-1234567-800'
-  # Example (without suffix): label '21-1234567-800' -> meter_code: '21-1234567'
+  # Example (with suffix):    label '21-1234567-180' -> meter_code: '21-1234567-180'
+  # Example (without suffix): label '21-1234567-180' -> meter_code: '21-1234567'
   meter_code: "XX-XXXXXXX-XXX"  # Replace with your meter's code
   cs_pin: GPIO21          # Nano ESP32 D10 -> CC1101 CS / NSS
   gdo0_pin: GPIO5         # Nano ESP32 D2 -> CC1101 GDO0
@@ -102,6 +97,11 @@ everblu_meter:
   # rx_attenuation: 0
 
   # Optional: set meter_type to 'gas' for gas meters (defaults to water)
+
+  # Optional: base radio frequency in MHz (default: 433.82). Set it where the meter answers
+  # if that is far from 433.82 MHz, or after its saved offset has been reset. A saved
+  # offset is added on top, so reset the offset after changing this.
+  # frequency: 433.82
 
   # Link to time component
   time_id: homeassistant_time
@@ -166,3 +166,14 @@ everblu_meter:
     name: "Meter Clock"
   meter_model_sensor:
     name: "Meter Type"
+  # Wake hours corrected for the meter's own clock error (diagnostic)
+  wake_time_local:
+    name: "Wake Time (Local)"
+  sleep_time_local:
+    name: "Sleep Time (Local)"
+  next_wake_time:
+    name: "Next Wake"
+  next_sleep_time:
+    name: "Next Sleep"
+  meter_clock_offset:
+    name: "Meter Clock Offset"

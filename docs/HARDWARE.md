@@ -1,6 +1,6 @@
 # Hardware and wiring
 
-Everything you need to wire a CC1101 433 MHz transceiver to an ESP8266 or ESP32 for this project. The pin assignments apply to both the standalone MQTT firmware and the ESPHome component.
+The full pin reference for wiring a CC1101 433 MHz transceiver to an ESP8266 or ESP32. The pin assignments apply to both the standalone MQTT firmware and the ESPHome component. Building your first device? Start with [What to buy](getting-started/parts.md) and [Wiring](getting-started/wiring.md), which have step-by-step diagrams for the ESP32 DevKit and the Wemos D1 Mini.
 
 ![ESP8266 with CC1101](images/board2.jpg)
 
@@ -22,7 +22,7 @@ The CC1101 connects to the board's hardware SPI bus, plus two interrupt lines (G
 | SCK        | SPI clock      | GPIO 14      | D5            | #14            | GPIO 18      |                                                             |
 | MISO       | SPI data in    | GPIO 12      | D6            | #12            | GPIO 19      | Labelled GDO1 on some modules.                              |
 | MOSI       | SPI data out   | GPIO 13      | D7            | #13            | GPIO 23      |                                                             |
-| CSN        | Chip select    | GPIO 15      | D8            | #15            | GPIO 5 (MQTT), GPIO 25 (ESPHome) | The MQTT firmware always uses the core's `SS` pin. In ESPHome, GPIO 25 avoids the GPIO 5 strapping pin.    |
+| CSN        | Chip select    | GPIO 15      | D8            | #15            | GPIO 25      | Both builds. GPIO 25 avoids the GPIO 5 strapping pin. MQTT: `CC1101_CS` overrides it on ESP32. |
 | GDO0       | Data ready     | GPIO 5       | D1            | #5             | GPIO 4       | Set with `GDO0` (MQTT) or `gdo0_pin` (ESPHome).             |
 | GDO2       | FIFO threshold | GPIO 4       | D2            | #4             | GPIO 27      | Required by default since v3.0.0. See [GDO2](#gdo2) below. |
 <!-- markdownlint-enable MD060 -->
@@ -85,13 +85,33 @@ GND    → GND
 SCK    → GPIO 18
 MISO   → GPIO 19
 MOSI   → GPIO 23
-CSN    → GPIO 5 (MQTT) or GPIO 25 (ESPHome)
+CSN    → GPIO 25
 GDO0   → GPIO 4
 GDO2   → GPIO 27
 ```
 
 - SCK, MISO and MOSI are the Arduino core's default hardware SPI pins and are used automatically by the MQTT firmware. In ESPHome, set them in the `spi:` block (the ESP8266 examples use GPIO 14/13/12, so change them).
-- The MQTT firmware drives chip select on the Arduino core's `SS` pin, GPIO 5. `private.h` cannot change it. In ESPHome, GPIO 5 is a strapping pin that works but logs a boot warning, so GPIO 25 is preferred for `cs_pin`.
+- Both builds use GPIO 25 for chip select. GPIO 5, the Arduino core's `SS` pin, is a strapping pin: ESPHome warns about it when it validates the configuration.
+- MQTT devices built for v3.7.0 or earlier have CSN on GPIO 5, because the MQTT firmware then used the core's `SS` pin. Since v3.8.0 it uses GPIO 25. Move the wire, or keep it and add `#define CC1101_CS 5` to `private.h` (ESP32 only). When the radio does not start on an ESP32 without `CC1101_CS`, the boot log and the Diagnostic Report say where CSN moved. So does the Last Error sensor until the next read attempt.
+- In the MQTT firmware set `#define GDO0 4` and `#define GDO2 27` in `private.h`. The example file's values (5 and 4) are for ESP8266 boards.
+
+### ESP32-C3 DevKitM-1 (esp32-c3-ard, MQTT)
+
+The MQTT firmware uses the Arduino core's SPI pins for this board. `CC1101_CS` in `private.h` can move chip select:
+
+```text
+CC1101 → ESP32-C3 DevKitM-1
+VCC    → 3V3
+GND    → GND
+SCK    → GPIO 4
+MISO   → GPIO 5
+MOSI   → GPIO 6
+CSN    → GPIO 7
+GDO0   → any free GPIO, set with GDO0
+GDO2   → any free GPIO, set with GDO2
+```
+
+The example file's `GDO0 5` and `GDO2 4` clash with the SPI pins on this board, so change both to free GPIOs that are not 4 to 7. This layout has not been tested on hardware. The ESPHome CI configuration for this board (`.ci/esphome/everblu_meter/test.esp32-c3-ard.yaml`) uses other pins, which ESPHome lets you choose.
 
 ## CC1101 module pinout
 

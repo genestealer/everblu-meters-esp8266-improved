@@ -11,6 +11,8 @@
 
 #include "../data_publisher.h"
 
+#include <vector>
+
 class IConfigProvider;
 
 // Forward declarations for ESPHome components
@@ -104,6 +106,21 @@ public:
     void set_reading_schedule_sensor(esphome::text_sensor::TextSensor *sensor) { reading_schedule_sensor_ = sensor; }
     void set_reading_time_utc_sensor(esphome::text_sensor::TextSensor *sensor) { reading_time_utc_sensor_ = sensor; }
 
+    // Alarms, leak, backflow and pulse value from the 0x40 reply (#197).
+    // Compiled in only when the YAML configures one of them, so other configs keep their RAM.
+#ifdef USE_EVERBLU_REPLY_SENSORS
+    void set_pulse_value_sensor(esphome::sensor::Sensor *sensor) { pulse_value_sensor_ = sensor; }
+    void set_leak_threshold_sensor(esphome::sensor::Sensor *sensor) { leak_threshold_sensor_ = sensor; }
+    void set_leak_days_sensor(esphome::sensor::Sensor *sensor) { leak_days_sensor_ = sensor; }
+    void set_backflow_volume_sensor(esphome::sensor::Sensor *sensor) { backflow_volume_sensor_ = sensor; }
+    void set_battery_past_life_sensor(esphome::binary_sensor::BinarySensor *sensor) { battery_past_life_sensor_ = sensor; }
+    /// @p bit is a RadianDiagnosticFlag: the bit of the diagnostic word the sensor shows.
+    void add_diagnostic_flag_sensor(uint8_t bit, esphome::binary_sensor::BinarySensor *sensor)
+    {
+        diagnostic_flag_sensors_.push_back({bit, sensor});
+    }
+#endif
+
     // Binary sensors
     void set_active_reading_sensor(esphome::binary_sensor::BinarySensor *sensor) { active_reading_sensor_ = sensor; }
     // CC1101 Connected reflects the single shared radio - register once (first non-null wins).
@@ -172,7 +189,7 @@ private:
     static esphome::text_sensor::TextSensor *version_sensor_;
     esphome::text_sensor::TextSensor *meter_serial_sensor_{nullptr};
     esphome::text_sensor::TextSensor *meter_year_sensor_{nullptr};
-    // Per-read meter-reported fields (clock and type/identifier from the frame).
+    // Per-read meter-reported fields (clock and meter ID from the frame).
     esphome::text_sensor::TextSensor *meter_clock_sensor_{nullptr};
     esphome::text_sensor::TextSensor *meter_model_sensor_{nullptr};
     // Wake window corrected for the meter's clock error (see MeterClock).
@@ -184,6 +201,21 @@ private:
     esphome::text_sensor::TextSensor *reading_schedule_sensor_{nullptr};
     esphome::text_sensor::TextSensor *reading_time_utc_sensor_{nullptr};
 
+    // Alarms, leak, backflow and pulse value (#197)
+#ifdef USE_EVERBLU_REPLY_SENSORS
+    esphome::sensor::Sensor *pulse_value_sensor_{nullptr};
+    esphome::sensor::Sensor *leak_threshold_sensor_{nullptr};
+    esphome::sensor::Sensor *leak_days_sensor_{nullptr};
+    esphome::sensor::Sensor *backflow_volume_sensor_{nullptr};
+    esphome::binary_sensor::BinarySensor *battery_past_life_sensor_{nullptr};
+    struct DiagnosticFlagSensor
+    {
+        uint8_t bit;
+        esphome::binary_sensor::BinarySensor *sensor;
+    };
+    std::vector<DiagnosticFlagSensor> diagnostic_flag_sensors_;
+#endif
+
     // Binary sensors
     esphome::binary_sensor::BinarySensor *active_reading_sensor_{nullptr};
     // Device-level (shared radio) - static so all meter instances share one entity.
@@ -194,7 +226,9 @@ private:
     int calculateRssiPercentage(int rssi_dbm) const;
     int calculateLqiPercentage(int lqi) const;
 
-    float volume_divisor_{1.0f};
+    // Volume units: gas meter flag and the configured gas divisor (0 = use the meter's pulse value)
+    bool is_gas_{false};
+    int gas_volume_divisor_{0};
 
     // Cache last volume so history JSON can include current month usage
     uint32_t last_volume_{0};

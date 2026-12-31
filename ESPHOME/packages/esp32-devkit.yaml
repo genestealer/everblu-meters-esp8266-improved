@@ -1,0 +1,19 @@
+# Pins for an ESP32 DevKit (board: esp32dev) wired as in
+# docs/getting-started/esphome.md. Use it together with water-meter.yaml or
+# gas-meter.yaml. Your own YAML must set the Arduino framework:
+#
+#   esp32:
+#     board: esp32dev
+#     framework:
+#       type: arduino
+
+substitutions:
+  everblu_cs_pin: GPIO25
+  everblu_gdo0_pin: GPIO4
+  everblu_gdo2_pin: GPIO27
+
+spi:
+  - id: everblu_spi
+    clk_pin: GPIO18
+    mosi_pin: GPIO23
+    miso_pin: GPIO19

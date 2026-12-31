@@ -2,7 +2,7 @@
 # Runs the host tests, the ESPHome config tests and (with -Build) the firmware
 # builds, without any hardware. -Esphome and -Lint add the ESPHome compile and
 # ruff checks that CI also runs. CI runs more than this script: cppcheck,
-# clang-format, the native_cc1101_debug and native_cc1101_legacy host suites,
+# clang-format, the native_cc1101_debug, native_cc1101_esp32 and native_cc1101_legacy host suites,
 # the ESPHOME-release/ sync check and builds for more boards.
 #
 #   ./scripts/run-tests.ps1              # host test suites only (fast)
@@ -184,13 +184,14 @@ try {
 
     if ($Esphome) {
         # Every option on ESP8266, two meters on one radio, the build without
-        # api: and ESP32. CI compiles more on each PR; these cover the #ifdef
-        # paths the component has.
+        # api:, ESP32 and every option on ESP32 (gas). CI compiles more on each
+        # PR; these cover the #ifdef paths the component has.
         $esphomeConfigs = @(
             "test.esp8266-full",
             "test.esp8266-multi",
             "test.esp8266-no-api",
-            "test.esp32-ard"
+            "test.esp32-ard",
+            "test.esp32-full"
         )
 
         if (-not (Test-PythonModule "esphome")) {
@@ -252,6 +253,7 @@ try {
             "--print-summary",
             "--filter", "src/core/crc_kermit.cpp",
             "--filter", "src/core/radian_parser.cpp",
+            "--filter", "src/core/radian_send_guard.cpp",
             "--filter", "src/core/radian_decoder.cpp",
             "--filter", "src/core/utils.cpp",
             "--filter", "src/adapters/implementations/esphome_data_publisher.cpp",

@@ -20,16 +20,17 @@
 namespace
 {
     constexpr float BASE = 433.82f;
-    constexpr float WIDE_ACQUISITION_MHZ = 0.150f; // FrequencyManager's wide sweep, either side of base
-    constexpr float LOCAL_SWEEP_MHZ = 0.020f;      // The recovery scan's first sweep, either side of the tuning
-    constexpr float MAX_OFFSET_MHZ = 0.200f;       // Largest calibration that can be stored
+    constexpr float WIDE_ACQUISITION_MHZ = 0.200f; // FrequencyManager's wide sweep, either side of base
     constexpr int SEEDS = 20;
 
     // Each request wakes the meter and costs it battery. A deep scan is
-    // 31 wide steps plus refinement and verification, so this leaves room
-    // for the finer fallback pass without accepting a runaway sweep.
+    // 42 wide steps plus refinement and verification, so this leaves room
+    // for the finer fallback pass without accepting a runaway sweep. A
+    // recovery scan first sweeps 33 local steps and a meter found only by
+    // the finer pass near the edge of the range then needs about 270 in all
+    // (#233).
     constexpr int MAX_DEEP_SCAN_REQUESTS = 250;
-    constexpr int MAX_RECOVERY_SCAN_REQUESTS = 250;
+    constexpr int MAX_RECOVERY_SCAN_REQUESTS = 300;
 
     SimulatedMeter *g_meter = nullptr;
 
@@ -149,12 +150,57 @@ void test_simulated_meter_deep_scan_finds_every_captured_meter(void)
     }
 }
 
+// #233: rommess's meter last answered at 433.981049 MHz (+161 kHz) and then its
+// calibration was lost. His meter ignores a request more than about 8 kHz below where
+// it last answered, so a sweep that stops at base + 150 kHz never wakes it. Any offset
+// that can be stored must be reachable again from the base, by either scan.
+void test_simulated_meter_scans_reach_every_offset_that_can_be_stored(void)
+{
+    const float lastAnswered[] = {BASE + 0.161049f, BASE + 0.190f, BASE - 0.190f};
+
+    for (const ScanCurve &curve : loadCurves())
+    {
+        int most = 0;
+        for (float where : lastAnswered)
+        {
+            for (int recovery = 0; recovery <= 1; recovery++)
+            {
+                for (int seed = 1; seed <= SEEDS; seed++)
+                {
+                    SimulatedMeter meter(curve, (uint64_t)seed);
+                    meter.drift(where - meter.bandCentre());
+                    meter.setLastAnswered(where);
+                    startWith(meter, 0.0f);
+
+                    if (recovery)
+                        FrequencyManager::beginRecoveryScan();
+                    else
+                        FrequencyManager::beginDeepFrequencyScan();
+                    runToEnd();
+
+                    char what[112];
+                    snprintf(what, sizeof(what), "%s, %s scan, meter at %+.0f kHz, seed %d", curve.name.c_str(),
+                             recovery ? "recovery" : "deep", (where - BASE) * 1000.0f, seed);
+                    assertLockedOn(meter, recovery ? MAX_RECOVERY_SCAN_REQUESTS : MAX_DEEP_SCAN_REQUESTS, what);
+                    most = std::max(most, meter.requests());
+                }
+            }
+        }
+        char msg[128];
+        snprintf(msg, sizeof(msg), "%s: found at every storable offset, at most %d meter wake-ups",
+                 curve.name.c_str(), most);
+        TEST_MESSAGE(msg);
+    }
+}
+
 // Between one day's read and the next the band moves. Field reports put that
 // at 50 to 100 kHz (Robert's meter 59 kHz, nick-pike's about 95 kHz); the
 // smaller steps stay inside the local sweep, the larger force the wide one.
+// The last drift takes most captured bands beyond the storable range.
 void test_simulated_meter_recovery_scan_follows_the_band_between_days(void)
 {
-    const float drifts[] = {0.004f, -0.004f, 0.015f, -0.015f, 0.059f, -0.059f, 0.095f, -0.095f};
+    const float drifts[] = {0.004f, -0.004f, 0.015f, -0.015f, 0.059f, -0.059f, 0.095f, -0.095f, 0.200f};
+    int unreachable = 0;
 
     for (const ScanCurve &curve : loadCurves())
     {
@@ -183,20 +229,18 @@ void test_simulated_meter_recovery_scan_follows_the_band_between_days(void)
                          seed);
 
                 // The recovery scan sweeps 20 kHz either side of yesterday's
-                // tuning, then base +/- 150 kHz, although calibrations up to
-                // +/- 200 kHz can be stored. A band that has drifted out of
-                // both cannot be found; the scan must then say so and leave
-                // the radio on yesterday's tuning.
-                const float localLow = std::max(yesterday - LOCAL_SWEEP_MHZ, BASE - MAX_OFFSET_MHZ);
-                const float localHigh = std::min(yesterday + LOCAL_SWEEP_MHZ, BASE + MAX_OFFSET_MHZ);
-                const bool inLocal = meter.bandHigh() >= localLow && meter.bandLow() <= localHigh;
+                // tuning, then base +/- 200 kHz, the whole range a calibration
+                // can be stored in. A band that has drifted beyond that cannot
+                // be found; the scan must then say so and leave the radio on
+                // yesterday's tuning.
                 const bool inWide =
                     meter.bandHigh() >= BASE - WIDE_ACQUISITION_MHZ && meter.bandLow() <= BASE + WIDE_ACQUISITION_MHZ;
-                if (!inLocal && !inWide)
+                if (!inWide)
                 {
                     TEST_ASSERT_TRUE_MESSAGE(
                         FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::NotFound, what);
                     TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.0005f, yesterday, FrequencyManager::getTunedFrequency(), what);
+                    unreachable++;
                     continue;
                 }
                 assertLockedOn(meter, before + MAX_RECOVERY_SCAN_REQUESTS, what);
@@ -207,6 +251,7 @@ void test_simulated_meter_recovery_scan_follows_the_band_between_days(void)
         snprintf(msg, sizeof(msg), "%s: recovery scans used at most %d meter wake-ups", curve.name.c_str(), most);
         TEST_MESSAGE(msg);
     }
+    TEST_ASSERT_GREATER_THAN_MESSAGE(0, unreachable, "No drift left the storable range, so the not-found case went untested");
 }
 
 // When a curve records each read's outcome, that record decides whether the

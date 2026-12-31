@@ -26,6 +26,7 @@
 
 #include "native_cc1101_device.h"
 #include "core/cc1101.h"
+#include "core/crc_kermit.h"
 #include "core/meter_code_parser.h"
 #include "core/utils.h"
 
@@ -168,6 +169,12 @@ namespace
     tmeter_data readFixtureMeter()
     {
         return get_meter_data_for_meter(kFixtureMeterYear, kFixtureMeterSerial);
+    }
+
+    /// The meter a raw capture came from: its name is raw_<serial>_...
+    uint32_t captureSerial(const std::string &name)
+    {
+        return (uint32_t)strtoul(name.c_str() + 4, nullptr, 10);
     }
 }
 
@@ -525,7 +532,9 @@ void test_every_recorded_capture_replays_through_the_radio(void)
         TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
         nativeCC1101ArmReply(capture.oversampled);
 
-        const tmeter_data data = readFixtureMeter();
+        // Ask the meter the capture came from: a reply is only accepted from
+        // the meter that was asked.
+        const tmeter_data data = get_meter_data_for_meter(kFixtureMeterYear, captureSerial(capture.name));
 
         char message[96];
         if (!capture.crcValid)
@@ -550,10 +559,68 @@ void test_every_recorded_capture_replays_through_the_radio(void)
 
 // Defined in cc1101.cpp; not part of the public header.
 struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size);
+extern void (*cc1101_test_change_request)(uint8_t *txbuffer, int txlen);
 
-void test_parse_meter_report_marks_an_unreported_battery(void)
+namespace
 {
-    // Some meters send 0xFF for battery life (#170): keep the reading, flag the battery.
+    /// Replace the built request with a well-formed 0x41 request (one bit from
+    /// 0x40, correct length and CRC), line-coded the way the driver sends it.
+    void changeRequestTo0x41(uint8_t *txbuffer, int txlen)
+    {
+        uint8_t frame[19] = {0x13, 0x10, 0x00, 0x45, kFixtureMeterYear,
+                             (uint8_t)(kFixtureMeterSerial >> 16), (uint8_t)(kFixtureMeterSerial >> 8),
+                             (uint8_t)kFixtureMeterSerial, 0x00, 0x45, 0x20, 0x0A, 0x50, 0x14, 0x00, 0x0A,
+                             0x41, 0x00, 0x00};
+        const uint16_t crc = crc_kermit(frame, 17);
+        frame[17] = (uint8_t)(crc >> 8);
+        frame[18] = (uint8_t)(crc & 0xFF);
+        const uint8_t stopBits = txlen == 36 ? 2 : 3;
+        const int sync = 9; // the sync pattern before the line-coded frame stays as built
+        TEST_ASSERT_EQUAL_INT(txlen, sync + encode2serial_1_3(frame, sizeof(frame), txbuffer + sync, stopBits));
+    }
+}
+
+void test_read_never_transmits_a_request_the_allow_list_refuses(void)
+{
+    RawCapture capture;
+    if (!armRadioWithCapture(capture))
+    {
+        TEST_IGNORE_MESSAGE("raw_frames.lst not found; skipping radio replay");
+    }
+    nativeCC1101().txLog.clear(); // drop the boot-time GDO2 self-test bytes
+
+    cc1101_test_change_request = changeRequestTo0x41;
+    const tmeter_data data = readFixtureMeter();
+    cc1101_test_change_request = nullptr;
+
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::SendRefused);
+    TEST_ASSERT_EQUAL_UINT32(0, (uint32_t)nativeCC1101().txLog.size());
+    TEST_ASSERT_EQUAL_UINT32(0, nativeCC1101().txOnAir);
+}
+
+void test_read_rejects_a_reply_from_another_meter(void)
+{
+    // A good frame, but from 259301 while 257750 was asked: replies are matched
+    // to the meter by its serial (RADIAN_READ_PROTOCOL.md 2.1).
+    RawCapture capture;
+    if (!loadRawCapture("raw_259301_a", capture))
+    {
+        TEST_IGNORE_MESSAGE("raw_frames.lst not found; skipping radio replay");
+    }
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    nativeCC1101ArmReply(capture.oversampled);
+
+    const tmeter_data data = readFixtureMeter();
+
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::ParseRejected);
+    TEST_ASSERT_EQUAL_INT(0, data.volume);
+}
+
+void test_parse_meter_report_reads_battery_0xff_as_past_its_life(void)
+{
+    // 0xFF is the battery past its expected life, not "not reported" (#170,
+    // RADIAN_READ_PROTOCOL.md section 10): keep the reading, 0 months left.
     uint8_t frame[124] = {};
     frame[18] = 0x10; // volume 10000 L, little-endian
     frame[19] = 0x27;
@@ -565,11 +632,233 @@ void test_parse_meter_report_marks_an_unreported_battery(void)
     tmeter_data data = parse_meter_report(frame, sizeof(frame));
     TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
     TEST_ASSERT_EQUAL(10000, data.volume);
-    TEST_ASSERT_EQUAL(-1, data.battery_left);
+    TEST_ASSERT_EQUAL(0, data.battery_left);
 
     frame[31] = 120;
     data = parse_meter_report(frame, sizeof(frame));
     TEST_ASSERT_EQUAL(120, data.battery_left);
+}
+
+void test_parse_meter_report_keeps_an_index_of_zero(void)
+{
+    // A new or reset meter reads 0 (section 10).
+    uint8_t frame[124] = {};
+    frame[31] = 120;
+    frame[44] = 6;
+    frame[45] = 18;
+
+    const tmeter_data data = parse_meter_report(frame, sizeof(frame));
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
+    TEST_ASSERT_EQUAL(0, data.volume);
+    TEST_ASSERT_EQUAL(120, data.battery_left);
+}
+
+void test_parse_meter_report_passes_on_the_pulse_value(void)
+{
+    uint8_t frame[124] = {};
+    frame[18] = 0x10;
+    frame[19] = 0x27;
+    frame[44] = 6;
+    frame[45] = 18;
+    frame[46] = 5; // 10 L per pulse
+
+    tmeter_data data = parse_meter_report(frame, sizeof(frame));
+    TEST_ASSERT_TRUE(data.has_pulse_value);
+    TEST_ASSERT_EQUAL_UINT8(5, data.pulse_value);
+    TEST_ASSERT_EQUAL(10000, data.volume); // the index itself is not scaled here
+
+    data = parse_meter_report(frame, 40);
+    TEST_ASSERT_FALSE(data.has_pulse_value);
+}
+
+void test_parse_meter_report_drops_an_unset_meter_clock(void)
+{
+    // Year 0 with weekday 0 is a clock that was never set (#247, protocol 6.4).
+    // Its time must not correct the wake window, so no meter_time is passed on.
+    uint8_t frame[124] = {};
+    frame[18] = 0x10;
+    frame[19] = 0x27;
+    frame[24] = 1; // 01/01/2000 00:00:00, weekday 0
+    frame[25] = 1;
+    frame[44] = 6;
+    frame[45] = 18;
+
+    tmeter_data data = parse_meter_report(frame, sizeof(frame));
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
+    TEST_ASSERT_EQUAL(10000, data.volume);
+    TEST_ASSERT_EQUAL_STRING("", data.meter_time);
+
+    frame[27] = 6; // a Saturday: the same date is then a set clock
+    data = parse_meter_report(frame, sizeof(frame));
+    TEST_ASSERT_EQUAL_STRING("2000-01-01 00:00:00", data.meter_time);
+}
+
+namespace
+{
+    /// A full 0x40 reply: volume @p volume, wake hours 6 to 18 and monthly
+    /// indexes (bytes 70 to 121) from @p first rising by @p step a month.
+    void make_reply_with_history(uint8_t *frame, uint32_t volume, uint32_t first, uint32_t step)
+    {
+        std::memset(frame, 0, 124);
+        for (int b = 0; b < 4; b++)
+        {
+            frame[18 + b] = (uint8_t)(volume >> (8 * b));
+        }
+        frame[31] = 100;
+        frame[44] = 6;
+        frame[45] = 18;
+        frame[48] = 7;
+        for (int month = 0; month < 13; month++)
+        {
+            const uint32_t index = first + step * (uint32_t)month;
+            for (int b = 0; b < 4; b++)
+            {
+                frame[70 + 4 * month + b] = (uint8_t)(index >> (8 * b));
+            }
+        }
+    }
+}
+
+void test_parse_meter_report_handles_short_frames(void)
+{
+    uint8_t frame[124];
+    make_reply_with_history(frame, 10000, 5000, 100);
+
+    // Too short for the parser at all.
+    tmeter_data data = parse_meter_report(frame, 29);
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::ParseRejected);
+    TEST_ASSERT_EQUAL(0, data.volume);
+
+    // Index present, but no battery, hours or history.
+    data = parse_meter_report(frame, 40);
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
+    TEST_ASSERT_EQUAL(10000, data.volume);
+    TEST_ASSERT_EQUAL(0, data.battery_left);
+    TEST_ASSERT_FALSE(data.history_available);
+
+    // One byte short of 12 monthly indexes: still no history.
+    data = parse_meter_report(frame, 117);
+    TEST_ASSERT_EQUAL(100, data.battery_left);
+    TEST_ASSERT_FALSE(data.history_available);
+    TEST_ASSERT_EQUAL_UINT32(0, data.history[0]);
+
+    // 12 monthly indexes: history from the oldest month, the 13th left at 0.
+    data = parse_meter_report(frame, 118);
+    TEST_ASSERT_TRUE(data.history_available);
+    TEST_ASSERT_EQUAL_UINT32(5000, data.history[0]);
+    TEST_ASSERT_EQUAL_UINT32(6100, data.history[11]);
+    TEST_ASSERT_EQUAL_UINT32(0, data.history[12]);
+}
+
+void test_parse_meter_report_drops_a_history_that_goes_down(void)
+{
+    uint8_t frame[124];
+    make_reply_with_history(frame, 10000, 5000, 100);
+    frame[70 + 4 * 5] = 0; // month 5: 5500 becomes 5376, below month 4
+
+    tmeter_data data = parse_meter_report(frame, sizeof(frame));
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
+    TEST_ASSERT_EQUAL(10000, data.volume); // the reading is kept
+    TEST_ASSERT_FALSE(data.history_available);
+    TEST_ASSERT_EQUAL_UINT32(0, data.history[0]);
+}
+
+void test_parse_meter_report_rejects_a_reading_far_above_its_history(void)
+{
+    // Newest month 6200 and at most 100 a month: more than 100 x 100 above it
+    // is an implausible spike and the whole reading is dropped.
+    uint8_t frame[124];
+    make_reply_with_history(frame, 6200 + 10001, 5000, 100);
+    tmeter_data data = parse_meter_report(frame, sizeof(frame));
+    TEST_ASSERT_EQUAL(0, data.volume);
+    TEST_ASSERT_FALSE(data.history_available);
+    // An index of 0 is a reading now, so the drop must be marked as a failure.
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::ParseRejected);
+
+    make_reply_with_history(frame, 6200 + 10000, 5000, 100);
+    data = parse_meter_report(frame, sizeof(frame));
+    TEST_ASSERT_EQUAL(6200 + 10000, data.volume);
+    TEST_ASSERT_TRUE(data.history_available);
+}
+
+namespace
+{
+    /// Set monthly index @p month (0 = oldest) of a frame from make_reply_with_history().
+    void set_month(uint8_t *frame, int month, uint32_t index)
+    {
+        for (int b = 0; b < 4; b++)
+        {
+            frame[70 + 4 * month + b] = (uint8_t)(index >> (8 * b));
+        }
+    }
+}
+
+void test_parse_meter_report_keeps_a_history_with_unrecorded_months(void)
+{
+    // A module fitted four months ago (oldest nine months 0) and one month
+    // missing in the middle: a 0 is a month not recorded, not a fall (6.4).
+    uint8_t frame[124];
+    make_reply_with_history(frame, 10000, 5000, 100);
+    for (int month = 0; month < 9; month++)
+    {
+        set_month(frame, month, 0);
+    }
+    set_month(frame, 11, 0);
+
+    const tmeter_data data = parse_meter_report(frame, sizeof(frame));
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
+    TEST_ASSERT_TRUE(data.history_available);
+    TEST_ASSERT_EQUAL_UINT32(0, data.history[0]);
+    TEST_ASSERT_EQUAL_UINT32(5900, data.history[9]);
+    TEST_ASSERT_EQUAL_UINT32(0, data.history[11]);
+    TEST_ASSERT_EQUAL_UINT32(6200, data.history[12]);
+}
+
+void test_parse_meter_report_checks_history_against_an_index_of_zero(void)
+{
+    // An index of 0 is a reading, so a history far above it (more than
+    // 1,000,000 over) is dropped like for any other index; the reading is kept.
+    uint8_t frame[124];
+    make_reply_with_history(frame, 0, 2000000, 100);
+
+    const tmeter_data data = parse_meter_report(frame, sizeof(frame));
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
+    TEST_ASSERT_EQUAL(0, data.volume);
+    TEST_ASSERT_FALSE(data.history_available);
+}
+
+void test_parse_meter_report_compares_the_newest_recorded_month(void)
+{
+    // The newest month is 0 (not recorded), so the month before it is the one
+    // compared with the index: 1,000,001 above it drops the history.
+    uint8_t frame[124];
+    make_reply_with_history(frame, 10000, 5000, 100);
+    set_month(frame, 11, 10000 + 1000001);
+    set_month(frame, 12, 0);
+
+    const tmeter_data data = parse_meter_report(frame, sizeof(frame));
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
+    TEST_ASSERT_EQUAL(10000, data.volume);
+    TEST_ASSERT_FALSE(data.history_available);
+}
+
+void test_parse_meter_report_judges_a_spike_on_recorded_months_only(void)
+{
+    // Recorded months 500100, 500110, 500120: 10 a month. The step up from the
+    // unrecorded zeros is not usage, so 5000 more is a 500-fold spike.
+    uint8_t frame[124];
+    make_reply_with_history(frame, 500120 + 5000, 499000, 100);
+    for (int month = 0; month < 10; month++)
+    {
+        set_month(frame, month, 0);
+    }
+    set_month(frame, 10, 500100);
+    set_month(frame, 11, 500110);
+    set_month(frame, 12, 500120);
+
+    const tmeter_data data = parse_meter_report(frame, sizeof(frame));
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::ParseRejected);
+    TEST_ASSERT_EQUAL(0, data.volume);
 }
 
 // ---------------------------------------------------------------------------

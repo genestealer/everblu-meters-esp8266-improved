@@ -122,10 +122,10 @@ The feature uses C++ preprocessor conditionals for zero runtime overhead:
 **With Prefix Enabled (Default):**
 
 ```
-Meter 257750:
-  - 257750_everblu_meter_value
-  - 257750_everblu_meter_battery
-  - 257750_everblu_meter_counter
+Meter 1234567:
+  - 1234567_everblu_meter_value
+  - 1234567_everblu_meter_battery
+  - 1234567_everblu_meter_counter
 
 
 Meter 2777550:

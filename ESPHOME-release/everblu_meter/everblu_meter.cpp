@@ -9,6 +9,7 @@
 #include "esphome/core/log.h"
 #endif
 
+#include "meter_code_parser.h"
 #include "version.h"
 
 // Include CC1101 header for SPI device setup
@@ -142,6 +143,15 @@ void EverbluMeterComponent::setup() {
   this->data_publisher_->set_meter_clock_offset_sensor(this->meter_clock_offset_sensor_);
   this->data_publisher_->set_reading_schedule_sensor(this->reading_schedule_sensor_);
   this->data_publisher_->set_reading_time_utc_sensor(this->reading_time_utc_sensor_);
+#ifdef USE_EVERBLU_REPLY_SENSORS
+  this->data_publisher_->set_pulse_value_sensor(this->pulse_value_sensor_);
+  this->data_publisher_->set_leak_threshold_sensor(this->leak_threshold_sensor_);
+  this->data_publisher_->set_leak_days_sensor(this->leak_days_sensor_);
+  this->data_publisher_->set_backflow_volume_sensor(this->backflow_volume_sensor_);
+  this->data_publisher_->set_battery_past_life_sensor(this->battery_past_life_sensor_);
+  for (const auto &flag : this->diagnostic_flag_sensors_)
+    this->data_publisher_->add_diagnostic_flag_sensor(flag.first, flag.second);
+#endif
   this->data_publisher_->set_active_reading_sensor(this->active_reading_sensor_);
   this->data_publisher_->set_radio_connected_sensor(this->radio_connected_sensor_);
 
@@ -257,34 +267,12 @@ void EverbluMeterComponent::republish_initial_states() {
     this->data_publisher_->publishMeterSettings(this->meter_year_, this->meter_serial_, this->reading_schedule_.c_str(),
                                                 reading_time_buf, this->frequency_);
 
-    // Publish initial status states. A scan or a read can already be running when
-    // Home Assistant reconnects, so report that rather than Idle and Ready.
-    // Preserve radio state after init failure - don't overwrite "unavailable" with "Idle"
-    const bool scanning = FrequencyManager::isScanInProgress();
-    const bool reading = this->meter_reader_->isReadingInProgress();
-    if (this->meter_reader_->isRadioConnected()) {
-      const char *radio_state = scanning ? "Frequency Scanning" : (reading ? "Reading" : "Idle");
-      ESP_LOGD(TAG, "Publishing: radio state=%s", radio_state);
-      this->data_publisher_->publishRadioState(radio_state);
-    } else {
-      ESP_LOGD(TAG, "Skipping radio state publish - radio init failed, preserving 'unavailable' state");
-    }
-
-    if (this->meter_reader_->isRadioConnected() && !scanning && !reading) {
-      ESP_LOGD(TAG, "Publishing: status=Ready");
-      this->data_publisher_->publishStatusMessage("Ready");
-
-      ESP_LOGD(TAG, "Publishing: error=None");
-      this->data_publisher_->publishError("None");
-    } else {
-      ESP_LOGD(TAG, "Skipping Ready/None publish - radio busy or init failed");
-    }
-
     ESP_LOGD(TAG, "Publishing: firmware version=%s", EVERBLU_FW_VERSION);
     this->data_publisher_->publishFirmwareVersion(EVERBLU_FW_VERSION);
 
-    ESP_LOGD(TAG, "Publishing: active_reading=%s", reading ? "true" : "false");
-    this->data_publisher_->publishActiveReading(reading);
+    // Radio state, status, error and Active Reading, allowing for a scan or read
+    // already running and for a radio that failed
+    this->meter_reader_->publishReconnectState();
 
     ESP_LOGD(TAG, "Republish complete - meter readings will be available after first successful read");
   } else {
@@ -565,6 +553,10 @@ void EverbluMeterComponent::dump_config() {
                 this->meter_code_.c_str(), this->meter_year_, (unsigned long) this->meter_serial_,
                 this->is_gas_ ? "Gas" : "Water", EVERBLU_FW_VERSION, this->frequency_,
                 this->auto_scan_ ? "Enabled" : "Disabled");
+  if (everblu::core::meterCodeCheckDigitsMismatch(this->meter_code_.c_str())) {
+    ESP_LOGW(TAG, "Meter code %s: check digits do not match year and serial: check the code on the meter label",
+             this->meter_code_.c_str());
+  }
   ESP_LOGCONFIG(TAG,
                 "  Reading Schedule: %s\n"
                 "  Read Time: %02d:%02d\n"
@@ -592,8 +584,12 @@ void EverbluMeterComponent::dump_config() {
   ESP_LOGCONFIG(TAG, "  SPI Link Self-Test: %s", spi_selftest);
   if (this->gdo2_pin_ != nullptr)
     ESP_LOGCONFIG(TAG, "    GDO2 mode: HW FIFO threshold, TX+RX dynamic");
-  if (this->is_gas_)
-    ESP_LOGCONFIG(TAG, "  Gas Volume Divisor: %d", this->gas_volume_divisor_);
+  if (this->is_gas_) {
+    if (this->gas_volume_divisor_ > 0)
+      ESP_LOGCONFIG(TAG, "  Gas Volume Divisor: %d (overrides the meter's pulse value)", this->gas_volume_divisor_);
+    else
+      ESP_LOGCONFIG(TAG, "  Gas Volume Divisor: from the meter's pulse value");
+  }
 
   ESP_LOGCONFIG(TAG, "  Sensors:");
   LOG_SENSOR("    ", "Volume", this->volume_sensor_);
@@ -622,6 +618,15 @@ void EverbluMeterComponent::dump_config() {
   LOG_TEXT_SENSOR("    ", "History", this->history_sensor_);
   LOG_BINARY_SENSOR("    ", "Active Reading", this->active_reading_sensor_);
   LOG_BINARY_SENSOR("    ", "Radio Connected", this->radio_connected_sensor_);
+#ifdef USE_EVERBLU_REPLY_SENSORS
+  LOG_SENSOR("    ", "Pulse Value", this->pulse_value_sensor_);
+  LOG_SENSOR("    ", "Leak Threshold", this->leak_threshold_sensor_);
+  LOG_SENSOR("    ", "Leak Days", this->leak_days_sensor_);
+  LOG_SENSOR("    ", "Backflow Volume", this->backflow_volume_sensor_);
+  LOG_BINARY_SENSOR("    ", "Battery Past Life", this->battery_past_life_sensor_);
+  for (const auto &flag : this->diagnostic_flag_sensors_)
+    LOG_BINARY_SENSOR("    ", "Meter Flag", flag.second);
+#endif
 }
 
 }  // namespace everblu_meter

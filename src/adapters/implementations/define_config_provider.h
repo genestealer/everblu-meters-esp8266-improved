@@ -62,7 +62,7 @@ public:
 #ifdef GAS_VOLUME_DIVISOR
                 return GAS_VOLUME_DIVISOR;
 #else
-                return 100;
+                return 0; // not set: use the meter's pulse value
 #endif
         }
 
@@ -81,7 +81,7 @@ public:
 #ifdef AUTO_SCAN_ENABLED
                 return AUTO_SCAN_ENABLED != 0;
 #else
-                return true;
+                return false; // Default off: matches main.cpp and private.example.h
 #endif
         }
 
@@ -228,7 +228,7 @@ public:
         uint8_t getMeterYear() const override { return 0; }
         uint32_t getMeterSerial() const override { return 0; }
         bool isMeterGas() const override { return false; }
-        int getGasVolumeDivisor() const override { return 100; }
+        int getGasVolumeDivisor() const override { return 0; }
         float getFrequency() const override { return 433.82f; }
         bool isAutoScanEnabled() const override { return true; }
         bool isAutoScanOnFailureEnabled() const override { return true; }

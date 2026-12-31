@@ -278,9 +278,10 @@ void test_radian_parse_primary_volume_rejection(void)
     uint8_t buf[120];
     struct radian_primary_data out;
 
-    // volume == 0 must fail
+    // volume == 0 is a reading: a new or reset meter (#196)
     make_test_buf(buf, sizeof(buf), 0UL, 6, 18);
-    TEST_ASSERT_FALSE(radian_parse_primary_data(buf, sizeof(buf), &out));
+    TEST_ASSERT_TRUE(radian_parse_primary_data(buf, sizeof(buf), &out));
+    TEST_ASSERT_EQUAL_UINT32(0, out.volume);
 
     // volume == 0xFFFFFFFF must fail
     make_test_buf(buf, sizeof(buf), 0xFFFFFFFFUL, 6, 18);
@@ -349,8 +350,8 @@ void test_radian_parse_primary_data_edge_cases(void)
     make_test_buf(buf, sizeof(buf), 774431UL, 6, 18);
     TEST_ASSERT_FALSE(radian_parse_primary_data(buf, 20, &out));
 
-    // battery_left == 0xFF: some meters never report battery life (#170). The
-    // frame is still valid; the caller maps the sentinel to "not reported".
+    // battery_left == 0xFF: the battery has passed its expected life (#170). The
+    // frame is still valid; parse_meter_report() publishes it as 0 months.
     make_test_buf(buf, sizeof(buf), 774431UL, 6, 18);
     buf[31] = 0xFF;
     TEST_ASSERT_TRUE(radian_parse_primary_data(buf, sizeof(buf), &out));
@@ -1029,6 +1030,22 @@ void test_read_failure_messages_are_distinct(void)
     TEST_ASSERT_TRUE(strlen(read_failure_log_suffix(ReadFailure::ParseRejected)) > 0);
 }
 
+// A request the send allow-list refused is a firmware bug: the text must say
+// so, and must not send the user to METER_CODE or the radio.
+void test_send_refused_message_names_the_send_guard(void)
+{
+    for (bool retrying : {true, false})
+    {
+        const char *message = read_failure_message(ReadFailure::SendRefused, retrying);
+        TEST_ASSERT_NOT_NULL(strstr(message, "send guard"));
+        TEST_ASSERT_NOT_NULL(strstr(message, "firmware bug"));
+        TEST_ASSERT_NULL(strstr(message, "METER_CODE"));
+        TEST_ASSERT_NOT_EQUAL(0, strcmp(message, read_failure_message(ReadFailure::NotAttempted, retrying)));
+        TEST_ASSERT_NOT_EQUAL(0, strcmp(message, read_failure_message(ReadFailure::NoReply, retrying)));
+    }
+    TEST_ASSERT_NOT_NULL(strstr(read_failure_log_suffix(ReadFailure::SendRefused), "send guard"));
+}
+
 // A default-constructed tmeter_data (the value returned when no read is
 // attempted) must classify as "no failure recorded", not as a corrupted frame.
 void test_tmeter_data_defaults_to_no_failure(void)
@@ -1187,6 +1204,7 @@ void test_radian_parse_clock_and_type_are_best_effort(void)
 // Transmit-path tests, defined in test_transmit_frame.cpp
 void test_request_frame_round_trips_through_the_receiver(void);
 void test_request_frame_carries_the_meter_identity(void);
+void test_reply_check_expects_the_reader_address_the_request_sends(void);
 void test_request_frame_crc_is_valid_after_the_round_trip(void);
 void test_request_frame_round_trips_for_boundary_identities(void);
 void test_request_frame_starts_with_the_sync_pattern(void);
@@ -1205,6 +1223,39 @@ void test_mutation_truncated_captures_never_give_a_wrong_reading(void);
 void test_mutation_sample_damage_never_gives_a_wrong_reading(void);
 void test_mutation_noise_is_never_a_reading(void);
 void test_mutation_parser_output_is_always_in_range(void);
+
+void test_send_guard_allows_only_command_0x40(void);
+void test_send_guard_refuses_a_0x40_request_of_any_other_length(void);
+void test_send_guard_refuses_any_change_to_a_fixed_field(void);
+void test_send_guard_lets_only_the_meter_address_vary(void);
+void test_send_guard_refuses_a_wrong_crc(void);
+void test_send_guard_allows_every_request_the_builder_makes(void);
+void test_send_guard_refuses_any_bit_flip_on_air(void);
+void test_send_guard_refuses_a_short_or_padded_buffer(void);
+
+void test_field_parser_matches_the_old_parser_on_every_fixture(void);
+void test_field_parser_matches_the_old_parser_with_changed_bytes(void);
+void test_field_parser_matches_the_old_parser_on_null_input(void);
+
+void test_every_valid_capture_is_a_reply_from_its_own_meter(void);
+void test_reply_check_needs_a_data_frame_to_our_reader(void);
+void test_pulse_value_codes_follow_the_protocol_table(void);
+void test_pulse_value_is_read_from_byte_46(void);
+void test_an_index_of_zero_is_a_reading(void);
+void test_recorded_months_skip_months_that_were_not_recorded(void);
+void test_reading_bounds_ignore_months_that_were_not_recorded(void);
+void test_year_0_with_weekday_0_is_an_unset_clock(void);
+void test_no_capture_has_an_unset_clock_or_wake_hours_the_wrong_way_round(void);
+
+void test_reply_status_of_a_captured_frame(void);
+void test_our_meters_raise_no_published_flag(void);
+void test_diagnostic_flags_follow_the_protocol_bits(void);
+void test_meter_id_is_reversed_and_trimmed(void);
+void test_meter_id_with_a_byte_that_is_not_printable_is_empty(void);
+void test_backflow_and_leak_days_come_from_the_tail(void);
+void test_reply_status_stops_at_the_length_byte(void);
+void test_reply_status_of_short_frames(void);
+void test_reply_status_of_noise_stays_in_range(void);
 
 int main(int argc, char **argv)
 {
@@ -1233,11 +1284,13 @@ int main(int argc, char **argv)
     RUN_TEST(test_replay_raw_meter_fixtures);
     RUN_TEST(test_fixture_frames_reject_every_single_bit_flip);
     RUN_TEST(test_read_failure_messages_are_distinct);
+    RUN_TEST(test_send_refused_message_names_the_send_guard);
     RUN_TEST(test_tmeter_data_defaults_to_no_failure);
 
     // Transmit path
     RUN_TEST(test_request_frame_round_trips_through_the_receiver);
     RUN_TEST(test_request_frame_carries_the_meter_identity);
+    RUN_TEST(test_reply_check_expects_the_reader_address_the_request_sends);
     RUN_TEST(test_request_frame_crc_is_valid_after_the_round_trip);
     RUN_TEST(test_request_frame_round_trips_for_boundary_identities);
     RUN_TEST(test_request_frame_starts_with_the_sync_pattern);
@@ -1257,5 +1310,42 @@ int main(int argc, char **argv)
     RUN_TEST(test_mutation_sample_damage_never_gives_a_wrong_reading);
     RUN_TEST(test_mutation_noise_is_never_a_reading);
     RUN_TEST(test_mutation_parser_output_is_always_in_range);
+
+    // Send allow-list (test_send_guard.cpp)
+    RUN_TEST(test_send_guard_allows_only_command_0x40);
+    RUN_TEST(test_send_guard_refuses_a_0x40_request_of_any_other_length);
+    RUN_TEST(test_send_guard_refuses_any_change_to_a_fixed_field);
+    RUN_TEST(test_send_guard_lets_only_the_meter_address_vary);
+    RUN_TEST(test_send_guard_refuses_a_wrong_crc);
+    RUN_TEST(test_send_guard_allows_every_request_the_builder_makes);
+    RUN_TEST(test_send_guard_refuses_any_bit_flip_on_air);
+    RUN_TEST(test_send_guard_refuses_a_short_or_padded_buffer);
+
+    // Field-table parser against the parser it replaced (test_field_parser.cpp)
+    RUN_TEST(test_field_parser_matches_the_old_parser_on_every_fixture);
+    RUN_TEST(test_field_parser_matches_the_old_parser_with_changed_bytes);
+    RUN_TEST(test_field_parser_matches_the_old_parser_on_null_input);
+
+    // Field meanings (test_semantics.cpp)
+    RUN_TEST(test_every_valid_capture_is_a_reply_from_its_own_meter);
+    RUN_TEST(test_reply_check_needs_a_data_frame_to_our_reader);
+    RUN_TEST(test_pulse_value_codes_follow_the_protocol_table);
+    RUN_TEST(test_pulse_value_is_read_from_byte_46);
+    RUN_TEST(test_an_index_of_zero_is_a_reading);
+    RUN_TEST(test_recorded_months_skip_months_that_were_not_recorded);
+    RUN_TEST(test_reading_bounds_ignore_months_that_were_not_recorded);
+    RUN_TEST(test_year_0_with_weekday_0_is_an_unset_clock);
+    RUN_TEST(test_no_capture_has_an_unset_clock_or_wake_hours_the_wrong_way_round);
+
+    // Alarms, leak, backflow and meter ID (test_reply_flags.cpp)
+    RUN_TEST(test_reply_status_of_a_captured_frame);
+    RUN_TEST(test_our_meters_raise_no_published_flag);
+    RUN_TEST(test_diagnostic_flags_follow_the_protocol_bits);
+    RUN_TEST(test_meter_id_is_reversed_and_trimmed);
+    RUN_TEST(test_meter_id_with_a_byte_that_is_not_printable_is_empty);
+    RUN_TEST(test_backflow_and_leak_days_come_from_the_tail);
+    RUN_TEST(test_reply_status_stops_at_the_length_byte);
+    RUN_TEST(test_reply_status_of_short_frames);
+    RUN_TEST(test_reply_status_of_noise_stays_in_range);
     return UNITY_END();
 }

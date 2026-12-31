@@ -5,6 +5,7 @@
 #include "cc1101.h" // CC1101 interface
 #include "meter_code_parser.h"
 #include "radian_parser.h"
+#include "radian_send_guard.h" // Read-only allow-list for every transmitted frame
 #include "radian_decoder.h" // Shared platform-neutral 4-bit-per-bit decoder
 #include "logging.h" // Cross-platform logging
 #include "version.h" // EVERBLU_FW_VERSION, reported by the diagnostic report
@@ -356,6 +357,12 @@ static_assert(TX_STOP_BITS == 2 || TX_STOP_BITS == 3, "TX_STOP_BITS must be 2 or
 static uint16_t _wakeup_duration_ms = WAKEUP_DURATION_MS;
 static uint8_t _tx_stop_bits = TX_STOP_BITS;
 
+#ifdef EVERBLU_NATIVE_REAL_CC1101
+// Host tests only: called with the request after it is built, so a test can
+// change it and check the send allow-list keeps it off the air.
+void (*cc1101_test_change_request)(uint8_t *txbuffer, int txlen) = nullptr;
+#endif
+
 uint8_t cc1101_wakeup_blocks_for_ms(uint16_t ms)
 {
   return wakeup_blocks_for_ms(ms);
@@ -398,7 +405,13 @@ bool cc1101_set_tx_stop_bits(uint8_t stop_bits)
 #define SPI_CSK SCK
 #define SPI_MISO MISO
 #define SPI_MOSI MOSI
-#define SPI_SS SS
+#endif
+
+// Chip select on an ESP32 MQTT build: see cc1101_cs_pin.h. The classic-ESP32 host
+// tests define CONFIG_IDF_TARGET_ESP32 without ESP32 and take it from there too.
+#if (defined(ESP32) || defined(CONFIG_IDF_TARGET_ESP32)) && !defined(USE_ESPHOME)
+#include "cc1101_cs_pin.h"
+#define SPI_SS CC1101_ESP32_CS_PIN
 #endif
 
 int _spi_speed = 0;
@@ -913,6 +926,10 @@ const char *cc1101_print_diagnostic_report(const cc1101_report_context_t *ctx)
   {
 #if defined(USE_ESPHOME)
     cs_text = "managed by the ESPHome SPI bus";
+#elif defined(CONFIG_IDF_TARGET_ESP32) || (defined(ESP32) && defined(CC1101_CS))
+    // Not the core's SS pin: GPIO 25 by default on the classic ESP32, or CC1101_CS (see SPI_SS above).
+    snprintf(cs_default, sizeof(cs_default), "GPIO%d (chip select)", (int) SPI_SS);
+    cs_text = cs_default;
 #else
     snprintf(cs_default, sizeof(cs_default), "GPIO%d (hardware SPI SS)", (int) SPI_SS);
     cs_text = cs_default;
@@ -977,8 +994,19 @@ const char *cc1101_print_diagnostic_report(const cc1101_report_context_t *ctx)
   REPORT_APPEND("  Configured Frequency: %.6f MHz\n", ctx->configured_frequency_mhz);
   REPORT_APPEND("  RX Attenuation: %d dB\n", ctx->rx_attenuation_db);
   REPORT_APPEND("  CS Pin: %s, GDO0 Pin: %s, GDO2 Pin: %s\n", cs_text, gdo0_text, gdo2_text);
+#if !defined(USE_ESPHOME) && defined(CONFIG_IDF_TARGET_ESP32) && !defined(CC1101_CS)
+  // A classic ESP32 MQTT board wired for v3.7.0 or earlier has CSN on GPIO 5, so its link
+  // fails after the update; a board updated over Wi-Fi learns why from this report.
+#define CC1101_LINK_FAILED_TEXT                                                                 \
+  "FAILED - the register values below are meaningless\n"                                        \
+  "  Hint: CSN is on GPIO 25 since v3.8.0 (was GPIO 5). Move the wire or add #define CC1101_CS 5 " \
+  "to private.h"
+#else
+#define CC1101_LINK_FAILED_TEXT "FAILED - the register values below are meaningless"
+#endif
   REPORT_APPEND("  SPI Link Self-Test: %s\n",
-                diag.link_ok ? "PASSED" : "FAILED - the register values below are meaningless");
+                diag.link_ok ? "PASSED" : CC1101_LINK_FAILED_TEXT);
+#undef CC1101_LINK_FAILED_TEXT
   REPORT_APPEND("  PARTNUM: 0x%02X (expect 0x00), VERSION: 0x%02X (expect 0x04 or 0x14)\n", diag.partnum,
                 diag.version);
   REPORT_APPEND("  MARCSTATE: 0x%02X (%s), PKTCTRL0: 0x%02X\n", diag.marcstate,
@@ -1333,9 +1361,9 @@ struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size)
   struct radian_primary_data primary;
   if (!radian_parse_primary_data(decoded_buffer, size, &primary))
   {
-    if (size < 30)
+    if (size < RADIAN_40_PRIMARY_MIN_SIZE)
     {
-      echo_debug(1, "[ERROR] Buffer too small for meter data (size=%d, need>=30)\n", size);
+      echo_debug(1, "[ERROR] Buffer too small for meter data (size=%d, need>=%u)\n", size, (unsigned)RADIAN_40_PRIMARY_MIN_SIZE);
     }
     echo_debug(1, "[ERROR] Invalid primary meter fields - discarding frame\n");
     // The frame itself was intact (CRC passed); only its contents were rejected.
@@ -1343,89 +1371,91 @@ struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size)
     return data;
   }
 
-  // Extract volume using proper uint32_t handling to prevent overflow
-  // Byte order is LSB first: [18]=LSB, [19], [20], [21]=MSB
+  // Volume, counter, battery and wake hours, read through the field table in
+  // radian_parser.h.
   data.volume = (int)primary.volume;
   data.reads_counter = primary.reads_counter;
-  // Some meters never report battery life and send 0xFF (#170).
-  data.battery_left = primary.battery_left == 0xFF ? -1 : primary.battery_left;
+  // 0xFF is the battery past its expected life, not "not reported" (#170,
+  // protocol section 10): 0 months left.
+  data.battery_left = primary.battery_left == RADIAN_BATTERY_PAST_LIFE ? 0 : primary.battery_left;
+  if (primary.battery_left == RADIAN_BATTERY_PAST_LIFE)
+  {
+    LOG_W("everblu_meter", "[METER] Meter reports its battery past its expected life (0xFF): 0 months left");
+  }
   data.time_start = primary.time_start;
   data.time_end = primary.time_end;
+  data.pulse_value = primary.pulse_value;
+  data.has_pulse_value = primary.has_pulse_value;
   data.history_available = primary.history_available;
 
-  // Meter real-time clock and identifier string, decoded per the RADIAN
-  // reference field map (display_meter_report). Logged for diagnostics; these
+  // Alarms, leak, backflow and the meter ID (#197). Never gates the reading.
+  // meter_type carries the meter ID read the right way round (protocol 6.4);
+  // before #197 it held bytes 32 to 42 read forwards.
+  struct radian_reply_status status;
+  radian_parse_reply_status(decoded_buffer, size, &status);
+  snprintf(data.meter_type, sizeof(data.meter_type), "%s", status.meter_id);
+  data.diagnostic_word = status.diagnostic_word;
+  data.leak_threshold = status.leak_threshold;
+  data.battery_past_life = primary.battery_left == RADIAN_BATTERY_PAST_LIFE;
+  data.has_tail = status.has_tail;
+  data.leak_days = status.leak_days;
+  data.backflow_index = status.backflow_index;
+
+  // Meter real-time clock, decoded per the RADIAN reference field map
+  // (display_meter_report), logged with the meter ID for diagnostics. These
   // extras never gate acceptance of the reading.
   if (primary.clock_valid)
   {
     echo_debug(debug_out,
-               "[CC1101] Meter clock %02u/%02u/20%02u %02u:%02u:%02u type='%s'\n",
+               "[CC1101] Meter clock %02u/%02u/20%02u %02u:%02u:%02u id='%s'\n",
                primary.clock_day, primary.clock_month, primary.clock_year,
                primary.clock_hour, primary.clock_minute, primary.clock_second,
-               primary.meter_type);
+               data.meter_type);
     snprintf(data.meter_time, sizeof(data.meter_time), "20%02u-%02u-%02u %02u:%02u:%02u",
              primary.clock_year, primary.clock_month, primary.clock_day,
              primary.clock_hour, primary.clock_minute, primary.clock_second);
   }
-  snprintf(data.meter_type, sizeof(data.meter_type), "%s", primary.meter_type);
+  else if (primary.clock_unset)
+  {
+    LOG_W("everblu_meter", "[METER] Meter clock not set (year 0, weekday 0): wake window not corrected for clock error");
+  }
 
   // Extract extended data if buffer is large enough
-  if (size >= 49)
-  { // Need at least 49 bytes to safely access decoded_buffer[48]
-    // echo_debug(1,"Num %u %u Mois %uh-%uh ",decoded_buffer[48], decoded_buffer[31],decoded_buffer[44],decoded_buffer[45]);
+  if (size >= radian_field_end(radian_40_field(Radian40Field::InterrogationCounter)))
+  { // Battery, wake hours and read counter were all decoded
     // Values already validated by radian_parse_primary_data.
   }
   else
   {
-    echo_debug(1, "[WARN] Buffer size %d < 49, extended data unavailable\n", size);
+    echo_debug(1, "[WARN] Buffer size %d < %u, extended data unavailable\n", size,
+               (unsigned)radian_field_end(radian_40_field(Radian40Field::InterrogationCounter)));
   }
 
-  // Extract up to 13 months of historical volume data if buffer is large enough
-  // Historical data is stored as consecutive uint32_t values (LSB first) starting at byte 70
-  // Each represents the total volume reading at the end of that month
-  // A full 124-byte frame carries 13 complete historical values (70 + 13*4 = 122)
-  // Index 0 = oldest month (13 months ago), Index 12 = most recent month boundary
-  if (size >= 118)
-  { // Need at least 118 bytes for 12 complete historical values (a full frame gives 13)
-    // Determine how many complete 4-byte values we can safely read
-    int available_bytes = size - 70;
-    int max_values = available_bytes / 4;
-    int num_values = (max_values < 13) ? max_values : 13; // Cap at 13 in case future meters send more
+  // Extract up to 13 months of historical volume data if buffer is large enough.
+  // The monthly indexes are cumulative readings at the end of each month, oldest
+  // first (field table in radian_parser.h). A full 124-byte frame carries 13.
+  if (size >= RADIAN_40_HISTORY_MIN_SIZE)
+  { // radian_parse_monthly_history() reads 12 or 13 months from here
+    constexpr RadianField MONTHLY = radian_40_field(Radian40Field::MonthlyIndexes);
+    int available_bytes = size - MONTHLY.offset;
+    int num_values = radian_parse_monthly_history(decoded_buffer, size, data.history);
 
     if (num_values > 0)
     {
       data.history_available = true;
       // Remove leading newline so ESPHome logs stay single-line per entry
       echo_debug(debug_out, "[CC1101] Extracting historical data from buffer (size=%d):\n", size);
-      echo_debug(debug_out, "[CC1101] Starting at byte 70: %d bytes available, %d complete values\n",
-                 available_bytes, num_values);
+      echo_debug(debug_out, "[CC1101] Starting at byte %d: %d bytes available, %d complete values\n",
+                 MONTHLY.offset, available_bytes, num_values);
 
       for (int i = 0; i < num_values; i++)
       {
-        int offset = 70 + (i * 4); // Start at byte 70, each value is 4 bytes
-
-        // Safety check - ensure we don't read past buffer
-        if (offset + 3 >= size)
-        {
-          echo_debug(debug_out, "  Stopping at value %d (would read past buffer at byte %d)\n", i, offset);
-          break;
-        }
-
-        data.history[i] = ((uint32_t)decoded_buffer[offset]) |
-                          ((uint32_t)decoded_buffer[offset + 1] << 8) |
-                          ((uint32_t)decoded_buffer[offset + 2] << 16) |
-                          ((uint32_t)decoded_buffer[offset + 3] << 24);
+        int offset = MONTHLY.offset + (i * MONTHLY.size);
         echo_debug(debug_out, "  Month -%02d [bytes %3d-%3d]: %02X %02X %02X %02X = %u L\n",
                    num_values - i, offset, offset + 3,
                    decoded_buffer[offset], decoded_buffer[offset + 1],
                    decoded_buffer[offset + 2], decoded_buffer[offset + 3],
                    data.history[i]);
-      }
-
-      // Fill remaining slots with zeros
-      for (int i = num_values; i < 13; i++)
-      {
-        data.history[i] = 0;
       }
 
       echo_debug(debug_out, "[CC1101] Extracted %d historical values: %u L (oldest) → %u L (newest)\n",
@@ -1438,20 +1468,21 @@ struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size)
       // battery, window, etc.) but mark history as unavailable so that the
       // caller can still use the primary data while ignoring the corrupted
       // historical block.
+      //
+      // A monthly index of 0 is a month the meter did not record (protocol 6.4),
+      // so the checks below compare recorded months only.
+      uint32_t recorded[RADIAN_40_HISTORY_MONTHS];
+      const int num_recorded = radian_recorded_months(data.history, num_values, recorded);
 
       bool history_ok = true;
 
       // 1) Volumes must be non-decreasing (meter is cumulative)
-      for (int i = 1; i < num_values; i++)
+      for (int i = 1; i < num_recorded; i++)
       {
-        if (data.history[i] < data.history[i - 1])
+        if (recorded[i] < recorded[i - 1])
         {
-          echo_debug(1, "[ERROR] Historical volume decreased at index %d (%u -> %u) - marking history invalid\n",
-                     i, data.history[i - 1], data.history[i]);
-          echo_debug(1, "[DEBUG] Historical bytes [%d-%d]: %02X %02X %02X %02X (index %d)\n",
-                     66 + (i * 4), 66 + (i * 4) + 3,
-                     decoded_buffer[66 + (i * 4)], decoded_buffer[66 + (i * 4) + 1],
-                     decoded_buffer[66 + (i * 4) + 2], decoded_buffer[66 + (i * 4) + 3], i);
+          echo_debug(1, "[ERROR] Historical volume decreased at recorded month %d (%u -> %u) - marking history invalid\n",
+                     i, recorded[i - 1], recorded[i]);
           history_ok = false;
           break;
         }
@@ -1459,15 +1490,15 @@ struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size)
 
       // 2) Guard against absurd per-month usage spikes. We use a very generous
       //     upper bound so that only clearly corrupt frames are rejected.
-      if (history_ok && num_values > 1)
+      if (history_ok && num_recorded > 1)
       {
         const uint32_t MAX_REASONABLE_USAGE = 500000000UL; // 500M L/month
-        for (int i = 1; i < num_values; i++)
+        for (int i = 1; i < num_recorded; i++)
         {
-          uint32_t delta = data.history[i] - data.history[i - 1];
+          uint32_t delta = recorded[i] - recorded[i - 1];
           if (delta > MAX_REASONABLE_USAGE)
           {
-            echo_debug(1, "[ERROR] Historical usage spike at index %d (delta=%u L) - marking history invalid\n",
+            echo_debug(1, "[ERROR] Historical usage spike at recorded month %d (delta=%u L) - marking history invalid\n",
                        i, delta);
             history_ok = false;
             break;
@@ -1475,12 +1506,13 @@ struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size)
         }
       }
 
-      // 3) Cross-check newest historical value against current meter reading
-      //    (if available). History should never greatly exceed the current
-      //    reading because each entry is a past snapshot of the same counter.
-      if (history_ok && data.volume > 0 && num_values > 0)
+      // 3) Cross-check newest recorded month against current meter reading.
+      //    History should never greatly exceed the current reading because
+      //    each entry is a past snapshot of the same counter. An index of 0
+      //    is a reading too, so it is checked like any other.
+      if (history_ok && num_recorded > 0)
       {
-        uint32_t newest = data.history[num_values - 1];
+        uint32_t newest = recorded[num_recorded - 1];
         if (newest > (uint32_t)data.volume)
         {
           uint32_t diff = newest - data.volume;
@@ -1514,19 +1546,17 @@ struct tmeter_data parse_meter_report(uint8_t *decoded_buffer, uint8_t size)
       {
         echo_debug(1, "[ERROR] Current-month usage exceeds 100x the largest historical monthly usage - discarding reading\n");
         memset(&data, 0, sizeof(data));
+        // An index of 0 is a reading, so the discard must carry a failure.
+        data.failure = ReadFailure::ParseRejected;
         return data;
       }
-    }
-    else
-    {
-      data.history_available = false;
-      echo_debug(1, "[WARN] Not enough data for historical values (only %d bytes from offset 70)\n", available_bytes);
     }
   }
   else
   {
     data.history_available = false;
-    echo_debug(debug_out, "[CC1101] Buffer size %d < 118, historical data unavailable\n", size);
+    echo_debug(debug_out, "[CC1101] Buffer size %d < %u, historical data unavailable\n", size,
+               (unsigned)RADIAN_40_HISTORY_MIN_SIZE);
   }
 
   return data;
@@ -1991,6 +2021,20 @@ struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_s
 
   uint8_t txbuffer[100];
   const int txlen = Make_Radian_Master_req(txbuffer, meter_year, meter_serial, _tx_stop_bits);
+#ifdef EVERBLU_NATIVE_REAL_CC1101
+  if (cc1101_test_change_request != nullptr)
+    cc1101_test_change_request(txbuffer, txlen);
+#endif
+
+  // Read-only guard: the buffer is checked here, before the radio is touched,
+  // and is not changed again before it goes to the TX FIFO. Anything that is
+  // not an allowed read request is never transmitted.
+  if (!radian_send_allowed_encoded(txbuffer, (size_t)txlen, _tx_stop_bits))
+  {
+    LOG_E("everblu_meter", "[METER] Send guard refused the request, nothing sent (firmware bug)");
+    sdata.failure = ReadFailure::SendRefused;
+    return sdata;
+  }
 
   echo_debug(1, "[METER] Transmitting wake-up + interrogation (Year=%d, Serial=%lu, wake-up %u ms, %u stop bits)...\n",
              meter_year, (unsigned long)meter_serial, (unsigned)_wakeup_duration_ms, (unsigned)_tx_stop_bits);
@@ -2273,7 +2317,7 @@ struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_s
         }
         echo_debug(debug_out, "%s\n", hex_line);
       }
-      echo_debug(debug_out, "Note: Bytes [18-21]=volume, [31]=battery, [44-45]=wake/sleep, [66-117]=history\n");
+      echo_debug(debug_out, "Note: Bytes [18-21]=volume, [31]=battery, [44-45]=wake/sleep, [70-121]=history\n");
     }
     else
     {
@@ -2293,8 +2337,19 @@ struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_s
     int frame_rssi_dbm = cc1100_rssi_convert2dbm(halRfReadReg(RSSI_ADDR));
     if (validate_radian_crc(meter_data, meter_data_size))
     {
-      echo_debug(1, "[METER] CRC valid - parsing meter data\n");
-      sdata = parse_meter_report(meter_data, meter_data_size);
+      if (radian_reply_is_from_meter(meter_data, meter_data_size, meter_year, meter_serial))
+      {
+        echo_debug(1, "[METER] CRC valid - parsing meter data\n");
+        sdata = parse_meter_report(meter_data, meter_data_size);
+      }
+      else
+      {
+        // A good frame, but not a data reply to us from the meter we asked
+        // (protocol 2.1, 2.3 and 4.1): bytes 1 to 13 above show which part differs.
+        LOG_E("everblu_meter", "[METER] Reply is not data from meter %02u-%07lu to this reader - discarding frame",
+              (unsigned)meter_year, (unsigned long)meter_serial);
+        sdata.failure = ReadFailure::ParseRejected;
+      }
     }
     else
     {

@@ -20,6 +20,8 @@
 
 #include <unity.h>
 
+#include <cstring>
+
 #include <Arduino.h>
 
 #include "native_fakes.h"
@@ -33,6 +35,20 @@ namespace
     FakeConfig g_config;
     FakeTime g_time;
     RecordingPublisher g_publisher;
+
+    /// Step a scan to completion, including a narrow scan's escalation to a full sweep.
+    void drainFrequencyScan(MeterReader &reader)
+    {
+        int guard = 0;
+        do
+        {
+            while (FrequencyManager::isScanInProgress() && guard++ < 5000)
+            {
+                reader.loop();
+            }
+            reader.loop();
+        } while (FrequencyManager::isScanInProgress() && guard < 5000);
+    }
 }
 
 void esphomeReaderSetUp()
@@ -256,6 +272,25 @@ void test_esphome_failed_read_reaches_the_cooldown(void)
     TEST_ASSERT_EQUAL_UINT32(1, failures);
 }
 
+void test_esphome_send_refused_publishes_the_send_guard_text(void)
+{
+    g_config.maxRetries = 3;
+    fakeRadio().responses.push_back(FakeRadio::failure(ReadFailure::SendRefused));
+
+    MeterReader reader(&g_config, &g_time, &g_publisher);
+    reader.begin();
+    g_publisher.reset();
+
+    reader.triggerReading(false);
+
+    TEST_ASSERT_FALSE(reader.isReadingInProgress());
+    TEST_ASSERT_EQUAL_STRING(read_failure_message(ReadFailure::SendRefused, false),
+                             g_publisher.lastError().c_str());
+    TEST_ASSERT_EQUAL_STRING(read_failure_message(ReadFailure::SendRefused, false),
+                             g_publisher.lastStatus().c_str());
+    TEST_ASSERT_NOT_NULL(strstr(g_publisher.lastError().c_str(), "send guard"));
+}
+
 void test_esphome_stop_reading_returns_to_idle(void)
 {
     fakeRadio().responses.push_back(FakeRadio::failure(ReadFailure::NoReply));
@@ -334,6 +369,136 @@ void test_esphome_statistics_are_republished_periodically(void)
     reader.loop();
 
     TEST_ASSERT_EQUAL(baseline + 1, (int)g_publisher.statistics.size());
+}
+
+// ---------------------------------------------------------------------------
+// Home Assistant reconnect
+// ---------------------------------------------------------------------------
+
+void test_esphome_a_radio_one_meter_found_dead_is_dead_for_every_meter(void)
+{
+    // One CC1101 serves every meter. Meter A's recovery scan found it dead, but meter B
+    // kept its own "connected" flag, so a Home Assistant reconnect let B republish Idle
+    // to the shared radio-state sensor and Radio Connected came back on.
+    g_config.maxRetries = 1;
+    g_config.autoScanOnFailure = true;
+    FakeConfig otherConfig = g_config;
+    otherConfig.meterSerial = 654321;
+    RecordingPublisher otherPublisher;
+    MeterReader first(&g_config, &g_time, &g_publisher);
+    MeterReader second(&otherConfig, &g_time, &otherPublisher);
+    first.begin();
+    second.begin();
+    TEST_ASSERT_TRUE(second.isRadioConnected());
+
+    fakeRadio().initSucceeds = false;
+    first.triggerReading(false);
+    drainFrequencyScan(first);
+
+    TEST_ASSERT_FALSE(first.isRadioConnected());
+    TEST_ASSERT_FALSE(second.isRadioConnected());
+
+    otherPublisher.reset();
+    second.publishReconnectState();
+    TEST_ASSERT_EQUAL(0, (int)otherPublisher.radioStates.size());
+    TEST_ASSERT_EQUAL(0, (int)otherPublisher.statuses.size());
+}
+
+void test_esphome_reconnect_when_idle_reports_ready(void)
+{
+    MeterReader reader(&g_config, &g_time, &g_publisher);
+    reader.begin();
+    g_publisher.reset();
+
+    reader.publishReconnectState();
+
+    TEST_ASSERT_EQUAL_STRING("Idle", g_publisher.lastRadioState().c_str());
+    TEST_ASSERT_EQUAL_STRING("Ready", g_publisher.lastStatus().c_str());
+    TEST_ASSERT_EQUAL_STRING("None", g_publisher.lastError().c_str());
+    TEST_ASSERT_FALSE(g_publisher.activeReadingFlags.back());
+}
+
+void test_esphome_reconnect_during_a_scan_reports_the_scan(void)
+{
+    // Ready and None would tell Home Assistant the radio is free while the scan holds
+    // it, both on the meter running the scan and on every other meter.
+    g_config.frequency = 433.82f;
+    FakeConfig otherConfig = g_config;
+    otherConfig.meterSerial = 654321;
+    RecordingPublisher otherPublisher;
+    MeterReader first(&g_config, &g_time, &g_publisher);
+    MeterReader second(&otherConfig, &g_time, &otherPublisher);
+    first.begin();
+    second.begin();
+    first.performFrequencyScan();
+    TEST_ASSERT_TRUE(FrequencyManager::isScanInProgress());
+    g_publisher.reset();
+    otherPublisher.reset();
+
+    first.publishReconnectState();
+    second.publishReconnectState();
+
+    RecordingPublisher *publishers[] = {&g_publisher, &otherPublisher};
+    for (RecordingPublisher *publisher : publishers)
+    {
+        TEST_ASSERT_EQUAL_STRING("Frequency Scanning", publisher->lastRadioState().c_str());
+        TEST_ASSERT_EQUAL(0, (int)publisher->statuses.size());
+        TEST_ASSERT_EQUAL(0, (int)publisher->errors.size());
+        TEST_ASSERT_FALSE(publisher->activeReadingFlags.back());
+    }
+
+    FrequencyManager::requestScanCancel();
+    drainFrequencyScan(first);
+}
+
+void test_esphome_reconnect_during_retries_reports_the_read(void)
+{
+    // Between retries no attempt is on air, but the sequence still holds the radio
+    // and its last error is the one the user needs to see.
+    fakeRadio().responses.push_back(FakeRadio::failure(ReadFailure::NoReply));
+    MeterReader reader(&g_config, &g_time, &g_publisher);
+    reader.begin();
+    reader.triggerReading(false);
+    TEST_ASSERT_TRUE(reader.isReadingInProgress());
+    g_publisher.reset();
+
+    reader.publishReconnectState();
+
+    TEST_ASSERT_EQUAL_STRING("Reading", g_publisher.lastRadioState().c_str());
+    TEST_ASSERT_EQUAL(0, (int)g_publisher.statuses.size());
+    TEST_ASSERT_EQUAL(0, (int)g_publisher.errors.size());
+    TEST_ASSERT_TRUE(g_publisher.activeReadingFlags.back());
+}
+
+void test_esphome_reconnect_during_another_meters_retries_reports_the_read(void)
+{
+    // The radio-state sensor is shared. An idle meter republishing after the one between
+    // retries put Idle on it while the radio was still held. Its own status, error and
+    // Active Reading still describe that meter.
+    fakeRadio().responses.push_back(FakeRadio::failure(ReadFailure::NoReply));
+    FakeConfig otherConfig = g_config;
+    otherConfig.meterSerial = 654321;
+    RecordingPublisher otherPublisher;
+    MeterReader first(&g_config, &g_time, &g_publisher);
+    MeterReader second(&otherConfig, &g_time, &otherPublisher);
+    first.begin();
+    second.begin();
+    first.triggerReading(false);
+    TEST_ASSERT_TRUE(first.isReadingInProgress());
+    otherPublisher.reset();
+
+    second.publishReconnectState();
+
+    TEST_ASSERT_EQUAL_STRING("Reading", otherPublisher.lastRadioState().c_str());
+    TEST_ASSERT_EQUAL_STRING("Ready", otherPublisher.lastStatus().c_str());
+    TEST_ASSERT_EQUAL_STRING("None", otherPublisher.lastError().c_str());
+    TEST_ASSERT_FALSE(otherPublisher.activeReadingFlags.back());
+
+    // Once the sequence is stopped the radio is free again.
+    first.stopReading();
+    otherPublisher.reset();
+    second.publishReconnectState();
+    TEST_ASSERT_EQUAL_STRING("Idle", otherPublisher.lastRadioState().c_str());
 }
 
 // ---------------------------------------------------------------------------

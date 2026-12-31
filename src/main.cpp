@@ -27,6 +27,7 @@
 #include "core/logging.h"              // Timestamped serial logging macros
 #include "core/wifi_serial.h"          // WiFi serial monitor
 #include "core/cc1101.h"               // CC1101 RF transceiver and meter data
+#include "core/radian_parser.h"        // Diagnostic word flags and pulse value codes
 #include "core/meter_code_parser.h"    // Shared METER_CODE parser
 #include "core/utils.h"                 // Utility functions
 #include "core/delayed_calls.h"         // Delayed calls that survive the millis() wrap
@@ -34,6 +35,7 @@
 #include "services/meter_history.h"      // Shared historical data processing (JSON + serial)
 #include "services/frequency_manager.h" // Shared frequency calibration (scan/adaptive/storage)
 #include "services/meter_clock.h"       // Meter clock offset and corrected wake window
+#include "services/read_outcome.h"      // Retry, cooldown and recovery decisions after a read
 #if defined(ESP8266)
 #include <ESP8266WiFi.h> // Wi-Fi library for ESP8266
 #include <ESP8266mDNS.h> // mDNS library for ESP8266
@@ -76,11 +78,11 @@ static const unsigned long OFFLINE_LED_BLINK_MS = 500UL;
 #define ENABLE_MQTT_DEBUGGING 0 // Set to 1 to enable MQTT debugging messages
 #endif
 
-// Define gas volume divisor if missing from the private.h file
-// Converts internal liter count to cubic meters for gas meters
-// Default: 100 (equivalent to 0.01 m³ per unit)
+// Gas volume divisor (index / divisor = m³) if missing from the private.h file.
+// 0 means not set: the units come from the meter's pulse value (frame byte 46).
+// A value above 0 overrides the pulse value.
 #ifndef GAS_VOLUME_DIVISOR
-#define GAS_VOLUME_DIVISOR 100
+#define GAS_VOLUME_DIVISOR 0
 #endif
 
 // Define the default reading schedule if missing from the private.h file.
@@ -123,9 +125,9 @@ static const unsigned long OFFLINE_LED_BLINK_MS = 500UL;
 #endif
 
 // Control whether the firmware performs the Deep auto scan on first boot
-// 1 = enabled (default), 0 = disabled
+// 0 = disabled (default, as in private.example.h), 1 = enabled
 #ifndef AUTO_SCAN_ENABLED
-#define AUTO_SCAN_ENABLED 1
+#define AUTO_SCAN_ENABLED 0
 #endif
 
 // Control whether the firmware automatically runs a frequency scan after a full
@@ -231,7 +233,8 @@ const int ADAPT_THRESHOLD = ADAPTIVE_THRESHOLD;
  *
  * Saves discovered offset to persistent storage on success.
  */
-void performDeepFrequencyScan(float scanRangeMHz = 0.150f, float scanStepMHz = 0.010f);
+void performDeepFrequencyScan(float scanRangeMHz = FrequencyManager::WIDE_SCAN_RANGE_MHZ,
+                              float scanStepMHz = FrequencyManager::WIDE_SCAN_STEP_MHZ);
 static void startRecoveryScan(bool retryRead);
 
 /**
@@ -329,6 +332,13 @@ bool g_scanActive = false;
 bool g_scanRetryRead = false;
 float g_offsetBeforeScan = 0.0f; // Offset when the running scan started, to spot a real change
 ReadFailure g_retryFailureReason = ReadFailure::None; // Most informative failure seen so far in the current retry sequence
+
+// The read-sequence globals above, for the shared decisions in services/read_outcome.h.
+static READ_OUTCOME_ALWAYS_INLINE ReadOutcome::ReadState readState()
+{
+  return {_retry, g_inCooldown, lastFailedAttempt, g_retryFailureReason, g_autoScanAfterFailureDone,
+          g_postScanReadAttempted, g_isScheduledRead, g_confirmationQueued, g_confirmingRecovery};
+}
 
 // Read retries, the scheduler's poll and the confirmation read after a scan.
 // EspMQTTClient::executeDelayed() is not safe across the millis() wrap (see
@@ -569,6 +579,80 @@ static void publishWakeWindowToMqtt()
   }
 }
 
+// Flags of the meter's diagnostic word published as binary sensors (#197).
+// Meanings: docs/protocol/RADIAN_READ_PROTOCOL.md section 6.4 (from the Itron apps).
+// Kept in flash (PROGMEM) on the ESP8266; read an entry with replyFlagTopic().
+struct ReplyFlagTopic
+{
+  RadianDiagnosticFlag flag;
+  char topic[22];
+  char name[22];
+  char deviceClass[8];
+  bool diagnostic;
+};
+
+static const ReplyFlagTopic kReplyFlagTopics[] PROGMEM = {
+    {RadianDiagnosticFlag::DailyLeak, "leak", "Leak", "problem", false},
+    {RadianDiagnosticFlag::DailyBackflow, "backflow", "Backflow", "problem", false},
+    {RadianDiagnosticFlag::BatteryAlarm, "battery_alarm", "Battery Alarm", "problem", true},
+    {RadianDiagnosticFlag::MagneticTamper, "magnetic_tamper_alarm", "Magnetic Tamper Alarm", "tamper", true},
+    {RadianDiagnosticFlag::RemovalAlarm, "removal_alarm", "Removal Alarm", "tamper", true},
+    {RadianDiagnosticFlag::StoredRemovalAlarm, "stored_removal_alarm", "Stored Removal Alarm", "tamper", true},
+    {RadianDiagnosticFlag::DetectionAlarm, "detection_alarm", "Detection Alarm", "problem", true},
+    {RadianDiagnosticFlag::MemoryAlarm, "memory_alarm", "Memory Alarm", "problem", true},
+    {RadianDiagnosticFlag::RadioWakeupAlarm, "radio_wakeup_alarm", "Radio Wake-up Alarm", "problem", true},
+};
+
+static ReplyFlagTopic replyFlagTopic(size_t index)
+{
+  ReplyFlagTopic entry;
+  memcpy_P(&entry, &kReplyFlagTopics[index], sizeof(entry));
+  return entry;
+}
+
+/**
+ * @brief Publish the alarms, leak, backflow and pulse value of a reading (#197)
+ *
+ * The leak threshold and backflow index are in pulses, so they are published in
+ * the volume's units. Fields the reply did not carry keep their retained value.
+ * The meter ID goes out on the existing meter_type topic.
+ */
+static void publishReplyStatus(const tmeter_data &data, const VolumeScale &volumeScale)
+{
+  char value[24];
+  int8_t exponent = 0;
+  if (data.has_pulse_value && radian_pulse_weight_exponent(data.pulse_value, &exponent))
+  {
+    // Litres per pulse: the water scale of the same pulse value, applied to one pulse.
+    formatPulses(value, sizeof(value), 1, volumeScaleFor(&data, false, 0));
+    publishSub("pulse_value", value, true);
+    delay(5);
+  }
+
+  formatPulses(value, sizeof(value), data.leak_threshold, volumeScale);
+  publishSub("leak_threshold", value, true);
+  delay(5);
+
+  if (data.has_tail)
+  {
+    snprintf(value, sizeof(value), "%u", (unsigned)data.leak_days);
+    publishSub("leak_days", value, true);
+    delay(5);
+    formatPulses(value, sizeof(value), data.backflow_index, volumeScale);
+    publishSub("backflow_volume", value, true);
+    delay(5);
+  }
+
+  publishSub("battery_past_life", data.battery_past_life ? "ON" : "OFF", true);
+  delay(5);
+  for (size_t i = 0; i < sizeof(kReplyFlagTopics) / sizeof(kReplyFlagTopics[0]); i++)
+  {
+    const ReplyFlagTopic entry = replyFlagTopic(i);
+    publishSub(entry.topic, radian_diagnostic_flag(data.diagnostic_word, entry.flag) ? "ON" : "OFF", true);
+    delay(5);
+  }
+}
+
 // ============================================================================
 // Signal Quality Conversion API
 // ============================================================================
@@ -637,15 +721,11 @@ static const char *wifiStatusToString(wl_status_t st)
 //              Retries up to 10 times if data retrieval fails.
 void onUpdateData()
 {
-  // Cleared before the scan check: a confirmation dropped because a scan started
-  // must not hold up onScheduled() for good.
-  const bool confirmation = g_confirmationQueued;
-  g_confirmationQueued = false;
-  if (FrequencyManager::isScanInProgress()) return;
-  // The confirmation read after a recovery scan ends a failure streak that was
-  // already counted, so a miss there must not count it again.
-  const bool confirmingRecovery = g_confirmingRecovery;
-  g_confirmingRecovery = false;
+  // Both flags are taken and cleared even when a running scan drops the read (#238).
+  const ReadOutcome::ReadStart start = ReadOutcome::startRead(FrequencyManager::isScanInProgress(),
+                                                              g_confirmationQueued, g_confirmingRecovery);
+  if (!start.proceed) return;
+  const bool confirmation = start.confirmation;
   Serial.println("");
   EVB_PRINTLN("========================================");
   EVB_PRINTF("        METER READ - START (fw %s)\n", EVERBLU_FW_VERSION);
@@ -677,30 +757,28 @@ void onUpdateData()
   strftime(iso8601, sizeof iso8601, "%FT%TZ", gmtime(&tnow));
 
   // Handle data retrieval failure (including first-layer protection rejecting
-  // corrupted frames and returning zeros).
-  if (meter_data.failure != ReadFailure::None || meter_data.volume == 0)
+  // corrupted frames). An index of 0 is a reading, so only the failure code counts.
+  if (meter_data.failure != ReadFailure::None)
   {
     TS_PRINTF("[ERROR] Unable to retrieve data from meter (attempt %d/%d)\n", _retry + 1, max_retries);
 
-    // Remember the most informative symptom of the sequence: a run of corrupted
-    // frames ending in one silent timeout is still an RF quality problem, so the
-    // final message should not fall back to "no response".
-    if (meter_data.failure != ReadFailure::None && meter_data.failure != ReadFailure::NoReply)
-    {
-      g_retryFailureReason = meter_data.failure;
-    }
+    ReadOutcome::FailedAttempt attempt;
+    attempt.failure = meter_data.failure;
+    attempt.sequenceFailure = g_retryFailureReason;
+    attempt.retry = _retry;
+    attempt.maxRetries = max_retries;
+    attempt.confirmingRecovery = start.confirmingRecovery;
+    attempt.autoScanOnFailureEnabled = autoScanOnFailureEnabled;
+    attempt.autoScanAfterFailureDone = g_autoScanAfterFailureDone;
+    const ReadOutcome::FailureDecision outcome = ReadOutcome::decideFailure(attempt);
+    g_retryFailureReason = outcome.sequenceFailure;
 
-    if (_retry < max_retries - 1)
+    if (outcome.retry)
     {
       // Schedule retry using callback instead of recursion to prevent stack overflow
       _retry++;
       static char errorMsg[128];
-      // Deliberately the symptom of THIS attempt, not the sticky
-      // g_retryFailureReason: while a sequence is still running the user wants
-      // to see what just happened. Only the final message below prefers the
-      // most informative symptom of the whole sequence.
-      snprintf(errorMsg, sizeof(errorMsg), "Retry %d/%d - %s", _retry, max_retries,
-               read_failure_message(meter_data.failure, true));
+      ReadOutcome::formatRetryError(errorMsg, sizeof(errorMsg), _retry, max_retries, meter_data.failure);
       lastErrorMessage = errorMsg;
       TS_PRINTF("[STATUS] Scheduling retry in 5 seconds... (next attempt %d/%d)\n", _retry + 1, max_retries);
       // Keep the "Active Reading" sensor true and the radio state as "Reading"
@@ -715,15 +793,13 @@ void onUpdateData()
     else
     {
       // Max retries reached, enter cooldown period
-      g_inCooldown = true;
-      lastFailedAttempt = millis();
-      if (!confirmingRecovery) failedReads++;
-      lastErrorMessage = read_failure_message(
-          g_retryFailureReason != ReadFailure::None ? g_retryFailureReason : meter_data.failure, false);
+      ReadOutcome::enterCooldown(readState(), millis());
+      if (outcome.countFailedRead) failedReads++;
+      lastErrorMessage = outcome.lastError;
       TS_PRINTF("[ERROR] Max retries (%d) reached. Entering 1-hour cooldown period.\n", max_retries);
       publishSub("active_reading", "false", true);
       publishSub("cc1101_state", cc1101RadioConnected ? "Idle" : "unavailable", true);
-      publishSub("status_message", "Failed after max retries, cooling down for 1 hour", true);
+      publishSub("status_message", outcome.statusMessage, true);
       publishSub("last_error", lastErrorMessage, true);
 
       char buffer[16];
@@ -733,8 +809,6 @@ void onUpdateData()
       snprintf(buffer, sizeof(buffer), "%lu", totalReadAttempts);
       publishSub("total_attempts", buffer, true);
       digitalWrite(LED_BUILTIN, HIGH); // Turn off LED
-      _retry = 0;                      // Reset retry counter for next scheduled attempt
-      g_retryFailureReason = ReadFailure::None;
 
       // When the meter cannot be reached after all retries, a drifted carrier
       // frequency (crystal offset) is a common cause. Automatically run a
@@ -743,7 +817,7 @@ void onUpdateData()
       // successful read and by each scheduled reading (or each manual read while
       // scheduled readings are disabled), so we don't burn power scanning on every
       // cooldown when the meter is genuinely unreachable (e.g. dead battery).
-      if (autoScanOnFailureEnabled && !g_autoScanAfterFailureDone)
+      if (outcome.startRecoveryScan)
       {
         g_autoScanAfterFailureDone = true;
         startRecoveryScan(true);
@@ -768,22 +842,20 @@ void onUpdateData()
   printMeterDataSummary(&meter_data, meterIsGas, GAS_VOLUME_DIVISOR);
 
   // Publish meter data to MQTT (using char buffers instead of String)
-  // NOTE: meter_data.volume is the raw counter value from the meter (liters for water;
-  // for gas, this raw counter is converted to cubic meters using GAS_VOLUME_DIVISOR).
+  // meter_data.volume is the meter's index in pulses. The liters topic carries
+  // litres for water and m³ for gas, scaled by the meter's pulse value (byte 46)
+  // unless GAS_VOLUME_DIVISOR overrides it for gas.
   char valueBuffer[32];
 
-  if (meterIsGas)
+  const VolumeScale volumeScale = volumeScaleFor(&meter_data, meterIsGas, GAS_VOLUME_DIVISOR);
+  static bool gasDivisorWarningLogged = false;
+  if (!gasDivisorWarningLogged && gasDivisorOverridesMeter(volumeScale, meterIsGas, GAS_VOLUME_DIVISOR))
   {
-    // Gas meters: publish value in m³ (volume / GAS_VOLUME_DIVISOR)
-    // Default divisor 100 = 0.01 m³ per unit (typical EverBlu Cyble gas module)
-    float cubicMeters = meter_data.volume / (float)GAS_VOLUME_DIVISOR;
-    snprintf(valueBuffer, sizeof(valueBuffer), "%.3f", cubicMeters);
+    LOG_W("everblu_meter", "GAS_VOLUME_DIVISOR %d differs from the meter's pulse value (divisor %lu); keeping %d",
+          (int)GAS_VOLUME_DIVISOR, (unsigned long)volumeScale.meterGasDivisor, (int)GAS_VOLUME_DIVISOR);
+    gasDivisorWarningLogged = true;
   }
-  else
-  {
-    // Water meters: publish value in liters
-    snprintf(valueBuffer, sizeof(valueBuffer), "%d", meter_data.volume);
-  }
+  formatVolume(valueBuffer, sizeof(valueBuffer), &meter_data, volumeScale);
   publishSub("liters", valueBuffer, true);
   delay(5);
 
@@ -825,12 +897,10 @@ void onUpdateData()
   publishSub("counter", valueBuffer, true);
   delay(5);
 
-  if (meter_data.battery_left >= 0)
-  {
-    snprintf(valueBuffer, sizeof(valueBuffer), "%d", meter_data.battery_left);
-    publishSub("battery", valueBuffer, true);
-    delay(5);
-  }
+  // 0 once the meter reports its battery past its expected life (0xFF)
+  snprintf(valueBuffer, sizeof(valueBuffer), "%d", meter_data.battery_left);
+  publishSub("battery", valueBuffer, true);
+  delay(5);
 
   snprintf(valueBuffer, sizeof(valueBuffer), "%d", meter_data.rssi_dbm);
   publishSub("rssi_dbm", valueBuffer, true);
@@ -851,28 +921,40 @@ void onUpdateData()
   delay(5);
   publishSub("meter_time", meter_data.meter_time, true); // meter's own real-time clock
   delay(5);
-  publishSub("meter_type", meter_data.meter_type, true); // meter type/identifier string
+  publishSub("meter_type", meter_data.meter_type, true); // meter ID, read the right way round since #197
   delay(5);
+  publishReplyStatus(meter_data, volumeScale);
 
   // Wake window in real local time. An unset clock (manual read before NTP sync)
   // falls back to the raw hours inside MeterClock::compute().
-  g_wakeWindow = MeterClock::compute(meter_data.meter_time, meter_data.time_start, meter_data.time_end,
-                                     tnow, TIMEZONE_OFFSET_MINUTES);
-  g_haveWakeWindow = true;
-  if (g_wakeWindow.offsetKnown())
+  // Opening after closing breaks protocol 6.1 (#247): those hours are not used
+  // for scheduling, so the previous window and read time stay.
+  const bool wakeHoursInOrder = meter_data.time_start <= meter_data.time_end;
+  if (!wakeHoursInOrder)
   {
-    TS_PRINTF("[TIME] Meter clock offset: %ld min; wake window %02d:%02d-%02d:%02d local-offset\n",
-              (long)g_wakeWindow.clockOffsetMinutes,
-              g_wakeWindow.wakeLocalMinute / 60, g_wakeWindow.wakeLocalMinute % 60,
-              g_wakeWindow.sleepLocalMinute / 60, g_wakeWindow.sleepLocalMinute % 60);
+    TS_PRINTF("[WARNING] Meter wake hours the wrong way round (opens %02d:00, closes %02d:00): not used for scheduling\n",
+              timeStart, timeEnd);
   }
   else
   {
-    TS_PRINTF("[TIME] Meter clock offset unknown (%s); using raw wake window %02d:00-%02d:00\n",
-              g_wakeWindow.espTimeValid ? "no meter clock in frame" : "ESP time not set",
-              timeStart, timeEnd);
+    g_wakeWindow = MeterClock::compute(meter_data.meter_time, meter_data.time_start, meter_data.time_end,
+                                       tnow, TIMEZONE_OFFSET_MINUTES);
+    g_haveWakeWindow = true;
+    if (g_wakeWindow.offsetKnown())
+    {
+      TS_PRINTF("[TIME] Meter clock offset: %ld min; wake window %02d:%02d-%02d:%02d local-offset\n",
+                (long)g_wakeWindow.clockOffsetMinutes,
+                g_wakeWindow.wakeLocalMinute / 60, g_wakeWindow.wakeLocalMinute % 60,
+                g_wakeWindow.sleepLocalMinute / 60, g_wakeWindow.sleepLocalMinute % 60);
+    }
+    else
+    {
+      TS_PRINTF("[TIME] Meter clock offset unknown (%s); using raw wake window %02d:00-%02d:00\n",
+                g_wakeWindow.espTimeValid ? "no meter clock in frame" : "ESP time not set",
+                timeStart, timeEnd);
+    }
+    publishWakeWindowToMqtt();
   }
-  publishWakeWindowToMqtt();
 
   snprintf(valueBuffer, sizeof(valueBuffer), "%d", calculateLQIToPercentage(meter_data.lqi));
   publishSub("lqi_percentage", valueBuffer, true);
@@ -887,7 +969,7 @@ void onUpdateData()
 #if AUTO_ALIGN_READING_TIME
   // Optionally auto-align the daily scheduled reading time to the meter's wake window
   // Only apply when this read was triggered by the scheduler, not by manual MQTT command
-  if (g_isScheduledRead)
+  if (g_isScheduledRead && wakeHoursInOrder)
   {
     // Start from the configured read minute every time so repeated alignment
     // cannot keep adding the meter clock offset to the minute.
@@ -923,13 +1005,8 @@ void onUpdateData()
   publishSub("cc1101_state", cc1101RadioConnected ? "Idle" : "unavailable", true);
   digitalWrite(LED_BUILTIN, HIGH); // Turn off LED to indicate completion
 
-  // Reset retry counter and cooldown on successful read
-  _retry = 0;
-  g_inCooldown = false;
-  lastFailedAttempt = 0;
-  g_retryFailureReason = ReadFailure::None;
-  g_autoScanAfterFailureDone = false; // Allow a fresh auto-scan on the next failure streak
-  g_postScanReadAttempted = false;    // Allow a fresh post-scan re-read on the next failure streak
+  // Reset retry counter, cooldown, recovery guards and the scheduled-read flag
+  ReadOutcome::finishSuccessfulRead(readState());
   successfulReads++;
   lastErrorMessage = "None";
 
@@ -947,14 +1024,11 @@ void onUpdateData()
   publishReadFrequencies(meter_data.freqest);
 
   // A confirmation read that succeeds serves the scheduled read its scan held up.
-  if (confirmation && g_pendingScheduledReadDateKey != -1)
+  if (ReadOutcome::confirmationServesScheduledRead(confirmation, g_pendingScheduledReadDateKey))
   {
     g_lastScheduledReadDateKey = g_pendingScheduledReadDateKey;
     g_pendingScheduledReadDateKey = -1;
   }
-
-  // Reset scheduled read flag for next invocation
-  g_isScheduledRead = false;
 
   EVB_PRINTLN("========================================");
   EVB_PRINTLN("        METER READ - COMPLETE");
@@ -994,15 +1068,15 @@ void onScheduled()
   const int today = ScheduleManager::dateKey(ptm);
 
   // An occurrence owed by an earlier day is stale: that day is over.
-  if (g_pendingScheduledReadDateKey != today) g_pendingScheduledReadDateKey = -1;
+  g_pendingScheduledReadDateKey = ReadOutcome::livePendingDateKey(g_pendingScheduledReadDateKey, today);
 
   const bool dueNow = ScheduleManager::isReadingDay(ptm) && timeMatch;
-  if ((dueNow || g_pendingScheduledReadDateKey == today) && today != g_lastScheduledReadDateKey)
+  if (ReadOutcome::scheduledReadDue(dueNow, g_pendingScheduledReadDateKey, today, g_lastScheduledReadDateKey))
   {
     // Check if we're still in cooldown period after failed attempts.
     // Defer without latching the day, remembering the occurrence so the read can
     // still fire once the cooldown clears, even past the scheduled minute.
-    if (g_inCooldown && (millis() - lastFailedAttempt) < RETRY_COOLDOWN)
+    if (ReadOutcome::cooldownActive(g_inCooldown, millis(), lastFailedAttempt, RETRY_COOLDOWN))
     {
       // This branch re-runs every 500 ms until the cooldown ends, so report it once a day.
       static int s_cooldownReportedDateKey = -1;
@@ -1024,8 +1098,7 @@ void onScheduled()
     }
 
     // Cooldown period is over, reset and proceed
-    g_inCooldown = false;
-    lastFailedAttempt = 0;
+    ReadOutcome::clearCooldown(readState());
 
     // A running scan owns the radio and onUpdateData() would return immediately.
     // Defer without latching the day, as for cooldown, so the read still fires
@@ -1033,7 +1106,7 @@ void onScheduled()
     // defers it too: it serves this occurrence if it succeeds. So does a read that
     // is still retrying, such as a manual read in the seconds before a queued
     // confirmation read: reading here would reset its retry count mid-sequence.
-    if (FrequencyManager::isScanInProgress() || g_confirmationQueued || _retry > 0)
+    if (ReadOutcome::deferScheduledRead(FrequencyManager::isScanInProgress(), g_confirmationQueued, _retry))
     {
       g_pendingScheduledReadDateKey = today;
       executeDelayed(500, onScheduled);
@@ -1045,12 +1118,6 @@ void onScheduled()
     g_pendingScheduledReadDateKey = -1;
     g_lastScheduledReadDateKey = today;
 
-    // Arm one fresh recovery scan for this occurrence. Only a successful read used
-    // to clear these, so a scan that swept while the meter happened to be silent
-    // left the drift it exists to correct unscanned from then on.
-    g_autoScanAfterFailureDone = false;
-    g_postScanReadAttempted = false;
-
     // Keep polling every 500 ms: the date key stops a second read today. A 23 hour
     // callback overshot tomorrow's time whenever this read ran late (cooldown or scan
     // deferral) or auto-align moved the time earlier. That day's read was then skipped.
@@ -1058,9 +1125,8 @@ void onScheduled()
 
     EVB_PRINTLN("It is time to update data from meter :)");
 
-    // Update data
-    _retry = 0;
-    g_isScheduledRead = true; // Mark this read as triggered by scheduler
+    // Update data. Arms one fresh recovery scan for this occurrence.
+    ReadOutcome::startReadSequence(readState(), true, DISABLE_SCHEDULED_READINGS != 0);
     onUpdateData();
     return;
   }
@@ -1365,7 +1431,21 @@ void publishHADiscovery()
   publishDiscoveryMessage("sensor", "everblu_meter_time_start", buildDiscoveryJson("Wake Time", "time_start", "mdi:clock-start", nullptr, nullptr, nullptr, nullptr));
   publishDiscoveryMessage("sensor", "everblu_meter_time_end", buildDiscoveryJson("Sleep Time", "time_end", "mdi:clock-end", nullptr, nullptr, nullptr, nullptr));
   publishDiscoveryMessage("sensor", "everblu_meter_meter_time", buildDiscoveryJson("Meter Clock", "meter_time", "mdi:clock-digital", nullptr, nullptr, nullptr, "diagnostic"));
-  publishDiscoveryMessage("sensor", "everblu_meter_meter_type", buildDiscoveryJson("Meter Type", "meter_type", "mdi:barcode", nullptr, nullptr, nullptr, "diagnostic"));
+  // Named "Meter ID" since #197; unique id, object id and topic stay "meter_type" so Home Assistant keeps the entity
+  publishDiscoveryMessage("sensor", "everblu_meter_meter_type", buildDiscoveryJson("Meter ID", "meter_type", "mdi:barcode", nullptr, nullptr, nullptr, "diagnostic"));
+  // From the 0x40 reply (#197): the leak threshold and backflow are in the volume's units
+  publishDiscoveryMessage("sensor", "everblu_meter_pulse_value", buildDiscoveryJson("Pulse Value", "pulse_value", "mdi:numeric", "L", nullptr, nullptr, "diagnostic"));
+  publishDiscoveryMessage("sensor", "everblu_meter_leak_threshold", buildDiscoveryJson("Leak Threshold", "leak_threshold", "mdi:pipe-leak", meterIsGas ? "m³/h" : "L/h", nullptr, nullptr, "diagnostic"));
+  publishDiscoveryMessage("sensor", "everblu_meter_leak_days", buildDiscoveryJson("Leak Days", "leak_days", "mdi:calendar-alert", "d", nullptr, "measurement", nullptr));
+  publishDiscoveryMessage("sensor", "everblu_meter_backflow_volume", buildDiscoveryJson("Backflow Volume", "backflow_volume", "mdi:swap-horizontal", meterUnit, meterDeviceClass, "total_increasing", nullptr));
+  publishDiscoveryMessage("binary_sensor", "everblu_meter_battery_past_life", buildDiscoveryJson("Battery Past Expected Life", "battery_past_life", nullptr, nullptr, "battery", nullptr, "diagnostic"));
+  for (size_t i = 0; i < sizeof(kReplyFlagTopics) / sizeof(kReplyFlagTopics[0]); i++)
+  {
+    const ReplyFlagTopic entry = replyFlagTopic(i);
+    publishDiscoveryMessage("binary_sensor", (String("everblu_meter_") + entry.topic).c_str(),
+                            buildDiscoveryJson(entry.name, entry.topic, nullptr, nullptr, entry.deviceClass, nullptr,
+                                               entry.diagnostic ? "diagnostic" : nullptr));
+  }
   publishDiscoveryMessage("sensor", "everblu_meter_wake_time_local", buildDiscoveryJson("Wake Time (Local)", "wake_time_local", "mdi:clock-start", nullptr, nullptr, nullptr, "diagnostic"));
   publishDiscoveryMessage("sensor", "everblu_meter_sleep_time_local", buildDiscoveryJson("Sleep Time (Local)", "sleep_time_local", "mdi:clock-end", nullptr, nullptr, nullptr, "diagnostic"));
   publishDiscoveryMessage("sensor", "everblu_meter_next_wake", buildDiscoveryJson("Next Wake", "next_wake", "mdi:alarm", nullptr, "timestamp", nullptr, "diagnostic"));
@@ -1491,11 +1571,7 @@ void publishHADiscovery()
 // dropping the command without a word.
 static bool refuseWhileBusy(const char *command, bool retriesBlock)
 {
-  const char *reason = nullptr;
-  if (FrequencyManager::isScanInProgress())
-    reason = "Busy: frequency scan in progress";
-  else if (retriesBlock && _retry > 0)
-    reason = "Busy: read retries in progress";
+  const char *reason = ReadOutcome::busyReason(FrequencyManager::isScanInProgress(), retriesBlock, _retry);
   if (reason == nullptr)
     return false;
   TS_PRINTF("[WARN] %s ignored. %s\n", command, reason);
@@ -1575,7 +1651,7 @@ void onConnectionEstablished()
     if (refuseWhileBusy("Trigger", false)) return;
 
     // Check if we're in cooldown period
-    if (g_inCooldown && (millis() - lastFailedAttempt) < RETRY_COOLDOWN) {
+    if (ReadOutcome::cooldownActive(g_inCooldown, millis(), lastFailedAttempt, RETRY_COOLDOWN)) {
       unsigned long remainingCooldown = (RETRY_COOLDOWN - (millis() - lastFailedAttempt)) / 1000;
       TS_PRINTF("[WARN] Cannot trigger update: Still in cooldown period. %lu seconds remaining.\n", remainingCooldown);
 
@@ -1589,12 +1665,7 @@ void onConnectionEstablished()
 
     TS_PRINTF("[MQTT] Update data from meter from MQTT trigger (command: %s)\n", message.c_str());
 
-#if DISABLE_SCHEDULED_READINGS
-    // Each scheduled reading arms one recovery scan; with none, each manual read does.
-    g_autoScanAfterFailureDone = false;
-    g_postScanReadAttempted = false;
-#endif
-    _retry = 0;
+    ReadOutcome::startReadSequence(readState(), false, DISABLE_SCHEDULED_READINGS != 0);
     onUpdateData(); });
 
   // Force trigger: an alternate topic that bypasses the cooldown period.
@@ -1616,13 +1687,8 @@ void onConnectionEstablished()
 
     TS_PRINTF("[STATUS] Force update requested via MQTT (command: %s) - overriding cooldown\n", message.c_str());
 
-#if DISABLE_SCHEDULED_READINGS
-    // Each scheduled reading arms one recovery scan; with none, each manual read does.
-    g_autoScanAfterFailureDone = false;
-    g_postScanReadAttempted = false;
-#endif
     // Immediately attempt to update, ignoring any cooldown state
-    _retry = 0;
+    ReadOutcome::startReadSequence(readState(), false, DISABLE_SCHEDULED_READINGS != 0);
     onUpdateData(); });
 
   char restartTopic[80];
@@ -1719,7 +1785,7 @@ void onConnectionEstablished()
   // in the middle of either.
   char topicBuffer[MQTT_TOPIC_BUFFER_SIZE];
   snprintf(topicBuffer, sizeof(topicBuffer), "%s/active_reading", mqttBaseTopic);
-  mqtt.publish(topicBuffer, _retry > 0 ? "true" : "false", true);
+  mqtt.publish(topicBuffer, ReadOutcome::reconnectActiveReading(_retry), true);
   delay(5);
 
   // Publish CC1101 radio availability status for button enable/disable
@@ -1730,13 +1796,8 @@ void onConnectionEstablished()
   // Publish initial diagnostic metrics (using char buffers instead of String)
   char metricBuffer[16];
 
-  const char *radioState = "Idle";
-  if (!cc1101RadioConnected)
-    radioState = "unavailable";
-  else if (FrequencyManager::isScanInProgress())
-    radioState = "Frequency Scanning";
-  else if (_retry > 0)
-    radioState = "Reading";
+  const char *radioState = ReadOutcome::reconnectRadioState(cc1101RadioConnected,
+                                                            FrequencyManager::isScanInProgress(), _retry);
   snprintf(topicBuffer, sizeof(topicBuffer), "%s/cc1101_state", mqttBaseTopic);
   mqtt.publish(topicBuffer, radioState, true);
   delay(5);
@@ -1845,7 +1906,7 @@ static void publishTunedFrequencyToMqtt()
 //              status + resulting offset topic).
 void performDeepFrequencyScan(float scanRangeMHz, float scanStepMHz)
 {
-  if (FrequencyManager::isScanInProgress() || _retry > 0) return;
+  if (ReadOutcome::radioBusy(FrequencyManager::isScanInProgress(), _retry)) return;
   g_scanRetryRead = false;
   g_offsetBeforeScan = FrequencyManager::getOffset();
   FrequencyManager::beginDeepFrequencyScan(scanRangeMHz, scanStepMHz, mqttFrequencyStatus);
@@ -1869,7 +1930,7 @@ static void startRecoveryScan(bool retryRead)
 //              storage/re-tune logic stays single-sourced across both targets.
 void resetFrequencyOffset()
 {
-  if (FrequencyManager::isScanInProgress() || _retry > 0) return;
+  if (ReadOutcome::radioBusy(FrequencyManager::isScanInProgress(), _retry)) return;
   TS_PRINTLN("[FREQ] Resetting frequency offset to 0");
 
   // Erase rather than store a zero, so the meter counts as uncalibrated again and
@@ -1909,7 +1970,7 @@ void resetFrequencyOffset()
 //              know about, and the output matches the ESPHome "Diagnostic Report" button.
 void printDiagnosticReport()
 {
-  if (FrequencyManager::isScanInProgress() || _retry > 0) return;
+  if (ReadOutcome::radioBusy(FrequencyManager::isScanInProgress(), _retry)) return;
   cc1101_report_context_t ctx;
   ctx.meter_code = METER_CODE;
   ctx.meter_year = g_meterYear;
@@ -2027,7 +2088,7 @@ bool validateConfiguration()
   {
     TS_PRINTLN("[ERROR] Invalid METER_CODE in private.h");
     EVB_PRINTLN("       Expected dashed format: \"YY-SSSSSSS\" or \"YY-SSSSSSS-NNN\"");
-    EVB_PRINTLN("       Example: label '16-0039185-107' -> '16-0039185-107'");
+    EVB_PRINTLN("       Example: label '99-1234567-174' -> '99-1234567-174'");
     valid = false;
   }
   else
@@ -2036,6 +2097,10 @@ bool validateConfiguration()
     g_meterSerial = parsed_serial;
     EVB_PRINTF("✓ METER_CODE: %s (year=%d, serial=%lu)\n",
                METER_CODE, g_meterYear, (unsigned long)g_meterSerial);
+    if (everblu::core::meterCodeCheckDigitsMismatch(METER_CODE))
+    {
+      TS_PRINTLN("[WARNING] METER_CODE check digits do not match year and serial: check the code on the meter label");
+    }
   }
 
 // Validate FREQUENCY if defined (should be 300-500 MHz for 433 MHz band)
@@ -2262,6 +2327,11 @@ void setup()
   {
     TS_PRINTLN("[WARNING] CC1101 radio initialization failed!");
     EVB_PRINTLN("Please check: 1) Wiring connections 2) 3.3V power supply 3) SPI pins");
+#if defined(CONFIG_IDF_TARGET_ESP32) && !defined(CC1101_CS)
+    // Also kept as Last Error, so a board updated over Wi-Fi shows it in Home Assistant.
+    lastErrorMessage = "ESP32: CC1101 CSN is on GPIO 25 since v3.8.0 (was GPIO 5). Move the wire or add #define CC1101_CS 5 to private.h";
+    EVB_PRINTLN(lastErrorMessage);
+#endif
     EVB_PRINTLN("Continuing with WiFi/MQTT only - radio functionality will not be available");
     EVB_PRINTLN("Device will remain accessible via WiFi/MQTT for diagnostics and configuration");
     cc1101RadioConnected = false;
@@ -2380,25 +2450,12 @@ void loop()
       g_scanActive = false;
       publishFrequencyOffsetToMqtt();
       publishTunedFrequencyToMqtt();
-      // A scan started by a failed read still owes that reading once it has verified a
-      // tuning, even when that tuning is the one already stored: a meter that went quiet
-      // and came back on the same frequency would otherwise wait out the whole cooldown.
-      // Any other scan that changed the tuning reads once to confirm it.
-      const bool owed = g_scanRetryRead ? !g_postScanReadAttempted
-                                        : FrequencyManager::getOffset() != g_offsetBeforeScan;
-      if (owed && FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found)
+      if (ReadOutcome::postScanReadOwed(g_scanRetryRead, g_postScanReadAttempted, FrequencyManager::getOffset(),
+                                        g_offsetBeforeScan,
+                                        FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found))
       {
-        if (g_scanRetryRead) g_postScanReadAttempted = true;
-        g_confirmingRecovery = g_scanRetryRead;
-        g_autoScanAfterFailureDone = true; // a miss here must not start another sweep straight away
-        g_inCooldown = false;
-        lastFailedAttempt = 0;
-        // A scheduled read the scan held up stays owed: onScheduled() defers it while
-        // this read is queued and onUpdateData() marks it served only if the read
-        // succeeds. A miss restarts the cooldown, after which it runs in full.
-        if (g_pendingScheduledReadDateKey != -1) g_isScheduledRead = true;
-        g_confirmationQueued = true;
-        _retry = max_retries - 1;
+        // A miss restarts the cooldown, after which an owed scheduled read runs in full.
+        ReadOutcome::queueConfirmationRead(readState(), g_scanRetryRead, g_pendingScheduledReadDateKey, max_retries);
         executeDelayed(2000, onUpdateData);
       }
       g_scanRetryRead = false;

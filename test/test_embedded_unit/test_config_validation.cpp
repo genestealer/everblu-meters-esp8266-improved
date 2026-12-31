@@ -125,5 +125,32 @@ void test_meter_code_parse_rejects_serial_over_24bit(void)
 void test_meter_code_parse_rejects_short_serial(void)
 {
     // Fewer than 7 digits is invalid
-    TEST_ASSERT_FALSE(everblu::core::parseMeterCode("20-257750-000", nullptr, nullptr));
+    TEST_ASSERT_FALSE(everblu::core::parseMeterCode("21-123456-000", nullptr, nullptr));
+}
+
+void test_meter_code_check_value_follows_the_protocol(void)
+{
+    // RADIAN_READ_PROTOCOL.md 2.1: the CRC-8 of 63 12 D6 is 0x29, XOR 0x87 gives 174.
+    TEST_ASSERT_EQUAL_UINT8(174, everblu::core::meterCodeCheckValue(99, 1234567UL));
+    // The same section: 16-0039185 gives 117, not the 107 the old docs printed.
+    TEST_ASSERT_EQUAL_UINT8(117, everblu::core::meterCodeCheckValue(16, 39185UL));
+}
+
+void test_meter_code_check_digits_mismatch(void)
+{
+    using everblu::core::meterCodeCheckDigitsMismatch;
+
+    TEST_ASSERT_FALSE(meterCodeCheckDigitsMismatch("99-1234567-174"));
+    TEST_ASSERT_FALSE(meterCodeCheckDigitsMismatch("16-0039185-117"));
+
+    TEST_ASSERT_TRUE(meterCodeCheckDigitsMismatch("16-0039185-107"));
+    TEST_ASSERT_TRUE(meterCodeCheckDigitsMismatch("98-1234567-174")); // year mistyped
+    TEST_ASSERT_TRUE(meterCodeCheckDigitsMismatch("99-1234568-174")); // serial mistyped
+    TEST_ASSERT_TRUE(meterCodeCheckDigitsMismatch("99-1234567-430")); // 174 + 256: the suffix is decimal, not a byte
+    TEST_ASSERT_TRUE(meterCodeCheckDigitsMismatch("99-1234567-999"));
+
+    // Nothing to check without a suffix and an invalid code is reported by the parser.
+    TEST_ASSERT_FALSE(meterCodeCheckDigitsMismatch("99-1234567"));
+    TEST_ASSERT_FALSE(meterCodeCheckDigitsMismatch("99-123456-174"));
+    TEST_ASSERT_FALSE(meterCodeCheckDigitsMismatch(nullptr));
 }

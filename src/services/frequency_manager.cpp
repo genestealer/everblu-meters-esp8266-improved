@@ -169,6 +169,11 @@ void FrequencyManager::startSweep(float centre, float range, float step)
     float high = fminf(centre + range, getBaseFrequency() + MAX_OFFSET);
     s_scan.start = (int32_t)ceilf(low / CC1101_MIN_STEP_MHZ);
     s_scan.end = (int32_t)floorf(high / CC1101_MIN_STEP_MHZ);
+    // Float rounding can leave an edge word a few Hz outside the storable range and an
+    // offset saved there would be rejected on the next boot. Check each edge with the
+    // same arithmetic that saves the offset.
+    while (s_scan.start * CC1101_MIN_STEP_MHZ - getBaseFrequency() < MIN_OFFSET) s_scan.start++;
+    while (s_scan.end * CC1101_MIN_STEP_MHZ - getBaseFrequency() > MAX_OFFSET) s_scan.end--;
     s_scan.current = s_scan.start;
     s_scan.step = (int32_t)lroundf(step / CC1101_MIN_STEP_MHZ);
     if (s_scan.step < 1) s_scan.step = 1;
@@ -303,7 +308,7 @@ bool FrequencyManager::readAt(float frequency, tmeter_data &data)
 void FrequencyManager::record(Quality &quality, const tmeter_data &data)
 {
     quality.attempts++;
-    if (data.failure == ReadFailure::None && data.volume > 0)
+    if (data.failure == ReadFailure::None)
     {
         quality.successes++;
         quality.error += abs((int)data.freqest);
@@ -331,7 +336,7 @@ void FrequencyManager::stepAcquire()
             s_scan.expandOnMiss = false;
             s_scan.finerFallback = true;
             LOG_I("everblu_meter", "Local scan empty - starting wide acquisition");
-            startSweep(getBaseFrequency(), 0.150f, 0.010f);
+            startSweep(getBaseFrequency(), WIDE_SCAN_RANGE_MHZ, WIDE_SCAN_STEP_MHZ);
             reportPhase("Wide acquisition");
         }
         else if (s_scan.finerFallback)
@@ -347,7 +352,7 @@ void FrequencyManager::stepAcquire()
     }
     tmeter_data data{};
     if (!readAt(s_scan.current * CC1101_MIN_STEP_MHZ, data)) return;
-    if (data.failure == ReadFailure::None && data.volume > 0)
+    if (data.failure == ReadFailure::None)
     {
         s_scan.seed = s_scan.current;
         // Clip by whole steps rather than to the range bounds, so the frequency that

@@ -12,6 +12,8 @@ using the RADIAN protocol over 433 MHz with a CC1101 transceiver.
 # these are valid ESPHome usage, so disable just this rule for this file.
 # pyright: reportArgumentType=false
 
+import logging
+
 from esphome import pins
 import esphome.codegen as cg
 from esphome.components import (
@@ -28,9 +30,12 @@ from esphome.const import (
     CONF_ID,
     CONF_NUMBER,
     CONF_TIME_ID,
+    DEVICE_CLASS_BATTERY,
     DEVICE_CLASS_CONNECTIVITY,
+    DEVICE_CLASS_PROBLEM,
     DEVICE_CLASS_RUNNING,
     DEVICE_CLASS_SIGNAL_STRENGTH,
+    DEVICE_CLASS_TAMPER,
     DEVICE_CLASS_TIMESTAMP,
     STATE_CLASS_MEASUREMENT,
     STATE_CLASS_TOTAL_INCREASING,
@@ -40,6 +45,8 @@ from esphome.const import (
     Framework,
 )
 from esphome.core import CORE
+
+_LOGGER = logging.getLogger(__name__)
 
 DEPENDENCIES = ["time", "spi"]
 CODEOWNERS = ["@genestealer"]
@@ -102,6 +109,22 @@ CONF_NEXT_SLEEP_TIME = "next_sleep_time"
 CONF_METER_CLOCK_OFFSET = "meter_clock_offset"
 CONF_READING_SCHEDULE_SENSOR = "reading_schedule_sensor"
 CONF_READING_TIME_UTC_SENSOR = "reading_time_utc_sensor"
+# Alarms, leak, backflow and pulse value from the 0x40 reply (#197). The meter
+# ID goes out on meter_model_sensor, read the right way round.
+CONF_PULSE_VALUE = "pulse_value"
+CONF_LEAK_THRESHOLD = "leak_threshold"
+CONF_LEAK_DAYS = "leak_days"
+CONF_BACKFLOW_VOLUME = "backflow_volume"
+CONF_BATTERY_PAST_LIFE = "battery_past_life"
+CONF_LEAK = "leak"
+CONF_BACKFLOW = "backflow"
+CONF_BATTERY_ALARM = "battery_alarm"
+CONF_MAGNETIC_TAMPER_ALARM = "magnetic_tamper_alarm"
+CONF_REMOVAL_ALARM = "removal_alarm"
+CONF_STORED_REMOVAL_ALARM = "stored_removal_alarm"
+CONF_DETECTION_ALARM = "detection_alarm"
+CONF_MEMORY_ALARM = "memory_alarm"
+CONF_RADIO_WAKEUP_ALARM = "radio_wakeup_alarm"
 CONF_ACTIVE_READING = "active_reading"
 CONF_RADIO_CONNECTED = "radio_connected"
 CONF_TOTAL_ATTEMPTS = "total_attempts"
@@ -181,9 +204,59 @@ def validate_wakeup_duration(value):
 # Stop bits sent between bytes of the request: 3 (the default) or 2.
 validate_tx_stop_bits = cv.one_of(2, 3, int=True)
 
+# Binary sensors for flags of the meter's diagnostic word (0x40 reply bytes 22
+# and 23), keyed by YAML key: (bit, device class, entity category). Bit n of
+# byte 23 is bit 8 + n. The bits match RadianDiagnosticFlag in radian_parser.h;
+# their meanings are from docs/protocol/RADIAN_READ_PROTOCOL.md section 6.4.
+DIAGNOSTIC_FLAGS = {
+    CONF_LEAK: (7, DEVICE_CLASS_PROBLEM, None),
+    CONF_BACKFLOW: (15, DEVICE_CLASS_PROBLEM, None),
+    CONF_BATTERY_ALARM: (2, DEVICE_CLASS_PROBLEM, "diagnostic"),
+    CONF_MAGNETIC_TAMPER_ALARM: (8, DEVICE_CLASS_TAMPER, "diagnostic"),
+    CONF_REMOVAL_ALARM: (5, DEVICE_CLASS_TAMPER, "diagnostic"),
+    CONF_STORED_REMOVAL_ALARM: (3, DEVICE_CLASS_TAMPER, "diagnostic"),
+    CONF_DETECTION_ALARM: (4, DEVICE_CLASS_PROBLEM, "diagnostic"),
+    CONF_MEMORY_ALARM: (1, DEVICE_CLASS_PROBLEM, "diagnostic"),
+    CONF_RADIO_WAKEUP_ALARM: (0, DEVICE_CLASS_PROBLEM, "diagnostic"),
+}
+
+
+def _flag_schema(device_class, entity_category):
+    kwargs = {"device_class": device_class}
+    if entity_category is not None:
+        kwargs["entity_category"] = entity_category
+    return binary_sensor.binary_sensor_schema(**kwargs)
+
+
+# Any of these compiles the #197 sensor code in (USE_EVERBLU_REPLY_SENSORS), so a
+# config without them keeps its RAM.
+REPLY_SENSOR_KEYS = (
+    CONF_PULSE_VALUE,
+    CONF_LEAK_THRESHOLD,
+    CONF_LEAK_DAYS,
+    CONF_BACKFLOW_VOLUME,
+    CONF_BATTERY_PAST_LIFE,
+    *DIAGNOSTIC_FLAGS,
+)
+
+
 CONF_GDO0_PIN = "gdo0_pin"
 CONF_GDO2_PIN = "gdo2_pin"
 CONF_DISABLE_GDO2 = "disable_gdo2_fifo_management"
+
+
+def meter_code_check_value(year, serial):
+    """Check value of the printed meter code (docs/protocol/RADIAN_READ_PROTOCOL.md 2.1).
+
+    CRC-8 (polynomial 0x07, initial value 0, no reflection) over the year and the
+    two high bytes of the serial, XORed with the low byte of the serial.
+    """
+    crc = 0
+    for byte in (year, (serial >> 16) & 0xFF, (serial >> 8) & 0xFF):
+        crc ^= byte
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x07) & 0xFF if crc & 0x80 else (crc << 1) & 0xFF
+    return crc ^ (serial & 0xFF)
 
 
 def validate_meter_code(value):
@@ -192,12 +265,12 @@ def validate_meter_code(value):
     The code printed under the barcode has the format: YY-SSSSSSS-NNN
     Enter the value with dashes. The 3-digit suffix is optional.
       - First 2 digits : year (passed to the radio protocol as meter_year)
-      - Last 3 digits  : suffix / check digits (optional - ignored if present)
+      - Last 3 digits  : suffix / check digits (optional; a mismatch only warns)
       - Middle digits  : serial number (leading zeros accepted; parsed as integer)
 
     Examples:
-      label '16-0039185-107' -> meter_code: '16-0039185-107'  (with suffix)
-      label '16-0039185-107' -> meter_code: '16-0039185'      (without suffix)
+      label '99-1234567-174' -> meter_code: '99-1234567-174'  (with suffix)
+      label '99-1234567-174' -> meter_code: '99-1234567'      (without suffix)
     """
     if not isinstance(value, str):
         value = str(value)
@@ -208,13 +281,13 @@ def validate_meter_code(value):
         raise cv.Invalid(
             f"meter_code '{code}' is too short ({len(code)} characters). "
             "Expected dashed format: YY-SSSSSSS or YY-SSSSSSS-NNN with exactly 7-digit serial. "
-            "Examples: '20-0257750', '16-0039185-107'"
+            "Examples: '99-1234567', '99-1234567-174'"
         )
     parts = code.split("-")
     if len(parts) not in (2, 3):
         raise cv.Invalid(
             "meter_code must use dashed format: YY-SSSSSSS or YY-SSSSSSS-NNN. "
-            "Example: '19-0000101-800'"
+            "Example: '99-1234567-174'"
         )
     year_str = parts[0]
     serial_str = parts[1]
@@ -244,6 +317,15 @@ def validate_meter_code(value):
             f"Parsed serial {serial} exceeds the protocol maximum of 16777215 (3 bytes / 0xFFFFFF). "
             "Verify the code from your meter label is correct."
         )
+    # A wrong suffix was ignored before #246, so it warns rather than failing
+    # validation. The expected value is not printed: copying it in would hide a
+    # mistyped year or serial.
+    if suffix_str and int(suffix_str) != meter_code_check_value(year, serial):
+        _LOGGER.warning(
+            "meter_code '%s': check digits do not match year and serial: "
+            "check the code on the meter label",
+            code,
+        )
     return {"raw": code, "year": year, "serial": serial}
 
 
@@ -259,9 +341,8 @@ CONFIG_SCHEMA = (
             cv.Optional(CONF_METER_TYPE, default=METER_TYPE_WATER): cv.enum(
                 {METER_TYPE_WATER: False, METER_TYPE_GAS: True}
             ),
-            cv.Optional(CONF_GAS_VOLUME_DIVISOR, default=100): cv.int_range(
-                min=1, max=1000
-            ),
+            # Not set: the meter's pulse value gives the units. Set: an override.
+            cv.Optional(CONF_GAS_VOLUME_DIVISOR): cv.int_range(min=1, max=1000),
             cv.Optional(CONF_FREQUENCY, default=433.82): cv.float_range(
                 min=300.0, max=928.0
             ),
@@ -454,6 +535,36 @@ CONFIG_SCHEMA = (
                 icon="mdi:clock-outline",
                 entity_category="diagnostic",
             ),
+            # From the 0x40 reply (#197). Units of the leak threshold and
+            # backflow volume follow meter_type (see leak_threshold_defaults and
+            # backflow_volume_defaults).
+            cv.Optional(CONF_PULSE_VALUE): sensor.sensor_schema(
+                unit_of_measurement="L",
+                accuracy_decimals=4,
+                icon="mdi:numeric",
+                entity_category="diagnostic",
+            ),
+            cv.Optional(CONF_LEAK_THRESHOLD): sensor.sensor_schema(
+                icon="mdi:pipe-leak",
+                entity_category="diagnostic",
+            ),
+            cv.Optional(CONF_LEAK_DAYS): sensor.sensor_schema(
+                unit_of_measurement="d",
+                accuracy_decimals=0,
+                state_class=STATE_CLASS_MEASUREMENT,
+                icon="mdi:calendar-alert",
+            ),
+            cv.Optional(CONF_BACKFLOW_VOLUME): sensor.sensor_schema(
+                state_class=STATE_CLASS_TOTAL_INCREASING,
+            ),
+            cv.Optional(CONF_BATTERY_PAST_LIFE): binary_sensor.binary_sensor_schema(
+                device_class=DEVICE_CLASS_BATTERY,
+                entity_category="diagnostic",
+            ),
+            **{
+                cv.Optional(key): _flag_schema(device_class, entity_category)
+                for key, (_, device_class, entity_category) in DIAGNOSTIC_FLAGS.items()
+            },
             # Binary sensors
             cv.Optional(CONF_ACTIVE_READING): binary_sensor.binary_sensor_schema(
                 device_class=DEVICE_CLASS_RUNNING,
@@ -596,11 +707,27 @@ def volume_sensor_defaults(volume_cfg, meter_type):
     volume_cfg.setdefault("unit_of_measurement", "m³" if gas else "L")
     volume_cfg.setdefault("device_class", "gas" if gas else "water")
     volume_cfg.setdefault("icon", "mdi:gas-cylinder" if gas else "mdi:water")
-    # The gas volume is divided by gas_volume_divisor (up to 1000), so keep
-    # enough decimals to show a single count.
+    # The gas volume is in m³ (index x pulse weight / 1000, or index /
+    # gas_volume_divisor), so keep enough decimals to show a single litre.
     volume_cfg.setdefault("accuracy_decimals", 3 if gas else 0)
     volume_cfg.setdefault("state_class", STATE_CLASS_TOTAL_INCREASING)
     return volume_cfg
+
+
+def leak_threshold_defaults(threshold_cfg, meter_type):
+    """The leak threshold is in pulses per hour, published like the volume per hour."""
+    threshold_cfg = dict(threshold_cfg)
+    gas = meter_type == METER_TYPE_GAS
+    threshold_cfg.setdefault("unit_of_measurement", "m³/h" if gas else "L/h")
+    threshold_cfg.setdefault("accuracy_decimals", 3 if gas else 0)
+    return threshold_cfg
+
+
+def backflow_volume_defaults(backflow_cfg, meter_type):
+    """The backflow index is in pulses, published in the volume's units."""
+    backflow_cfg = dict(backflow_cfg)
+    backflow_cfg.setdefault("icon", "mdi:swap-horizontal")
+    return volume_sensor_defaults(backflow_cfg, meter_type)
 
 
 async def to_code(config):
@@ -633,7 +760,8 @@ async def to_code(config):
     cg.add(var.set_meter_year(meter_code["year"]))
     cg.add(var.set_meter_serial(meter_code["serial"]))
     cg.add(var.set_meter_type(config[CONF_METER_TYPE]))
-    cg.add(var.set_gas_volume_divisor(config[CONF_GAS_VOLUME_DIVISOR]))
+    if CONF_GAS_VOLUME_DIVISOR in config:
+        cg.add(var.set_gas_volume_divisor(config[CONF_GAS_VOLUME_DIVISOR]))
     cg.add(var.set_frequency(config[CONF_FREQUENCY]))
     cg.add(var.set_auto_scan(config[CONF_AUTO_SCAN]))
     cg.add(var.set_auto_scan_on_failure(config[CONF_AUTO_SCAN_ON_FAILURE]))
@@ -812,6 +940,39 @@ async def to_code(config):
     if CONF_RADIO_CONNECTED in config:
         sens = await binary_sensor.new_binary_sensor(config[CONF_RADIO_CONNECTED])
         cg.add(var.set_radio_connected_sensor(sens))
+
+    # From the 0x40 reply (#197)
+    if any(key in config for key in REPLY_SENSOR_KEYS):
+        cg.add_build_flag("-DUSE_EVERBLU_REPLY_SENSORS")
+
+    if (conf := config.get(CONF_PULSE_VALUE)) is not None:
+        sens = await sensor.new_sensor(conf)
+        cg.add(var.set_pulse_value_sensor(sens))
+
+    if (conf := config.get(CONF_LEAK_THRESHOLD)) is not None:
+        sens = await sensor.new_sensor(
+            leak_threshold_defaults(conf, config[CONF_METER_TYPE])
+        )
+        cg.add(var.set_leak_threshold_sensor(sens))
+
+    if (conf := config.get(CONF_LEAK_DAYS)) is not None:
+        sens = await sensor.new_sensor(conf)
+        cg.add(var.set_leak_days_sensor(sens))
+
+    if (conf := config.get(CONF_BACKFLOW_VOLUME)) is not None:
+        sens = await sensor.new_sensor(
+            backflow_volume_defaults(conf, config[CONF_METER_TYPE])
+        )
+        cg.add(var.set_backflow_volume_sensor(sens))
+
+    if (conf := config.get(CONF_BATTERY_PAST_LIFE)) is not None:
+        sens = await binary_sensor.new_binary_sensor(conf)
+        cg.add(var.set_battery_past_life_sensor(sens))
+
+    for key, (bit, _, _) in DIAGNOSTIC_FLAGS.items():
+        if (conf := config.get(key)) is not None:
+            sens = await binary_sensor.new_binary_sensor(conf)
+            cg.add(var.add_diagnostic_flag_sensor(bit, sens))
 
     if CONF_REQUEST_READING_BUTTON in config:
         btn = await button.new_button(config[CONF_REQUEST_READING_BUTTON])

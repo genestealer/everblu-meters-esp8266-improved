@@ -4,7 +4,7 @@ Applies to both the ESPHome component and the standalone MQTT firmware.
 
 ## Energy dashboard
 
-The volume sensor has device class `water` (litres) or `gas` (m³) and state class `total_increasing`, so Home Assistant accepts it as a source directly:
+The volume sensor (`Reading (Total)` in the MQTT build, or the name you gave `volume:` in ESPHome) has device class `water` (litres) or `gas` (m³) and state class `total_increasing`, so Home Assistant accepts it as a source directly:
 
 - Water: **Settings > Dashboards > Energy > Water consumption > Add water source**.
 - Gas: **Settings > Dashboards > Energy > Gas consumption > Add gas source**.

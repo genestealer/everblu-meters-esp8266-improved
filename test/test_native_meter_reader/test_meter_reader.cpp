@@ -314,6 +314,33 @@ void test_no_reply_failure_reports_the_no_response_message(void)
                              g_publisher.lastError().c_str());
 }
 
+void test_send_refused_ends_the_read_without_retries_or_a_scan(void)
+{
+    // A request the send allow-list refuses would be refused again on every
+    // retry and every scan step, so the read ends at once with the firmware-bug text.
+    g_config.maxRetries = 3;
+    g_config.autoScanOnFailure = true;
+    fakeRadio().responses.push_back(FakeRadio::failure(ReadFailure::SendRefused));
+
+    MeterReader reader = makeReader();
+    reader.triggerReading(false);
+    advanceAndLoop(reader, RETRY_DELAY_MS * 4);
+
+    TEST_ASSERT_EQUAL(1, (int)fakeRadio().calls.size());
+    TEST_ASSERT_FALSE(reader.isReadingInProgress());
+    TEST_ASSERT_FALSE(g_publisher.sawStatus("Auto frequency scan after failed reads"));
+    TEST_ASSERT_FALSE(g_publisher.sawStatus("Retry scheduled"));
+    TEST_ASSERT_EQUAL_STRING(read_failure_message(ReadFailure::SendRefused, false),
+                             g_publisher.lastError().c_str());
+    TEST_ASSERT_EQUAL_STRING(read_failure_message(ReadFailure::SendRefused, false),
+                             g_publisher.lastStatus().c_str());
+    TEST_ASSERT_EQUAL_STRING("Idle", g_publisher.lastRadioState().c_str());
+
+    unsigned long attempts = 0, successes = 0, failures = 0;
+    reader.getStatistics(attempts, successes, failures);
+    TEST_ASSERT_EQUAL_UINT32(1, failures);
+}
+
 void test_success_after_failures_clears_the_error(void)
 {
     g_config.maxRetries = 3;
@@ -337,10 +364,11 @@ void test_success_after_failures_clears_the_error(void)
     TEST_ASSERT_EQUAL_STRING("Retry scheduled", g_publisher.lastStatus().c_str());
 }
 
-void test_zero_volume_reading_counts_as_a_failure(void)
+void test_zero_volume_reading_is_a_valid_reading(void)
 {
-    // A frame that decodes to zero volume carries no usable index, so it must
-    // be treated as a failed attempt rather than published as a real reading.
+    // An index of 0 is a real reading: a new or reset meter (#196,
+    // RADIAN_READ_PROTOCOL.md section 10). Failures are marked by
+    // tmeter_data::failure alone.
     tmeter_data zeroVolume = FakeRadio::success();
     zeroVolume.volume = 0;
     g_config.maxRetries = 1;
@@ -349,8 +377,34 @@ void test_zero_volume_reading_counts_as_a_failure(void)
     MeterReader reader = makeReader();
     reader.triggerReading(false);
 
-    TEST_ASSERT_EQUAL(0, (int)g_publisher.readings.size());
-    TEST_ASSERT_EQUAL_STRING("Failed after max retries", g_publisher.lastStatus().c_str());
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readings.size());
+    TEST_ASSERT_EQUAL(0, g_publisher.readings[0].data.volume);
+    TEST_ASSERT_EQUAL_STRING("Reading successful", g_publisher.lastStatus().c_str());
+}
+
+void test_a_gas_divisor_that_disagrees_with_the_meter_is_logged_once(void)
+{
+    // gas_volume_divisor stays an override, but a meter whose pulse value says
+    // otherwise gets one warning, not one per read.
+    g_config.meterIsGas = true;
+    g_config.gasVolumeDivisor = 100;
+    tmeter_data reading = FakeRadio::success(81415);
+    reading.pulse_value = 4; // 1 L per pulse: the meter implies a divisor of 1000
+    reading.has_pulse_value = true;
+    fakeRadio().responses.push_back(reading);
+
+    std::string log;
+    NativeSerial::capture() = &log;
+    MeterReader reader = makeReader();
+    reader.triggerReading(false);
+    reader.triggerReading(false);
+    NativeSerial::capture() = nullptr;
+
+    TEST_ASSERT_EQUAL(2, (int)g_publisher.readings.size());
+    const std::string warning = "differs from the meter's pulse value";
+    const size_t first = log.find(warning);
+    TEST_ASSERT_TRUE_MESSAGE(first != std::string::npos, "no warning logged");
+    TEST_ASSERT_TRUE_MESSAGE(log.find(warning, first + 1) == std::string::npos, "warning logged more than once");
 }
 
 void test_read_counter_of_zero_is_a_valid_reading(void)
@@ -713,6 +767,42 @@ void test_scheduled_read_survives_a_cooldown_that_outlasts_the_minute(void)
     TEST_ASSERT_EQUAL(2, (int)fakeRadio().calls.size());
 }
 
+void test_scheduled_read_survives_a_read_retrying_through_the_minute(void)
+{
+    // A manual read was still retrying when the scheduled minute came and went. The
+    // guard on a read in progress returned before the occurrence was remembered, so
+    // the day's scheduled read was lost.
+    g_config.schedule = "Monday-Friday";
+    g_config.readHourUTC = 10;
+    g_config.readMinuteUTC = 0;
+    g_config.maxRetries = 2;
+    fakeRadio().responses.push_back(FakeRadio::failure(ReadFailure::NoReply));
+    fakeRadio().responses.push_back(FakeRadio::success());
+
+    MeterReader reader = makeReader();
+    g_time.setUtc(2025, 6, 10, 9, 59, 58); // Tuesday
+    reader.triggerReading(false);
+    TEST_ASSERT_TRUE(reader.isReadingInProgress());
+
+    // The scheduled minute is sampled while the retry is pending.
+    g_time.setUtc(2025, 6, 10, 10, 0, 30);
+    advanceAndLoop(reader, 1000);
+    TEST_ASSERT_EQUAL(1, (int)fakeRadio().calls.size());
+
+    // The retry reads the meter once the minute has gone.
+    g_time.setUtc(2025, 6, 10, 10, 1, 5);
+    advanceAndLoop(reader, RETRY_DELAY_MS);
+    TEST_ASSERT_EQUAL(2, (int)fakeRadio().calls.size());
+    TEST_ASSERT_FALSE(reader.isReadingInProgress());
+
+    // The owed scheduled read still runs, and only once.
+    g_time.setUtc(2025, 6, 10, 10, 1, 6);
+    advanceAndLoop(reader, 1000);
+    TEST_ASSERT_EQUAL(3, (int)fakeRadio().calls.size());
+    advanceAndLoop(reader, 1000);
+    TEST_ASSERT_EQUAL(3, (int)fakeRadio().calls.size());
+}
+
 void test_scheduled_read_is_not_owed_after_the_day_rolls_over(void)
 {
     // An occurrence deferred by a scan belongs to the day it was due on. If the
@@ -940,7 +1030,7 @@ void test_auto_scan_on_failure_is_rearmed_by_the_next_scheduled_read(void)
 void test_auto_scan_on_failure_escalates_to_a_full_sweep(void)
 {
     // Crystal drift can exceed the narrow +-20 kHz recovery window. When that
-    // window sweeps clean, the reader must widen to the full +-150 kHz sweep
+    // window sweeps clean, the reader must widen to the full +-200 kHz sweep
     // rather than leave the meter unreachable until a manual Deep Scan.
     g_config.maxRetries = 1;
     g_config.autoScanOnFailure = true;
@@ -958,6 +1048,21 @@ void test_auto_scan_on_failure_escalates_to_a_full_sweep(void)
     // What matters here is that it is beyond the narrow window's +-20 kHz reach.
     TEST_ASSERT_TRUE(FrequencyManager::getOffset() > 0.020f);
     TEST_ASSERT_FLOAT_WITHIN(0.011f, 0.060f, FrequencyManager::getOffset());
+}
+
+void test_deep_scan_button_searches_the_whole_storable_range(void)
+{
+    // The Deep Scan button (and the startup scan) passes its own range, so it must
+    // reach a meter that the stored offset limit allows but +-150 kHz did not (#233).
+    g_config.frequency = 433.82f;
+    fakeRadio().carrierFrequency = 433.82f + 0.180f;
+
+    MeterReader reader = makeReader();
+    reader.performFrequencyScan(true);
+    drainFrequencyScan(reader);
+
+    TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found);
+    TEST_ASSERT_FLOAT_WITHIN(0.011f, 0.180f, reader.getFrequencyOffset());
 }
 
 void test_auto_scan_on_failure_does_not_escalate_after_a_cancel(void)
@@ -1320,10 +1425,10 @@ void test_read_without_history_still_publishes_to_clear_the_sensor(void)
     TEST_ASSERT_FALSE(g_publisher.historyAvailableFlags[0]);
 }
 
-void test_misconfigured_gas_volume_divisor_falls_back_without_failing_the_read(void)
+void test_unset_gas_volume_divisor_does_not_fail_the_read(void)
 {
-    // getGasVolumeDivisor() <= 0 is only used to pick a fallback divisor for the
-    // human-readable log line; the read itself must still succeed and publish.
+    // A gas divisor of 0 means not configured: the units come from the meter's
+    // pulse value (or a divisor of 100 without one). The read must still publish.
     g_config.meterIsGas = true;
     g_config.gasVolumeDivisor = 0;
     fakeRadio().responses.push_back(FakeRadio::success(500));
@@ -1590,6 +1695,124 @@ void test_a_confirmation_read_stands_in_for_the_scheduled_read_it_held_up(void)
     TEST_ASSERT_EQUAL(1, (int)g_publisher.readings.size());
 }
 
+void test_a_confirmation_read_after_a_manual_scan_is_not_the_scheduled_read(void)
+{
+    // The day's scheduled read succeeded and aligned the read time. A later Deep
+    // Scan that moves the offset takes a confirmation read, which is not the
+    // scheduled read and must not align the read time again.
+    g_config.schedule = "Monday-Friday";
+    g_config.readHourUTC = 10;
+    g_config.readMinuteUTC = 0;
+    g_config.frequency = 433.82f;
+    g_config.autoAlign = true;
+    fakeRadio().carrierFrequency = 433.82f;
+
+    MeterReader reader = makeReader();
+    g_time.setUtc(2025, 6, 10, 10, 0, 0);
+    nativeClockAdvance(1000);
+    reader.loop();
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readings.size());
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readingTimes.size());
+
+    fakeRadio().carrierFrequency = 433.88f; // The meter drifts; the Deep Scan finds it
+    g_time.setUtc(2025, 6, 10, 11, 0, 0);
+    reader.performFrequencyScan(true);
+    drainFrequencyScan(reader);
+
+    TEST_ASSERT_TRUE(g_publisher.sawStatus("Confirming new calibration"));
+    TEST_ASSERT_EQUAL(2, (int)g_publisher.readings.size());
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readingTimes.size());
+}
+
+void test_a_confirmation_read_after_a_failed_scheduled_read_still_aligns(void)
+{
+    // The scheduled read failed, so its recovery scan's confirmation read is that
+    // scheduled read and aligns the read time when it succeeds.
+    g_config.schedule = "Monday-Friday";
+    g_config.readHourUTC = 10;
+    g_config.readMinuteUTC = 0;
+    g_config.maxRetries = 1;
+    g_config.autoScanOnFailure = true;
+    g_config.retryCooldownMs = 3600000;
+    g_config.frequency = 433.82f;
+    g_config.autoAlign = true;
+    fakeRadio().carrierFrequency = 433.88f; // Off the configured base, so only the scan reaches it
+
+    MeterReader reader = makeReader();
+    g_time.setUtc(2025, 6, 10, 10, 0, 0);
+    nativeClockAdvance(1000);
+    reader.loop();
+    TEST_ASSERT_EQUAL(0, (int)g_publisher.readings.size());
+    TEST_ASSERT_TRUE(reader.isScanInProgress());
+
+    drainFrequencyScan(reader);
+    TEST_ASSERT_TRUE(g_publisher.sawStatus("Confirming new calibration"));
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readings.size());
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readingTimes.size());
+    TEST_ASSERT_EQUAL_STRING("08:00", g_publisher.readingTimes.back().c_str());
+}
+
+void test_a_manual_scan_after_a_failed_scheduled_read_does_not_align(void)
+{
+    // #261: the scheduled read failed and no recovery scan ran, so it never finished.
+    // Hours later a Deep Scan moves the offset. Its confirmation read is not the
+    // scheduled read and must not align the read time.
+    g_config.schedule = "Monday-Friday";
+    g_config.readHourUTC = 10;
+    g_config.readMinuteUTC = 0;
+    g_config.maxRetries = 1;
+    g_config.autoScanOnFailure = false;
+    g_config.retryCooldownMs = 3600000;
+    g_config.frequency = 433.82f;
+    g_config.autoAlign = true;
+    fakeRadio().carrierFrequency = 433.88f; // Off the configured base, so only the scan reaches it
+
+    MeterReader reader = makeReader();
+    g_time.setUtc(2025, 6, 10, 10, 0, 0);
+    nativeClockAdvance(1000);
+    reader.loop();
+    TEST_ASSERT_EQUAL(0, (int)g_publisher.readings.size());
+    TEST_ASSERT_FALSE(reader.isScanInProgress());
+
+    g_time.setUtc(2025, 6, 10, 13, 0, 0);
+    reader.performFrequencyScan(true);
+    drainFrequencyScan(reader);
+
+    TEST_ASSERT_TRUE(g_publisher.sawStatus("Confirming new calibration"));
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readings.size());
+    TEST_ASSERT_EQUAL(0, (int)g_publisher.readingTimes.size());
+}
+
+void test_a_manual_scan_after_a_stopped_scheduled_read_does_not_align(void)
+{
+    // #261: Stop during the scheduled read's retries leaves it unfinished, like a failure.
+    g_config.schedule = "Monday-Friday";
+    g_config.readHourUTC = 10;
+    g_config.readMinuteUTC = 0;
+    g_config.maxRetries = 3;
+    g_config.autoScanOnFailure = true;
+    g_config.retryCooldownMs = 3600000;
+    g_config.frequency = 433.82f;
+    g_config.autoAlign = true;
+    fakeRadio().carrierFrequency = 433.88f;
+
+    MeterReader reader = makeReader();
+    g_time.setUtc(2025, 6, 10, 10, 0, 0);
+    nativeClockAdvance(1000);
+    reader.loop();
+    TEST_ASSERT_TRUE(reader.isReadingInProgress());
+    reader.stopReading();
+    TEST_ASSERT_FALSE(reader.isReadingInProgress());
+
+    g_time.setUtc(2025, 6, 10, 13, 0, 0);
+    reader.performFrequencyScan(true);
+    drainFrequencyScan(reader);
+
+    TEST_ASSERT_TRUE(g_publisher.sawStatus("Confirming new calibration"));
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readings.size());
+    TEST_ASSERT_EQUAL(0, (int)g_publisher.readingTimes.size());
+}
+
 void test_manual_reads_rearm_the_recovery_scan_when_scheduled_readings_are_off(void)
 {
     // Each scheduled reading arms one fresh recovery scan. With scheduled readings
@@ -1829,6 +2052,66 @@ void test_auto_align_keeps_the_read_time_when_the_wake_window_is_empty(void)
 
     TEST_ASSERT_EQUAL(1, (int)g_publisher.readings.size());
     TEST_ASSERT_TRUE(g_publisher.readingTimes.empty());
+    // Equal hours are not the wrong way round (#247): the window is still worked out.
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.wakeWindows.size());
+}
+
+void test_wake_hours_the_wrong_way_round_are_not_used_for_scheduling(void)
+{
+    // Opening after closing breaks protocol 6.1 (#247). The reading still counts,
+    // but those hours must not move the read time or replace the wake window.
+    g_config.schedule = "Monday-Friday";
+    g_config.readHourUTC = 10;
+    g_config.readMinuteUTC = 0;
+    g_config.autoAlign = true;
+    fakeRadio().responses.push_back(FakeRadio::success()); // wake hours 8 to 18
+
+    MeterReader reader = makeReader();
+    g_time.setUtc(2025, 6, 10, 10, 0, 0);
+    nativeClockAdvance(1000);
+    reader.loop();
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readings.size());
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readingTimes.size());
+    TEST_ASSERT_EQUAL_STRING("08:00", g_publisher.readingTimes.back().c_str());
+
+    // The next day's read, now at 08:00, gets the hours the wrong way round.
+    tmeter_data reply = FakeRadio::success();
+    reply.time_start = 18;
+    reply.time_end = 6;
+    fakeRadio().responses.push_back(reply);
+    g_time.setUtc(2025, 6, 11, 8, 0, 0);
+    nativeClockAdvance(86400000UL);
+    reader.loop();
+
+    TEST_ASSERT_EQUAL(2, (int)g_publisher.readings.size());
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readingTimes.size()); // not aligned again
+    // Day 1's window, sent again by the Next Wake refresh and still pointing ahead.
+    TEST_ASSERT_EQUAL(2, (int)g_publisher.wakeWindows.size());
+    TEST_ASSERT_TRUE(g_publisher.wakeWindows.back().nextWakeUtc > g_time.getCurrentTime());
+    TEST_ASSERT_EQUAL(8 * 60, g_publisher.wakeWindows.back().window.wakeLocalMinute);
+    TEST_ASSERT_EQUAL(18 * 60, g_publisher.wakeWindows.back().window.sleepLocalMinute);
+}
+
+void test_wake_hours_the_wrong_way_round_on_the_first_read_give_no_window(void)
+{
+    // With no earlier window there is nothing to keep: no window and no alignment.
+    g_config.schedule = "Monday-Friday";
+    g_config.readHourUTC = 10;
+    g_config.readMinuteUTC = 0;
+    g_config.autoAlign = true;
+    tmeter_data reply = FakeRadio::success();
+    reply.time_start = 18;
+    reply.time_end = 6;
+    fakeRadio().responses.push_back(reply);
+
+    MeterReader reader = makeReader();
+    g_time.setUtc(2025, 6, 10, 10, 0, 0);
+    nativeClockAdvance(1000);
+    reader.loop();
+
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readings.size());
+    TEST_ASSERT_TRUE(g_publisher.readingTimes.empty());
+    TEST_ASSERT_TRUE(g_publisher.wakeWindows.empty());
 }
 
 void test_a_scan_requested_while_retries_are_pending_is_ignored(void)

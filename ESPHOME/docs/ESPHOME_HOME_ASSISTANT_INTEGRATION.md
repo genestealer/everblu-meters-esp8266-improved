@@ -7,11 +7,11 @@ This guide explains how to access meter data in Home Assistant and set up reliab
 The ESPHome component publishes meter data through two primary sensors:
 
 - **`volume`** sensor: Current meter reading (numeric value)
-- **`history`** text sensor: JSON containing historical data
+- **`history_json`** text sensor: JSON containing historical data
 
 ## Accessing Historical Data
 
-The `history` text sensor contains a JSON object with monthly usage:
+The `history_json` text sensor contains a JSON object with monthly usage:
 
 ```json
 {
@@ -23,18 +23,19 @@ The `history` text sensor contains a JSON object with monthly usage:
 
 `monthly_usage` holds the month-over-month consumption deltas, oldest to newest.
 
-> [!IMPORTANT]
-> **Changed in this release: the cumulative `history` array was removed.** Home
+> [!NOTE]
+> **Since v3.6.0 there is no cumulative `history` array.** Home
 > Assistant rejects entity states longer than 255 characters and renders the
 > entity as `unknown`; 13 seven-digit cumulative readings exceeded that limit
 > ([#67](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/67)).
-> Templates that read `history.history[...]` need updating, as shown below. The
+> Templates that read `history.history[...]` need updating, as shown below and in
+> [Upgrading](UPGRADING.md#v360). The
 > full cumulative series is still available in the MQTT (standalone) build, where
 > history is published as an attribute rather than a state.
 
 ### Creating Template Sensors from History
 
-You can extract specific values in Home Assistant's `configuration.yaml`:
+You can extract specific values in Home Assistant's `configuration.yaml`. The history values are in the meter's own units (pulses), which are litres on a water meter at 1 L per pulse. On any other meter, scale `monthly_usage` and `current_month_usage` by the litres per pulse before using them as litres:
 
 ```yaml
 template:
@@ -65,6 +66,8 @@ template:
           {{ (volume - (history.current_month_usage | float(0))) | round(0) if history and (history.months_available | int(0)) > 0 else 0 }}
         # The empty document published at boot has months_available 0; without
         # this the sensor would show the whole meter volume as last month's total.
+        # The history is in pulses: on a meter not at 1 L per pulse, multiply
+        # current_month_usage by its litres per pulse first.
         availability: >
           {{ states('sensor.everblu_meter_history') not in ['unavailable', 'unknown', 'none']
              and states('sensor.everblu_meter_volume') not in ['unavailable', 'unknown', 'none']
@@ -321,7 +324,7 @@ For gas meters, replace:
 - `unit_of_measurement: "L"` → `unit_of_measurement: "m³"`
 - `device_class: water` → `device_class: gas`
 
-The `volume` sensor is already in m³: it divides the meter's index by `gas_volume_divisor` (100 unless you set it). The `history` JSON is not divided. `monthly_usage` and `current_month_usage` stay in the meter's own units, so divide them by the same divisor in the history templates. For example, Last Month Total with the default divisor:
+The `volume` sensor is already in m³: the meter's index times the pulse weight the meter reports, or the index divided by `gas_volume_divisor` if you set one. The `history` JSON is not converted. `monthly_usage` and `current_month_usage` stay in the meter's own units (pulses), so divide them in the history templates by your `gas_volume_divisor`, or by the divisor the pulse value implies: 100 for 10 L per pulse (`Pulse value (code)` 5 or 16 in the log) and 1000 for 1 L per pulse (4 or 15). For example, Last Month Total for a meter at 10 L per pulse:
 
 ```yaml
 template:

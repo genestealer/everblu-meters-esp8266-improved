@@ -10,32 +10,34 @@ This implementation extracts these 13 monthly historical readings and publishes 
 
 ### Meter Payload
 
-The historical data is located in the meter's response payload at bytes [66-117]:
+The historical data is located in the meter's response payload at bytes [70-121]:
 
 - **13 consecutive uint32_t values** (4 bytes each, LSB first)
 - Each value represents the **total cumulative volume** at the end of that month
 - Index 0 = oldest month (13 months ago)
 - Index 12 = most recent complete month
+- A value of 0 is a month the meter did not record, for example before the module was fitted. Those months are skipped: `history` lists the recorded months only and `months_available` counts them, so a module fitted less than 13 months ago still publishes the months it has
+- The values are in the meter's own units (pulses). That is litres on a meter at 1 L per pulse, like every meter in the test captures. The volume sensor is scaled by the meter's pulse value; the history is not
 
 ### Example from Real Meter Data
 
 ```
 Current reading: 721,390 liters (October 30, 2025)
 
-Historical readings (bytes 66-117):
-[66-69]:   583,606 liters  (End of Sept 2024)
-[70-73]:   590,305 liters  (End of Oct 2024)
-[74-77]:   597,686 liters  (End of Nov 2024)
-[78-81]:   605,696 liters  (End of Dec 2024)
-[82-85]:   614,107 liters  (End of Jan 2025)
-[86-89]:   621,401 liters  (End of Feb 2025)
-[90-93]:   629,195 liters  (End of Mar 2025)
-[94-97]:   639,030 liters  (End of Apr 2025)
-[98-101]:  652,789 liters  (End of May 2025)
-[102-105]: 667,441 liters  (End of Jun 2025)
-[106-109]: 684,214 liters  (End of Jul 2025)
-[110-113]: 700,917 liters  (End of Aug 2025)
-[114-117]: 713,744 liters  (End of Sept 2025)
+Historical readings (bytes 70-121):
+[70-73]:   583,606 liters  (End of Sept 2024)
+[74-77]:   590,305 liters  (End of Oct 2024)
+[78-81]:   597,686 liters  (End of Nov 2024)
+[82-85]:   605,696 liters  (End of Dec 2024)
+[86-89]:   614,107 liters  (End of Jan 2025)
+[90-93]:   621,401 liters  (End of Feb 2025)
+[94-97]:   629,195 liters  (End of Mar 2025)
+[98-101]:  639,030 liters  (End of Apr 2025)
+[102-105]: 652,789 liters  (End of May 2025)
+[106-109]: 667,441 liters  (End of Jun 2025)
+[110-113]: 684,214 liters  (End of Jul 2025)
+[114-117]: 700,917 liters  (End of Aug 2025)
+[118-121]: 713,744 liters  (End of Sept 2025)
 ```
 
 ## Home Assistant Integration
@@ -102,8 +104,8 @@ Navigate to **Developer Tools > States** and find the `sensor.water_meter_value`
 Access historical data in automations and templates:
 
 ```yaml
-# Get the most recent monthly boundary reading
-{{ state_attr('sensor.water_meter_value', 'history')[12] }}
+# Get the most recent recorded monthly boundary reading
+{{ state_attr('sensor.water_meter_value', 'history')[-1] }}
 
 # Get current month's usage so far
 {{ state_attr('sensor.water_meter_value', 'current_month_usage') }}
@@ -154,7 +156,7 @@ template:
 
 #### 4. Graph Historical Data
 
-Use ApexCharts or similar to visualize the 13-month history:
+Use ApexCharts or similar to visualize the 13-month history. Months the meter did not record are left out of the arrays, so on a module fitted less than 13 months ago the series is shorter. After a missing month in the middle the older bars are dated one month late:
 
 ```yaml
 type: custom:apexcharts-card
@@ -199,20 +201,16 @@ struct tmeter_data {
 
 ### Data Extraction (`src/cc1101.cpp`)
 
-The `parse_meter_report()` function extracts historical data from bytes [66-117] of the decoded meter payload:
+The `parse_meter_report()` function extracts historical data from bytes [70-121] of the decoded meter payload:
 
 ```cpp
-// Extract 13 months of historical volume data if buffer is large enough
-if (size >= 118) {
-  data.history_available = true;
-  for (int i = 0; i < 13; i++) {
-    int offset = 66 + (i * 4);
-
-    data.history[i] = ((uint32_t)decoded_buffer[offset]) |
-
-                      ((uint32_t)decoded_buffer[offset + 1] << 8) |
-                      ((uint32_t)decoded_buffer[offset + 2] << 16) |
-                      ((uint32_t)decoded_buffer[offset + 3] << 24);
+// History needs at least 12 monthly indexes (RADIAN_40_HISTORY_MIN_SIZE = 70 + 12 * 4 = 118 bytes).
+// A full 124-byte reply carries all 13.
+if (size >= RADIAN_40_HISTORY_MIN_SIZE) {
+  // Reads every complete 4-byte index from byte 70, oldest first: 12 or 13 months
+  int num_values = radian_parse_monthly_history(decoded_buffer, size, data.history);
+  if (num_values > 0) {
+    data.history_available = true;
   }
 }
 ```
@@ -221,10 +219,10 @@ if (size >= 118) {
 
 After publishing the main liters value, the code constructs and publishes a JSON attributes message containing:
 
-- `history`: Array of 13 historical volume readings
+- `history`: Array of the recorded monthly readings (up to 13)
 - `monthly_usage`: Calculated consumption for each month (difference between consecutive readings)
 - `current_month_usage`: Usage in the current partial month
-- `months_available`: Always 13
+- `months_available`: Number of recorded months (up to 13)
 
 ## Limitations and Notes
 
@@ -296,8 +294,8 @@ However, these enhanced features require **proprietary Itron commands** that are
 
 If the historical values don't make sense:
 
-1. Verify `history[12]` matches your reading from ~30 days ago
-2. Check that `current_month_usage` = `current_liters - history[12]`
+1. Verify `history[-1]` (the newest recorded month) matches your reading from ~30 days ago
+2. Check that `current_month_usage` = `current_liters - history[-1]` (on a water meter at 1 L per pulse; the history is always in pulses, while the liters topic is scaled)
 3. Ensure monthly_usage calculations are sequential increases (no decreases unless meter was replaced/reset)
 
 ### JSON Buffer Overflow
@@ -310,7 +308,7 @@ Potential improvements for future versions:
 
 1. **Date Estimation**: Use the system date when each reading occurs to estimate historical month labels
 2. **Persistent Storage**: Store historical readings in EEPROM/SPIFFS to detect when months roll over
-3. **Change Detection**: Detect when `history[12]` changes (new month boundary) and log/publish an event
+3. **Change Detection**: Detect when `history[-1]` changes (new month boundary) and log/publish an event
 4. **Statistics Integration**: Integrate with Home Assistant's long-term statistics for better historical graphing
 5. **Enhanced Protocol**: Reverse engineer the proprietary Itron protocol to get actual timestamps and all 181 intervals
 
@@ -318,5 +316,5 @@ Potential improvements for future versions:
 
 - **RADIAN Protocol**: Itron proprietary, basis for Wireless M-Bus EN 13757-4 Mode F
 - **Meter Model**: Itron EverBlu Cyble Enhanced (e.g., 2020-0123456)
-- **Payload Bytes**: [66-117] contain 13 × uint32_t historical volumes (LSB first)
+- **Payload Bytes**: [70-121] contain 13 × uint32_t historical volumes (LSB first)
 - **Home Assistant MQTT Discovery**: [MQTT Sensor Documentation](https://www.home-assistant.io/integrations/sensor.mqtt/)

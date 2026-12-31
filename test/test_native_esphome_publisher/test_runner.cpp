@@ -10,7 +10,7 @@ void esphomePublisherTearDown();
 
 void test_pub_reading_populates_every_sensor(void);
 void test_pub_volume_uses_the_gas_divisor_per_meter(void);
-void test_pub_reading_publishes_unreported_battery_as_unknown(void);
+void test_pub_volume_follows_the_meters_pulse_value(void);
 void test_pub_reading_publishes_each_sensor_once(void);
 void test_pub_reading_formats_wake_window_with_leading_zeros(void);
 void test_pub_reading_omits_empty_meter_clock_and_model(void);
@@ -20,6 +20,9 @@ void test_pub_wake_window_publishes_all_corrected_sensors(void);
 void test_pub_wake_window_without_esp_time_publishes_local_times_only(void);
 void test_pub_wake_window_without_meter_clock_omits_the_offset(void);
 void test_pub_reading_without_sensors_is_safe(void);
+void test_pub_reply_status_sensors_are_published(void);
+void test_pub_reply_status_follows_the_volume_units(void);
+void test_pub_reply_status_omits_what_was_not_decoded(void);
 void test_pub_lqi_percentage_matches_the_shared_helper(void);
 void test_pub_lqi_percentage_masks_the_crc_ok_bit(void);
 void test_pub_rssi_percentage_matches_the_shared_helper(void);
@@ -56,7 +59,7 @@ int main(int, char **)
 
     RUN_TEST(test_pub_reading_populates_every_sensor);
     RUN_TEST(test_pub_volume_uses_the_gas_divisor_per_meter);
-    RUN_TEST(test_pub_reading_publishes_unreported_battery_as_unknown);
+    RUN_TEST(test_pub_volume_follows_the_meters_pulse_value);
     RUN_TEST(test_pub_reading_publishes_each_sensor_once);
     RUN_TEST(test_pub_reading_formats_wake_window_with_leading_zeros);
     RUN_TEST(test_pub_reading_omits_empty_meter_clock_and_model);
@@ -66,6 +69,9 @@ int main(int, char **)
     RUN_TEST(test_pub_wake_window_without_esp_time_publishes_local_times_only);
     RUN_TEST(test_pub_wake_window_without_meter_clock_omits_the_offset);
     RUN_TEST(test_pub_reading_without_sensors_is_safe);
+    RUN_TEST(test_pub_reply_status_sensors_are_published);
+    RUN_TEST(test_pub_reply_status_follows_the_volume_units);
+    RUN_TEST(test_pub_reply_status_omits_what_was_not_decoded);
 
     RUN_TEST(test_pub_lqi_percentage_matches_the_shared_helper);
     RUN_TEST(test_pub_lqi_percentage_masks_the_crc_ok_bit);

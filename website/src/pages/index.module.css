@@ -1,0 +1,71 @@
+.hero {
+  padding: 4rem 0 3rem;
+  text-align: center;
+  background-color: #134c76;
+  color: #ffffff;
+}
+
+[data-theme='dark'] .hero {
+  background-color: #0d3553;
+}
+
+.hero a:not(:global(.button)) {
+  color: #ffffff;
+  text-decoration: underline;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  justify-content: center;
+  margin-top: 1.5rem;
+}
+
+/* Long button labels wrap on narrow phones instead of widening the page. */
+.buttons :global(.button) {
+  white-space: normal;
+}
+
+.check {
+  margin-top: 1.5rem;
+  margin-bottom: 0;
+}
+
+.section {
+  padding: 3rem 0;
+}
+
+.shaded {
+  background-color: var(--ifm-color-emphasis-100);
+}
+
+.photo {
+  display: block;
+  width: 100%;
+  max-width: 32rem;
+  margin: 0 auto;
+  border-radius: 8px;
+}
+
+.card {
+  height: 100%;
+}
+
+.more {
+  margin-top: 1.5rem;
+}
+
+.steps li {
+  margin-bottom: 0.5rem;
+}
+
+@media screen and (max-width: 996px) {
+  .hero {
+    padding: 2.5rem 1rem;
+  }
+
+  .photo {
+    margin-top: 1.5rem;
+  }
+}

@@ -16,7 +16,7 @@ Enable CC1101 debug logs in your local firmware config.
 
 ```yaml
 everblu_meter:
-  - id: water_meter
+  - id: !extend water_meter   # your meter's id; in your own YAML, add the key to that meter
     debug_cc1101: true
 ```
 
@@ -117,9 +117,10 @@ python scripts/extract-meter-fixture.py --input scan.log --scan-output test/fixt
 
 The host tests build a simulated meter from every curve in that folder and run
 the firmware's deep and recovery scans against it, including a meter that has
-drifted up to 95 kHz since its last read. A band that drifts out of reach of
-both the local sweep (20 kHz either side of the last tuning) and the wide one
-(base +/- 150 kHz) is not found; the test checks the scan then says so and
+drifted up to 95 kHz since its last read and one whose calibration was lost
+while it sat near the edge of the storable range (#233). A band that drifts
+beyond the wide sweep (base +/- 200 kHz, the whole range an offset can be
+saved in) is not found; the test checks the scan then says so and
 keeps the old tuning. If the log also holds decoded frames, the extractor only
 adds them with `--append`. See
 [test/fixtures/scan_curves/README.md](../test/fixtures/scan_curves/README.md).
@@ -138,7 +139,7 @@ pio test -e native_esphome -v
 pio test -e native_cc1101 -v
 ```
 
-(plus the `native_cc1101_debug` and `native_cc1101_legacy` variants, for coverage).
+(plus the `native_cc1101_debug`, `native_cc1101_esp32` and `native_cc1101_legacy` variants, for coverage).
 
 A second job in the same workflow runs `pio test -e native_asan -v`: the
 `native` suites under AddressSanitizer and UBSan. The extractor's own tests

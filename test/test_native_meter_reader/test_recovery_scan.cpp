@@ -8,7 +8,7 @@ namespace
     constexpr float BASE = 433.82f;
     constexpr float STEP = 26.0f / 65536.0f;
 
-    tmeter_data readMeter() { return get_meter_data_for_meter(20, 257750); }
+    tmeter_data readMeter() { return get_meter_data_for_meter(21, 1234567); }
 
     void startWithStoredOffset(float offset)
     {
@@ -94,17 +94,24 @@ namespace
     // One stray decode at the first frequency asked, then only near g_carrier.
     tmeter_data readOneStrayThenCarrier()
     {
-        get_meter_data_for_meter(20, 257750); // record the call
+        get_meter_data_for_meter(21, 1234567); // record the call
         if (fakeRadio().calls.size() == 1) return FakeRadio::success();
         return fabsf(fakeRadio().lastInitFrequency() - g_carrier) < 0.001f ? FakeRadio::success()
                                                                           : FakeRadio::failure(ReadFailure::NoReply);
     }
 
-    // Frames that pass every check except carrying a volume count as no answer.
-    tmeter_data readVolumeless()
+    // An index of 0 is a reading (#196), so such a reply is an answer like any other.
+    tmeter_data readZeroIndex()
     {
-        get_meter_data_for_meter(20, 257750);
+        get_meter_data_for_meter(21, 1234567);
         return fakeRadio().calls.size() == 1 ? FakeRadio::success() : FakeRadio::success(0);
+    }
+
+    // Every reply carries index 0, so acquisition itself meets one first.
+    tmeter_data readOnlyZeroIndex()
+    {
+        get_meter_data_for_meter(21, 1234567);
+        return FakeRadio::success(0);
     }
 }
 
@@ -121,13 +128,22 @@ void test_recovery_scan_resumes_outward_after_a_false_start()
     TEST_ASSERT_FLOAT_WITHIN(0.001f, g_carrier, FrequencyManager::getTunedFrequency());
 }
 
-void test_recovery_scan_ignores_replies_without_a_volume()
+void test_recovery_scan_counts_a_reply_with_index_zero_as_an_answer()
 {
     startWithStoredOffset(0.012f);
-    FrequencyManager::setMeterReadCallback(readVolumeless);
+    FrequencyManager::setMeterReadCallback(readZeroIndex);
 
     runRecoveryScan();
 
-    TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::NotFound);
-    TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.012f, FrequencyManager::getOffset());
+    TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found);
+}
+
+void test_recovery_scan_acquires_on_a_reply_with_index_zero()
+{
+    startWithStoredOffset(0.012f);
+    FrequencyManager::setMeterReadCallback(readOnlyZeroIndex);
+
+    runRecoveryScan();
+
+    TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found);
 }

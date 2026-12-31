@@ -1,0 +1,46 @@
+# Git packages smoke test: the route docs/getting-started/esphome.md gives
+# beginners, with the board and meter packages and the component all fetched
+# from GitHub.
+#
+# Defaults to upstream main. CI overrides both git_url and git_ref with the
+# current repository and branch (see test.esp8266-git.yaml for how), and the
+# meter package's everblu_url and everblu_ref follow them, so the component
+# comes from the same branch as the packages.
+#
+# Fetches over GitHub, so it tests the LAST PUSHED commit of the branch and is
+# skipped on pull requests. The example-configs job checks the same packages
+# from the checkout on pull requests.
+
+esphome:
+  name: ci-esp8266-packages-git
+  min_version: 2026.1.0
+
+esp8266:
+  board: d1_mini
+
+logger:
+
+api:
+
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: CI-WIFI
+  password: CI-PASSWORD
+
+substitutions:
+  git_ref: main
+  git_url: https://github.com/genestealer/everblu-meters-esp8266-improved
+  everblu_url: ${git_url}
+  everblu_ref: ${git_ref}
+  meter_code: "21-1234567-180"
+
+packages:
+  everblu:
+    url: ${git_url}
+    ref: ${git_ref}
+    refresh: 0s
+    files:
+      - ESPHOME/packages/d1-mini.yaml
+      - ESPHOME/packages/water-meter.yaml

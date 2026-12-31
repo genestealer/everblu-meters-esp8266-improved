@@ -64,6 +64,7 @@ public:
      * @param publisher Data publisher
      */
     MeterReader(IConfigProvider *config, ITimeProvider *timeProvider, IDataPublisher *publisher);
+    ~MeterReader();
 
     /**
      * @brief Initialize meter reader and subsystems
@@ -150,8 +151,10 @@ public:
     /**
      * @brief Check if CC1101 radio initialized successfully
      * @return true if radio is connected and initialized
+     *
+     * Every meter shares the one radio, so this is the latest result from any of them.
      */
-    bool isRadioConnected() const { return m_radioConnected; }
+    bool isRadioConnected() const { return s_radioConnected; }
 
     /**
      * @brief Scheduled read time currently in use, in UTC
@@ -173,8 +176,20 @@ public:
      */
     void setHAConnected(bool connected);
 
+    /**
+     * @brief Republish the radio state, status, error and Active Reading (ESPHome reconnect)
+     *
+     * A scan or a read can already be running when Home Assistant reconnects, so that
+     * is reported rather than Idle and Ready. A radio that failed keeps "unavailable".
+     */
+    void publishReconnectState();
+
 private:
     static MeterReader *s_active_reader;
+    static bool s_radioConnected; // CC1101 initialisation result, shared like the radio itself
+    static int s_readersReading;  // Meters with a read sequence holding the shared radio, retries included
+
+    void setReadingInProgress(bool reading);
 
     static bool radioInitCallback(float freq);
     static tmeter_data meterReadCallback();
@@ -240,7 +255,6 @@ private:
     bool m_readingInProgress;
     bool m_isScheduledRead;
     bool m_haConnected;
-    bool m_radioConnected;  // Tracks CC1101 radio initialization success
     bool m_scanInProgress;  // True while a non-blocking deep frequency scan is being stepped from loop()
 
     // Retry management
@@ -249,6 +263,7 @@ private:
     unsigned long m_lastFailedAttempt;
     unsigned long m_nextRetryTime;
     bool m_autoScanAfterFailureDone;  // Guards the failure-recovery frequency scan to once per failure streak
+    bool m_gasDivisorWarningLogged{false}; // gas_volume_divisor disagreeing with the meter is logged once
     bool m_postScanReadPending = false;   // A scan verified a tuning and loop() owes one confirmation read
     bool m_postScanConfirmRead = false;   // The read in flight is that confirmation, so a miss is final
     bool m_scanIsRecovery = false;        // The latest scan followed a failed read, so it owes that reading

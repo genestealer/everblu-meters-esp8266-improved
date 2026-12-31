@@ -23,6 +23,8 @@ void test_meter_code_parse_rejects_missing_dash_format(void);
 void test_meter_code_parse_rejects_zero_serial(void);
 void test_meter_code_parse_rejects_serial_over_24bit(void);
 void test_meter_code_parse_rejects_short_serial(void);
+void test_meter_code_check_value_follows_the_protocol(void);
+void test_meter_code_check_digits_mismatch(void);
 
 // --- test_schedule_manager.cpp ---
 void test_schedule_monday_friday(void);
@@ -76,6 +78,10 @@ void test_meter_summary_ignores_a_null_reading(void);
 void test_meter_summary_falls_back_to_the_default_gas_divisor(void);
 void test_meter_summary_reports_litres_for_a_water_meter(void);
 void test_meter_summary_clamps_an_out_of_range_time_window(void);
+void test_water_volume_follows_the_pulse_value(void);
+void test_gas_volume_follows_the_pulse_value_unless_a_divisor_is_set(void);
+void test_a_configured_gas_divisor_is_flagged_when_the_meter_disagrees(void);
+void test_meter_summary_uses_the_pulse_value(void);
 void test_echo_debug_is_silent_when_the_caller_disables_it(void);
 void test_echo_debug_is_silent_inside_a_quiet_guard(void);
 void test_echo_debug_colourises_a_recognised_tag(void);
@@ -103,6 +109,7 @@ void test_history_json_compact_full_thirteen_under_255(void);
 void test_history_json_compact_single_month(void);
 void test_history_json_compact_null_buffer(void);
 void test_history_json_compact_rejects_undersized_buffer(void);
+void test_history_skips_months_that_were_not_recorded(void);
 
 // --- test_hex_dump.cpp ---
 void test_hex_dump_handles_a_full_radian_frame(void);
@@ -118,6 +125,30 @@ void test_delayed_call_due_before_the_wrap_fires_after_a_stall_across_it(void);
 void test_delayed_call_can_queue_itself_again(void);
 void test_delayed_calls_run_in_queue_order_and_once_each(void);
 void test_delayed_calls_report_a_full_queue(void);
+
+// --- test_read_outcome.cpp ---
+void test_read_outcome_send_refused_ends_after_one_attempt(void);
+void test_read_outcome_crc_failure_retries_up_to_max_retries(void);
+void test_read_outcome_recovery_scan_only_ends_an_enabled_streak_once(void);
+void test_read_outcome_recovery_confirmation_is_not_counted_again(void);
+void test_read_outcome_start_clears_both_confirmation_flags_together(void);
+void test_read_outcome_status_text_for_each_outcome(void);
+void test_read_outcome_final_error_keeps_the_most_informative_failure(void);
+void test_read_outcome_scheduled_read_due_and_deferrals(void);
+void test_read_outcome_cooldown_holds_for_its_length_across_the_wrap(void);
+void test_read_outcome_post_scan_read_owed(void);
+void test_read_outcome_manual_read_after_a_failed_scheduled_read_is_not_scheduled(void);
+void test_read_outcome_read_sequence_start_resets_the_retry_count(void);
+void test_read_outcome_read_sequence_start_arms_one_recovery_scan(void);
+void test_read_outcome_failed_sequence_enters_cooldown(void);
+void test_read_outcome_success_resets_the_sequence(void);
+void test_read_outcome_scheduled_read_clears_an_expired_cooldown(void);
+void test_read_outcome_confirmation_read_after_a_recovery_scan(void);
+void test_read_outcome_confirmation_read_after_a_manual_scan(void);
+void test_read_outcome_manual_scan_after_a_failed_scheduled_read_is_not_scheduled(void);
+void test_read_outcome_stale_pending_date_key_is_dropped(void);
+void test_read_outcome_busy_commands_are_refused_with_a_reason(void);
+void test_read_outcome_reconnect_states(void);
 
 void setUp(void) {}
 
@@ -141,6 +172,8 @@ int main(int argc, char **argv)
     RUN_TEST(test_meter_code_parse_rejects_zero_serial);
     RUN_TEST(test_meter_code_parse_rejects_serial_over_24bit);
     RUN_TEST(test_meter_code_parse_rejects_short_serial);
+    RUN_TEST(test_meter_code_check_value_follows_the_protocol);
+    RUN_TEST(test_meter_code_check_digits_mismatch);
 
     RUN_TEST(test_schedule_monday_friday);
     RUN_TEST(test_schedule_monday_saturday);
@@ -191,6 +224,10 @@ int main(int argc, char **argv)
     RUN_TEST(test_meter_summary_falls_back_to_the_default_gas_divisor);
     RUN_TEST(test_meter_summary_reports_litres_for_a_water_meter);
     RUN_TEST(test_meter_summary_clamps_an_out_of_range_time_window);
+    RUN_TEST(test_water_volume_follows_the_pulse_value);
+    RUN_TEST(test_gas_volume_follows_the_pulse_value_unless_a_divisor_is_set);
+    RUN_TEST(test_a_configured_gas_divisor_is_flagged_when_the_meter_disagrees);
+    RUN_TEST(test_meter_summary_uses_the_pulse_value);
     RUN_TEST(test_echo_debug_is_silent_when_the_caller_disables_it);
     RUN_TEST(test_echo_debug_is_silent_inside_a_quiet_guard);
     RUN_TEST(test_echo_debug_colourises_a_recognised_tag);
@@ -217,6 +254,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_history_json_compact_single_month);
     RUN_TEST(test_history_json_compact_null_buffer);
     RUN_TEST(test_history_json_compact_rejects_undersized_buffer);
+    RUN_TEST(test_history_skips_months_that_were_not_recorded);
 
     RUN_TEST(test_hex_dump_handles_a_full_radian_frame);
     RUN_TEST(test_hex_dump_handles_an_oversized_buffer);
@@ -230,6 +268,29 @@ int main(int argc, char **argv)
     RUN_TEST(test_delayed_call_can_queue_itself_again);
     RUN_TEST(test_delayed_calls_run_in_queue_order_and_once_each);
     RUN_TEST(test_delayed_calls_report_a_full_queue);
+
+    RUN_TEST(test_read_outcome_send_refused_ends_after_one_attempt);
+    RUN_TEST(test_read_outcome_crc_failure_retries_up_to_max_retries);
+    RUN_TEST(test_read_outcome_recovery_scan_only_ends_an_enabled_streak_once);
+    RUN_TEST(test_read_outcome_recovery_confirmation_is_not_counted_again);
+    RUN_TEST(test_read_outcome_start_clears_both_confirmation_flags_together);
+    RUN_TEST(test_read_outcome_status_text_for_each_outcome);
+    RUN_TEST(test_read_outcome_final_error_keeps_the_most_informative_failure);
+    RUN_TEST(test_read_outcome_scheduled_read_due_and_deferrals);
+    RUN_TEST(test_read_outcome_cooldown_holds_for_its_length_across_the_wrap);
+    RUN_TEST(test_read_outcome_post_scan_read_owed);
+    RUN_TEST(test_read_outcome_manual_read_after_a_failed_scheduled_read_is_not_scheduled);
+    RUN_TEST(test_read_outcome_read_sequence_start_resets_the_retry_count);
+    RUN_TEST(test_read_outcome_read_sequence_start_arms_one_recovery_scan);
+    RUN_TEST(test_read_outcome_failed_sequence_enters_cooldown);
+    RUN_TEST(test_read_outcome_success_resets_the_sequence);
+    RUN_TEST(test_read_outcome_scheduled_read_clears_an_expired_cooldown);
+    RUN_TEST(test_read_outcome_confirmation_read_after_a_recovery_scan);
+    RUN_TEST(test_read_outcome_confirmation_read_after_a_manual_scan);
+    RUN_TEST(test_read_outcome_manual_scan_after_a_failed_scheduled_read_is_not_scheduled);
+    RUN_TEST(test_read_outcome_stale_pending_date_key_is_dropped);
+    RUN_TEST(test_read_outcome_busy_commands_are_refused_with_a_reason);
+    RUN_TEST(test_read_outcome_reconnect_states);
 
     return UNITY_END();
 }

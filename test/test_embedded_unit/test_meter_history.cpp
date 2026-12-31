@@ -13,8 +13,7 @@
 namespace
 {
     // Builds a 13-slot history array from the leading values given. Remaining
-    // slots are zeroed, which is how the firmware marks "no data": countValidMonths()
-    // stops at the first zero.
+    // slots are zeroed, which is how the meter marks a month it did not record.
     void makeHistory(uint32_t out[13], const uint32_t *values, int count)
     {
         memset(out, 0, sizeof(uint32_t) * 13);
@@ -26,7 +25,7 @@ namespace
 }
 
 /**
- * Test: countValidMonths stops at the first zero entry
+ * Test: countValidMonths counts the recorded (non-zero) months
  */
 void test_history_count_valid_months(void)
 {
@@ -36,10 +35,15 @@ void test_history_count_valid_months(void)
     makeHistory(history, three, 3);
     TEST_ASSERT_EQUAL_INT(3, MeterHistory::countValidMonths(history));
 
-    // A zero in the middle terminates the count: later entries are ignored even
-    // though they are non-zero.
+    // A zero is a month the meter did not record (#196): it is skipped and the
+    // later months still count.
     const uint32_t gap[] = {100, 150, 0, 400, 500};
     makeHistory(history, gap, 5);
+    TEST_ASSERT_EQUAL_INT(4, MeterHistory::countValidMonths(history));
+
+    // A module fitted less than 13 months ago: the oldest months are 0.
+    const uint32_t fitted[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 500, 510};
+    makeHistory(history, fitted, 11);
     TEST_ASSERT_EQUAL_INT(2, MeterHistory::countValidMonths(history));
 
     memset(history, 0, sizeof(history));
@@ -64,10 +68,10 @@ void test_history_is_valid(void)
     memset(history, 0, sizeof(history));
     TEST_ASSERT_FALSE(MeterHistory::isHistoryValid(history));
 
-    // Non-zero only after a gap: no usable months, but the array is not empty
+    // One recorded month after months that were not recorded
     history[4] = 999;
     TEST_ASSERT_TRUE(MeterHistory::isHistoryValid(history));
-    TEST_ASSERT_EQUAL_INT(0, MeterHistory::countValidMonths(history));
+    TEST_ASSERT_EQUAL_INT(1, MeterHistory::countValidMonths(history));
 
     TEST_ASSERT_FALSE(MeterHistory::isHistoryValid(nullptr));
 }
@@ -424,4 +428,35 @@ void test_history_json_compact_rejects_undersized_buffer(void)
         // Nothing beyond the declared buffer size may be touched
         TEST_ASSERT_EQUAL_HEX8('\xAA', (unsigned char)buffer[size]);
     }
+}
+
+/**
+ * Test: months that were not recorded are skipped in the JSON and the log (#196)
+ */
+void test_history_skips_months_that_were_not_recorded(void)
+{
+    // A module fitted three months ago, with the same three readings as
+    // test_history_json_exact_payload: the result must be the same.
+    uint32_t history[13] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 100, 150, 220};
+
+    char buffer[256];
+    MeterHistory::generateHistoryJson(history, 260, buffer, sizeof(buffer));
+    TEST_ASSERT_EQUAL_STRING("{\"history\":[100,150,220],"
+                             "\"monthly_usage\":[50,70],"
+                             "\"current_month_usage\":40,"
+                             "\"months_available\":3}",
+                             buffer);
+
+    MeterHistory::generateHistoryJsonCompact(history, 260, buffer, sizeof(buffer));
+    TEST_ASSERT_EQUAL_STRING("{\"monthly_usage\":[50,70],\"current_month_usage\":40,\"months_available\":3}", buffer);
+
+    const HistoryStats stats = MeterHistory::calculateStats(history, 260);
+    TEST_ASSERT_EQUAL_INT(3, stats.monthCount);
+    TEST_ASSERT_EQUAL_UINT32(70, stats.monthlyUsage[2]);
+    TEST_ASSERT_EQUAL_UINT32(40, stats.currentMonthUsage);
+
+    // A month missing in the middle: usage runs from one recorded month to the next.
+    uint32_t gap[13] = {100, 150, 0, 220};
+    MeterHistory::generateHistoryJsonCompact(gap, 260, buffer, sizeof(buffer));
+    TEST_ASSERT_EQUAL_STRING("{\"monthly_usage\":[50,70],\"current_month_usage\":40,\"months_available\":3}", buffer);
 }

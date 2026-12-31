@@ -11,6 +11,8 @@
 #include <Arduino.h>
 #include "crc_kermit.h"
 #include "cc1101.h"		 // For tmeter_data struct
+#include "utils.h"
+#include "radian_parser.h"
 // private.h is pulled in ahead of wifi_serial.h so WIFI_SERIAL_MONITOR_ENABLED is
 // already known when the mirror decides whether to compile itself in. Not strictly
 // required (wifi_serial.h falls back to including private.h itself), but it keeps
@@ -187,14 +189,60 @@ int calculateLQIToPercentage(int lqi)
 	// Invert the mapping so the reported percentage follows the intuitive "higher % = better link".
 	return map(error, 0, 127, 100, 0);
 }
+static uint32_t power_of_ten(int n)
+{
+	uint32_t value = 1;
+	while (n-- > 0)
+		value *= 10;
+	return value;
+}
+
+VolumeScale volumeScaleFor(const struct tmeter_data *meter_data, bool isMeterGas, int configuredGasDivisor)
+{
+	int8_t exponent = 0;
+	const bool fromMeter = meter_data && meter_data->has_pulse_value &&
+						   radian_pulse_weight_exponent(meter_data->pulse_value, &exponent);
+	if (!isMeterGas)
+	{
+		// Without a usable pulse value the index is taken as litres, as before.
+		if (!fromMeter || exponent == 0)
+			return VolumeScale{1, 1, 0, 0};
+		if (exponent > 0)
+			return VolumeScale{power_of_ten(exponent), 1, 0, 0};
+		return VolumeScale{1, power_of_ten(-exponent), (uint8_t)-exponent, 0};
+	}
+
+	// m3 = index x 10^exponent L / 1000. A pulse is at most 1000 L (exponent 3).
+	const uint32_t meterDivisor = fromMeter ? power_of_ten(3 - exponent) : 0;
+	uint32_t divisor = 100;
+	if (configuredGasDivisor > 0)
+		divisor = (uint32_t)configuredGasDivisor;
+	else if (meterDivisor != 0)
+		divisor = meterDivisor;
+	return VolumeScale{1, divisor, 3, meterDivisor};
+}
+
+bool gasDivisorOverridesMeter(const VolumeScale &scale, bool isMeterGas, int configuredGasDivisor)
+{
+	return isMeterGas && configuredGasDivisor > 0 && scale.meterGasDivisor != 0 &&
+		   scale.meterGasDivisor != (uint32_t)configuredGasDivisor;
+}
+
+void formatVolume(char *buffer, size_t size, const struct tmeter_data *meter_data, const VolumeScale &scale)
+{
+	formatPulses(buffer, size, meter_data ? (uint32_t)meter_data->volume : 0, scale);
+}
+
+void formatPulses(char *buffer, size_t size, uint32_t pulses, const VolumeScale &scale)
+{
+	if (!buffer || size == 0)
+		return;
+	snprintf(buffer, size, "%.*f", (int)scale.decimals, (double)pulses * scale.multiplier / scale.divisor);
+}
 void printMeterDataSummary(const struct tmeter_data *meter_data, bool isMeterGas, int volumeDivisor)
 {
 	if (!meter_data)
 		return;
-
-	// Validate and set default volumeDivisor
-	if (volumeDivisor <= 0)
-		volumeDivisor = 100;
 
 	const char *volumeLabel = isMeterGas ? "Volume (m3)" : "Volume (L)";
 
@@ -206,16 +254,15 @@ void printMeterDataSummary(const struct tmeter_data *meter_data, bool isMeterGas
 	snprintf(timeEndFormatted, sizeof(timeEndFormatted), "%02d:00", timeEnd);
 
 	LOG_I("everblu_meter", "=== METER DATA ===");
-	if (isMeterGas)
-	{
-		float cubicMeters = meter_data->volume / (float)volumeDivisor;
-		LOG_I("everblu_meter", "%-25s: %.3f", volumeLabel, cubicMeters);
-	}
-	else
-	{
-		LOG_I("everblu_meter", "%-25s: %d", volumeLabel, meter_data->volume);
-	}
+	char volumeText[24];
+	formatVolume(volumeText, sizeof(volumeText), meter_data, volumeScaleFor(meter_data, isMeterGas, volumeDivisor));
+	LOG_I("everblu_meter", "%-25s: %s", volumeLabel, volumeText);
+	if (meter_data->has_pulse_value)
+		LOG_I("everblu_meter", "Pulse value (code)       : %u", (unsigned)meter_data->pulse_value);
 	LOG_I("everblu_meter", "%-25s: %d", "Battery (months)", meter_data->battery_left);
+	// Raw, in frame order, for the flags that are not published (protocol section 6.4)
+	LOG_I("everblu_meter", "Diagnostic word          : %02X %02X",
+		  (unsigned)(meter_data->diagnostic_word & 0xFF), (unsigned)(meter_data->diagnostic_word >> 8));
 	LOG_I("everblu_meter", "%-25s: %d", "Counter", meter_data->reads_counter);
 	LOG_I("everblu_meter", "%-25s: %d", "RSSI (raw)", meter_data->rssi);
 	LOG_I("everblu_meter", "%-25s: %d dBm", "RSSI", meter_data->rssi_dbm);

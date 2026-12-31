@@ -106,6 +106,11 @@ public:
         Aborted   // Cancelled by the user, or the radio stopped responding
     };
 
+    // The wide sweep covers exactly the offsets that can be stored, so any saved
+    // calibration can be found again from the configured base once it is lost (#233).
+    static constexpr float WIDE_SCAN_RANGE_MHZ = 0.200f;
+    static constexpr float WIDE_SCAN_STEP_MHZ = 0.010f; // Coarse acquisition step, ~10 kHz
+
     /** @brief Set the radio initialisation callback (REQUIRED before begin()). */
     static void setRadioInitCallback(RadioInitCallback callback);
 
@@ -200,11 +205,12 @@ public:
      * sweep. Hosts with a cooperative main loop should drive the scan with
      * beginDeepFrequencyScan()/loopScan() instead so Stop stays responsive (#133).
      *
-     * @param scanRangeMHz Half-width of the sweep in MHz. Default 0.150 (±150 kHz).
-     * @param scanStepMHz Coarse acquisition step in MHz. Default 0.010 (~10 kHz).
+     * @param scanRangeMHz Half-width of the sweep in MHz. Default WIDE_SCAN_RANGE_MHZ (±200 kHz).
+     * @param scanStepMHz Coarse acquisition step in MHz. Default WIDE_SCAN_STEP_MHZ (~10 kHz).
      * @param statusCallback Optional per-phase status hook (can be nullptr)
      */
-    static void performDeepFrequencyScan(float scanRangeMHz = 0.150f, float scanStepMHz = 0.010f,
+    static void performDeepFrequencyScan(float scanRangeMHz = WIDE_SCAN_RANGE_MHZ,
+                                         float scanStepMHz = WIDE_SCAN_STEP_MHZ,
                                          StatusCallback statusCallback = nullptr);
 
     /**
@@ -217,7 +223,7 @@ public:
      * came back empty; a short refinement window around the first response; then
      * verification before anything is saved.
      */
-    static void beginDeepFrequencyScan(float scanRangeMHz = 0.150f, float scanStepMHz = 0.010f,
+    static void beginDeepFrequencyScan(float scanRangeMHz = WIDE_SCAN_RANGE_MHZ, float scanStepMHz = WIDE_SCAN_STEP_MHZ,
                                        StatusCallback statusCallback = nullptr);
 
     /**
@@ -329,10 +335,10 @@ private:
     // Frequencies here are in MHz, so this must NOT also be divided by 1000.
     static constexpr float CC1101_MIN_STEP_MHZ = 26.0f / 65536.0f;
     static constexpr float FREQEST_TO_MHZ = 0.001587f; // ~1.59 kHz per LSB (26 MHz crystal)
-    // Wider than the +/-150 kHz deep scan so refinement can follow a meter found at its
-    // edge, and so an offset saved by v3.5.3 (up to +/-200 kHz) survives the upgrade (#158).
-    static constexpr float MIN_OFFSET = -0.200f;
-    static constexpr float MAX_OFFSET = 0.200f;
+    // The same range as the wide sweep. +/-200 kHz also keeps an offset saved by v3.5.3
+    // across the upgrade (#158).
+    static constexpr float MIN_OFFSET = -WIDE_SCAN_RANGE_MHZ;
+    static constexpr float MAX_OFFSET = WIDE_SCAN_RANGE_MHZ;
     static constexpr uint16_t STORAGE_MAGIC = 0xABCD;
     static constexpr const char *LEGACY_STORAGE_KEY = "freq_offset"; // v3.5.x: one offset per radio
     static constexpr int MAP_STEP = 6; // Finer acquisition fallback and refinement stride, ~2.380 kHz

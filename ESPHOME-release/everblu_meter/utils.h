@@ -8,6 +8,8 @@
  * capability to read water meter indexes. There is no warranty on radian_trx SW.
  */
 
+#pragma once
+
 #include <Arduino.h>
 #include "crc_kermit.h"
 
@@ -159,6 +161,50 @@ int calculateLQIToPercentage(int lqi);
 bool isValidReadingSchedule(const char *schedule);
 
 /**
+ * @brief How the meter's index becomes the published volume
+ *
+ * Published volume = index * multiplier / divisor, in litres for water and m³
+ * for gas.
+ */
+struct VolumeScale
+{
+	uint32_t multiplier;
+	uint32_t divisor;
+	uint8_t decimals;		  // decimal places to publish (3 for gas, as before)
+	uint32_t meterGasDivisor; // gas: divisor the meter's pulse value implies, 0 when unknown
+};
+
+/**
+ * @brief Work out the volume scale of a reading
+ *
+ * Water: litres = index x the pulse weight (byte 46). Gas: a configured divisor
+ * above 0 is used as an override; otherwise m³ = index x the pulse weight / 1000.
+ * When the frame has no pulse value, or one the protocol does not define, the
+ * reading is not scaled: 1 L per pulse for water and a divisor of 100 for gas,
+ * as before #196 (Protocol refactor: semantic fixes).
+ *
+ * @param meter_data Reading (its pulse value is used when present)
+ * @param isMeterGas true for a gas meter
+ * @param configuredGasDivisor Gas divisor from the configuration, 0 when not set
+ */
+VolumeScale volumeScaleFor(const struct tmeter_data *meter_data, bool isMeterGas, int configuredGasDivisor);
+
+/**
+ * @brief true when a configured gas divisor differs from the meter's pulse value
+ */
+bool gasDivisorOverridesMeter(const VolumeScale &scale, bool isMeterGas, int configuredGasDivisor);
+
+/**
+ * @brief The published volume of a reading as text (litres or m³)
+ */
+void formatVolume(char *buffer, size_t size, const struct tmeter_data *meter_data, const VolumeScale &scale);
+
+/**
+ * @brief A count of pulses as text in the volume's units (litres or m³)
+ */
+void formatPulses(char *buffer, size_t size, uint32_t pulses, const VolumeScale &scale);
+
+/**
  * @brief Print meter data summary to serial console
  *
  * Prints a formatted MQTT-style summary of meter data including:
@@ -168,6 +214,6 @@ bool isValidReadingSchedule(const char *schedule);
  *
  * @param meter_data Meter data structure
  * @param isMeterGas true if gas meter, false if water meter
- * @param volumeDivisor Gas volume divisor (ignored for water meters)
+ * @param volumeDivisor Configured gas volume divisor, 0 to use the meter's pulse value (ignored for water meters)
  */
 void printMeterDataSummary(const struct tmeter_data *meter_data, bool isMeterGas, int volumeDivisor);

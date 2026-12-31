@@ -9,6 +9,7 @@ complement the negative ``esphome config`` fixtures under
 from __future__ import annotations
 
 import importlib.util
+import logging
 from pathlib import Path
 
 import esphome.config_validation as cv
@@ -58,16 +59,41 @@ def _set_target(platform, framework):
 
 
 def test_meter_code_valid_without_suffix():
-    result = comp.validate_meter_code("20-0257750")
-    assert result["year"] == 20
-    assert result["serial"] == 257750
-    assert result["raw"] == "20-0257750"
+    result = comp.validate_meter_code("21-1234567")
+    assert result["year"] == 21
+    assert result["serial"] == 1234567
+    assert result["raw"] == "21-1234567"
 
 
-def test_meter_code_valid_with_suffix():
-    result = comp.validate_meter_code("16-0039185-107")
+def test_meter_code_valid_with_suffix(caplog):
+    with caplog.at_level(logging.WARNING):
+        result = comp.validate_meter_code("99-1234567-174")
+    assert result["year"] == 99
+    assert result["serial"] == 1234567
+    assert not caplog.records
+
+
+def test_meter_code_check_value_follows_the_protocol():
+    # docs/protocol/RADIAN_READ_PROTOCOL.md 2.1
+    assert comp.meter_code_check_value(99, 1234567) == 174
+    assert comp.meter_code_check_value(16, 39185) == 117
+
+
+def test_meter_code_wrong_check_digits_warn_but_still_validate(caplog):
+    # The suffix was ignored before #246, so a config with a wrong one must keep working.
+    with caplog.at_level(logging.WARNING):
+        result = comp.validate_meter_code("16-0039185-107")
     assert result["year"] == 16
     assert result["serial"] == 39185
+    assert "check digits do not match year and serial" in caplog.text
+    # The expected value is not given: copying it in would hide a mistyped year or serial.
+    assert "117" not in caplog.text
+
+
+def test_meter_code_without_suffix_does_not_warn(caplog):
+    with caplog.at_level(logging.WARNING):
+        comp.validate_meter_code("99-1234567")
+    assert not caplog.records
 
 
 @pytest.mark.parametrize(
@@ -77,7 +103,7 @@ def test_meter_code_valid_with_suffix():
         "20-12345",  # serial not 7 digits
         "20-1234567-12",  # suffix not 3 digits
         "201234567",  # no dashes
-        "20 0257750",  # contains space
+        "21 1234567",  # contains space
         "20-0000000",  # serial all zeros
     ],
 )
@@ -157,6 +183,18 @@ def test_wake_up_options_default_to_todays_burst_and_stop_bits():
         == 2000
     )
     assert comp.validate_tx_stop_bits(_schema_default("tx_stop_bits")) == 3
+
+
+def test_gas_volume_divisor_has_no_default():
+    # Left out, to_code() sets nothing and the firmware takes the gas units
+    # from the meter's pulse value (#196); set, it is an override.
+    validators = getattr(comp.CONFIG_SCHEMA, "validators", [comp.CONFIG_SCHEMA])
+    for validator in validators:
+        for marker in getattr(validator, "schema", {}):
+            if str(marker) == "gas_volume_divisor":
+                assert not callable(getattr(marker, "default", None))
+                return
+    raise AssertionError("gas_volume_divisor not found in CONFIG_SCHEMA")
 
 
 # --- validate_pins -------------------------------------------------------

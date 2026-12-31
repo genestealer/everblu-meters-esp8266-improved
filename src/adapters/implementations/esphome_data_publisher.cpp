@@ -10,7 +10,7 @@
 // no ESPHome dependency, and this translation unit is compiled by the MQTT build
 // too, where guarding it would leave the helpers below returning a constant.
 #include "../../core/utils.h"
-#include <cmath>
+#include "../../core/radian_parser.h"
 
 #ifdef USE_ESPHOME
 #include "esphome/components/sensor/sensor.h"
@@ -26,11 +26,8 @@ esphome::binary_sensor::BinarySensor *ESPHomeDataPublisher::radio_connected_sens
 #endif
 
 ESPHomeDataPublisher::ESPHomeDataPublisher(const IConfigProvider &config)
+    : is_gas_(config.isMeterGas()), gas_volume_divisor_(config.getGasVolumeDivisor())
 {
-    if (config.isMeterGas())
-    {
-        volume_divisor_ = static_cast<float>(config.getGasVolumeDivisor());
-    }
 }
 
 void ESPHomeDataPublisher::publishMeterReading(const tmeter_data &data, const char *timestamp)
@@ -39,15 +36,17 @@ void ESPHomeDataPublisher::publishMeterReading(const tmeter_data &data, const ch
     ESP_LOGD(TAG_PUB, "Publishing meter reading: volume=%lu, battery=%.1f, counter=%lu", (unsigned long)data.volume, (double)data.battery_left, (unsigned long)data.reads_counter);
     have_last_volume_ = true;
     last_volume_ = data.volume;
-    // Publish main meter reading
+    // Litres for water, m³ for gas (from the pulse value unless a gas divisor is set).
+    // The leak threshold and backflow index are in pulses too, so they use the same scale.
+    const VolumeScale scale = volumeScaleFor(&data, is_gas_, gas_volume_divisor_);
     if (volume_sensor_)
     {
-        volume_sensor_->publish_state(data.volume / volume_divisor_);
+        volume_sensor_->publish_state((float)data.volume * (float)scale.multiplier / (float)scale.divisor);
     }
 
     if (battery_sensor_)
     {
-        battery_sensor_->publish_state(data.battery_left >= 0 ? (float)data.battery_left : NAN);
+        battery_sensor_->publish_state(data.battery_left);
     }
 
     if (counter_sensor_)
@@ -97,7 +96,7 @@ void ESPHomeDataPublisher::publishMeterReading(const tmeter_data &data, const ch
         timestamp_sensor_->publish_state(timestamp);
     }
 
-    // Meter's own real-time clock and type/identifier string (decoded from the
+    // Meter's own real-time clock and meter ID (decoded from the
     // frame). Only published when present so an unset clock stays "unknown".
     if (meter_clock_sensor_ && data.meter_time[0] != '\0')
     {
@@ -108,6 +107,45 @@ void ESPHomeDataPublisher::publishMeterReading(const tmeter_data &data, const ch
     {
         meter_model_sensor_->publish_state(data.meter_type);
     }
+
+    // Alarms, leak, backflow and pulse value (#197). Fields the reply did not
+    // carry are left as they were.
+#ifdef USE_EVERBLU_REPLY_SENSORS
+    int8_t exponent = 0;
+    if (pulse_value_sensor_ && data.has_pulse_value && radian_pulse_weight_exponent(data.pulse_value, &exponent))
+    {
+        // Litres per pulse: the water scale of the same pulse value, applied to one pulse.
+        const VolumeScale litres = volumeScaleFor(&data, false, 0);
+        pulse_value_sensor_->publish_state((float)litres.multiplier / (float)litres.divisor);
+    }
+
+    if (leak_threshold_sensor_)
+    {
+        leak_threshold_sensor_->publish_state((float)data.leak_threshold * (float)scale.multiplier / (float)scale.divisor);
+    }
+
+    if (data.has_tail)
+    {
+        if (leak_days_sensor_)
+        {
+            leak_days_sensor_->publish_state(data.leak_days);
+        }
+        if (backflow_volume_sensor_)
+        {
+            backflow_volume_sensor_->publish_state((float)data.backflow_index * (float)scale.multiplier / (float)scale.divisor);
+        }
+    }
+
+    if (battery_past_life_sensor_)
+    {
+        battery_past_life_sensor_->publish_state(data.battery_past_life);
+    }
+
+    for (const DiagnosticFlagSensor &flag : diagnostic_flag_sensors_)
+    {
+        flag.sensor->publish_state(radian_diagnostic_flag(data.diagnostic_word, (RadianDiagnosticFlag)flag.bit));
+    }
+#endif
 
     // Frequency estimate from CC1101
     if (frequency_estimate_sensor_)
