@@ -101,6 +101,7 @@ The repository name says `esp8266` for historical reasons. ESP8266, ESP32 and ES
 | Page | Contents |
 | --- | --- |
 | [ESPHOME/README.md](ESPHOME/README.md) | ESPHome options, sensors, buttons and several meters on one device |
+| [Upgrading ESPHome](ESPHOME/docs/UPGRADING.md) | What to check when you update the ESPHome component |
 | [MQTT_FIRMWARE.md](docs/MQTT_FIRMWARE.md) | Every MQTT setting, updates over Wi-Fi and frequency options |
 | [MQTT_TOPICS.md](docs/MQTT_TOPICS.md) | MQTT topics, entities and the diagnostic report |
 | [HARDWARE.md](docs/HARDWARE.md) | Pins for every board, CC1101 pinouts, placement |

@@ -24,7 +24,7 @@ These pages are written for beginners and cover both builds.
 | --- | --- |
 | [HARDWARE.md](HARDWARE.md) | Pin reference for every board, CC1101 pinouts, placement |
 | [ESPHome README](../ESPHOME/README.md) | ESPHome options, sensors, buttons and several-meter setups |
-| [ESPHome integration guide](../ESPHOME/docs/ESPHOME_INTEGRATION_GUIDE.md) | ESPHome installation, step by step |
+| [Upgrading the ESPHome component](../ESPHOME/docs/UPGRADING.md) | What to check when you update the ESPHome component |
 | [ESPHome and Home Assistant](../ESPHOME/docs/ESPHOME_HOME_ASSISTANT_INTEGRATION.md) | Using the ESPHome sensors and history in Home Assistant |
 | [MQTT_FIRMWARE.md](MQTT_FIRMWARE.md) | Standalone firmware reference: build, flash, OTA, every setting |
 | [MQTT_TOPICS.md](MQTT_TOPICS.md) | MQTT topics, command topics and the diagnostic report |
