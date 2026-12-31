@@ -355,6 +355,13 @@ void test_read_outcome_confirmation_read_after_a_recovery_scan(void)
     TEST_ASSERT_TRUE(globals.confirmationQueued);
     // One attempt: decideFailure() gives up at retry == maxRetries - 1.
     TEST_ASSERT_EQUAL_INT(4, globals.retry);
+
+    // After a failed scheduled read the day is already served, so nothing is owed,
+    // but the confirmation read is still that scheduled read and keeps its flag.
+    MqttGlobals afterScheduled;
+    afterScheduled.isScheduledRead = true;
+    ReadOutcome::queueConfirmationRead(afterScheduled.state(), true, -1, 5);
+    TEST_ASSERT_TRUE(afterScheduled.isScheduledRead);
 }
 
 void test_read_outcome_confirmation_read_after_a_manual_scan(void)
@@ -376,6 +383,8 @@ void test_read_outcome_stale_pending_date_key_is_dropped(void)
 {
     TEST_ASSERT_EQUAL_INT(20261230, ReadOutcome::livePendingDateKey(20261230, 20261230));
     TEST_ASSERT_EQUAL_INT(-1, ReadOutcome::livePendingDateKey(20261229, 20261230));
+    // Only after the clock went back, for example an NTP correction across midnight.
+    TEST_ASSERT_EQUAL_INT(-1, ReadOutcome::livePendingDateKey(20261231, 20261230));
     TEST_ASSERT_EQUAL_INT(-1, ReadOutcome::livePendingDateKey(-1, 20261230));
 }
 
