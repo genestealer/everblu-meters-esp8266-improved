@@ -1,6 +1,6 @@
 # Release Notes - v3.8.0
 
-A published description of the RADIAN read protocol, a guard that lets the firmware send only the read request, corrected meanings for several of the meter's fields, 14 optional new sensors and frequency scans that cover the whole ±200 kHz range. No configuration change is needed, but some values in Home Assistant change once at the first reading (see the upgrade notes).
+A published description of the RADIAN read protocol, a guard that lets the firmware send only the read request, corrected meanings for several of the meter's fields, 14 optional new sensors and frequency scans that cover the whole ±200 kHz range. No configuration change is needed, except for the MQTT build on an ESP32, where the radio's chip-select wire moves (see the upgrade notes). Some values in Home Assistant change once at the first reading.
 
 ## Highlights
 
@@ -77,7 +77,12 @@ Two more came from the v3.8.0 release review:
 
 ## Upgrade notes
 
-- **No configuration change is needed.** The points below say what can look different in Home Assistant after the update.
+- **MQTT on an ESP32: the radio's chip select moves from GPIO 5 to GPIO 25** ([#266](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/266)), the pin the ESPHome build uses. GPIO 5 is a strapping pin. Until now the MQTT build always used GPIO 5, so every ESP32 built for MQTT has its CSN wire there. Before or after updating, do one of these:
+  - move the CSN wire from GPIO 5 to GPIO 25, or
+  - keep the wire and add `#define CC1101_CS 5` to `include/private.h`.
+
+  Without either, the radio is not found after the update, and the boot log says "ESP32: CC1101 CSN is on GPIO 25 since v3.8.0 (was GPIO 5)". ESP8266 boards and the ESP32-C3 are not affected, nor is ESPHome.
+- **Otherwise no configuration change is needed.** The points below say what can look different in Home Assistant after the update.
 - **MQTT: no frequency scan at boot unless you ask for one** ([#266](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/266)). A `private.h` without an `AUTO_SCAN_ENABLED` line used to run a Deep Scan of several minutes at start-up whenever no frequency offset was saved. Now it does not, matching `private.example.h`. A saved offset is not affected. To keep the old behaviour, add `#define AUTO_SCAN_ENABLED 1`, or press **Deep Frequency Scan** when you need one.
 - **Gas meters: `gas_volume_divisor` no longer defaults to 100.** Without it the volume is worked out from the meter's pulse value. A gas meter at 10 L per pulse (the only kind we have a capture of) shows the same value as before. A gas meter at another pulse weight changes by a factor of 10 or more. Home Assistant treats a drop as a meter reset, so the Energy dashboard shows one large jump at that hour; correct it in Developer tools, Statistics. To keep the old value, set `gas_volume_divisor: 100` (ESPHome) or `#define GAS_VOLUME_DIVISOR 100` (MQTT). An MQTT `private.h` copied from an older example already has that line and keeps the old value. If the divisor differs from the meter's pulse value, a warning is logged once. The log summary shows the pulse value as `Pulse value (code)`.
 - **Water meters** at 1 L per pulse (every one we have seen) see no change. A water meter at another pulse weight now shows litres instead of pulses: one large jump in the Energy dashboard, or a drop seen as a meter reset. Remove any template or filter that already scaled the reading.
@@ -106,7 +111,7 @@ Two more came from the v3.8.0 release review:
 - Docs: MQTT Get Started, shared beginner pages and a short README by @genestealer in [#263](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/263)
 - Docs: ESPHome Get Started, beginner packages and checked examples by @genestealer in [#264](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/264)
 - Docs: Get started with ESPHome, fixes from the device test by @genestealer in [#265](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/265)
-- MQTT: no boot scan when AUTO_SCAN_ENABLED is missing from private.h by @genestealer in [#266](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/266)
+- MQTT: ESP32 chip select on GPIO 25 like ESPHome, and no boot scan when AUTO_SCAN_ENABLED is missing from private.h by @genestealer in [#266](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/266)
 
 ## Issues closed
 

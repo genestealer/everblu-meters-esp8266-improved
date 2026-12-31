@@ -38,7 +38,7 @@ With ESPHome, yes: see the [several-meters example](../../ESPHOME/example-multi-
 
 ## Can I move from MQTT to ESPHome without losing history?
 
-Yes. See [moving history to a new sensor](../HOME_ASSISTANT.md#moving-history-to-a-new-sensor). On an ESP32 DevKit you also move one wire: see [Wiring](wiring.md).
+Yes. See [moving history to a new sensor](../HOME_ASSISTANT.md#moving-history-to-a-new-sensor). Both builds use the same pins. Only an ESP32 built for MQTT before v3.8.0 needs one wire moved: chip select (CSN) from GPIO 5 to GPIO 25. See [Wiring](wiring.md).
 
 ## Do I need Home Assistant?
 

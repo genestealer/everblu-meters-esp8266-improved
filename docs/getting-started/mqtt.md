@@ -128,6 +128,7 @@ If instead you see:
 | `[Wi-Fi] Connecting to '...'` again and again | Check the Wi-Fi name and password. `NO_SSID_AVAIL` means the network was not found: it may be 5 GHz only or too far away. |
 | `[MQTT] Connecting to ...` again and again | Check the broker IP address, user name and password. |
 | A build error that mentions `GDO2` | `GDO2` is missing from `private.h`. Put the line from step 6 back. |
+| `ESP32: CC1101 CSN is on GPIO 25 since v3.8.0` | The radio did not start. Check the CSN wire is on GPIO 25. See [Wiring](wiring.md#esp32-devkit). |
 
 You can close the serial monitor with the bin icon on the terminal. The device keeps running.
 

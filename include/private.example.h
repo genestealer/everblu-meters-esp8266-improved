@@ -73,6 +73,13 @@
 #define GDO0 5 // CC1101 GDO0 (data ready)
 #define GDO2 4 // CC1101 GDO2 (FIFO threshold)
 
+// Chip select (CSN) needs no setting: it is GPIO 15 (D8) on ESP8266 boards,
+// GPIO 25 on the ESP32 DevKit (the same pin as the ESPHome build) and GPIO 7
+// on the ESP32-C3 DevKitM-1.
+// ESP32 boards built for v3.7.0 or earlier have CSN on GPIO 5. Move that wire
+// to GPIO 25, or keep it and uncomment this line (ESP32 only):
+// #define CC1101_CS 5
+
 // GDO2 is required. If you cannot wire it, comment out the GDO2 line above
 // and uncomment the line below instead. The firmware will not compile with
 // neither. Background: docs/GDO2_FIFO_MANAGEMENT.md

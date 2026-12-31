@@ -28,4 +28,4 @@ Terms used above:
 
 Yes. Your history in Home Assistant can move to the new sensor: see [moving history to a new sensor](../HOME_ASSISTANT.md#moving-history-to-a-new-sensor).
 
-On an ESP8266 board (such as the Wemos D1 Mini) both builds use the same pins. On an ESP32 DevKit one wire differs: the radio's chip select (CSN) goes to GPIO 5 for MQTT and to GPIO 25 in the ESPHome examples. See [Wiring](wiring.md).
+Both builds use the same pins on the ESP32 DevKit and the Wemos D1 Mini, so switching needs no rewiring. See [Wiring](wiring.md).
