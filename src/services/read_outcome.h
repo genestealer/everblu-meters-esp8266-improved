@@ -24,6 +24,44 @@
 namespace ReadOutcome
 {
 
+/**
+ * The main.cpp globals that carry a read sequence from one attempt to the next.
+ * main.cpp builds one from its globals for each call, so the helpers below
+ * change those globals directly; the tests build one from local variables.
+ */
+struct ReadState
+{
+    int &retry;                     // _retry: retries made in the running sequence
+    bool &inCooldown;               // g_inCooldown
+    unsigned long &lastFailedAttempt; // millis() when the cooldown started
+    ReadFailure &sequenceFailure;   // g_retryFailureReason
+    bool &autoScanAfterFailureDone; // this failure streak has had its recovery scan
+    bool &postScanReadAttempted;    // this failure streak has had its post-scan read
+    bool &isScheduledRead;          // the running sequence is the scheduled read
+    bool &confirmationQueued;       // a post-scan confirmation read is queued
+    bool &confirmingRecovery;       // the queued read confirms a recovery scan
+};
+
+/**
+ * Start a read sequence: a scheduled read or a manual (or forced) trigger.
+ * Each scheduled reading arms one fresh recovery scan and post-scan read: only
+ * a successful read used to clear these, so a scan that swept while the meter
+ * happened to be silent left the drift it exists to correct unscanned from
+ * then on. With scheduled readings disabled each manual read arms them instead.
+ * Every sequence says whether it is the scheduled read, as MeterReader does:
+ * a manual read after a failed scheduled read must not auto-align the read time.
+ */
+inline void startReadSequence(const ReadState &state, bool scheduled, bool scheduledReadingsDisabled)
+{
+    if (scheduled || scheduledReadingsDisabled)
+    {
+        state.autoScanAfterFailureDone = false;
+        state.postScanReadAttempted = false;
+    }
+    state.retry = 0;
+    state.isScheduledRead = scheduled;
+}
+
 /** The confirmation flags onUpdateData() takes for one read, and whether it reads. */
 struct ReadStart
 {

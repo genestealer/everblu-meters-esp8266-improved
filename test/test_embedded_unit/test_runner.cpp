@@ -137,6 +137,9 @@ void test_read_outcome_final_error_keeps_the_most_informative_failure(void);
 void test_read_outcome_scheduled_read_due_and_deferrals(void);
 void test_read_outcome_cooldown_holds_for_its_length_across_the_wrap(void);
 void test_read_outcome_post_scan_read_owed(void);
+void test_read_outcome_manual_read_after_a_failed_scheduled_read_is_not_scheduled(void);
+void test_read_outcome_read_sequence_start_resets_the_retry_count(void);
+void test_read_outcome_read_sequence_start_arms_one_recovery_scan(void);
 
 void setUp(void) {}
 
@@ -267,6 +270,9 @@ int main(int argc, char **argv)
     RUN_TEST(test_read_outcome_scheduled_read_due_and_deferrals);
     RUN_TEST(test_read_outcome_cooldown_holds_for_its_length_across_the_wrap);
     RUN_TEST(test_read_outcome_post_scan_read_owed);
+    RUN_TEST(test_read_outcome_manual_read_after_a_failed_scheduled_read_is_not_scheduled);
+    RUN_TEST(test_read_outcome_read_sequence_start_resets_the_retry_count);
+    RUN_TEST(test_read_outcome_read_sequence_start_arms_one_recovery_scan);
 
     return UNITY_END();
 }

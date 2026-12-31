@@ -333,6 +333,13 @@ bool g_scanRetryRead = false;
 float g_offsetBeforeScan = 0.0f; // Offset when the running scan started, to spot a real change
 ReadFailure g_retryFailureReason = ReadFailure::None; // Most informative failure seen so far in the current retry sequence
 
+// The read-sequence globals above, for the shared decisions in services/read_outcome.h.
+static ReadOutcome::ReadState readState()
+{
+  return {_retry, g_inCooldown, lastFailedAttempt, g_retryFailureReason, g_autoScanAfterFailureDone,
+          g_postScanReadAttempted, g_isScheduledRead, g_confirmationQueued, g_confirmingRecovery};
+}
+
 // Read retries, the scheduler's poll and the confirmation read after a scan.
 // EspMQTTClient::executeDelayed() is not safe across the millis() wrap (see
 // core/delayed_calls.h). Only onUpdateData and onScheduled are queued and a
@@ -1123,12 +1130,6 @@ void onScheduled()
     g_pendingScheduledReadDateKey = -1;
     g_lastScheduledReadDateKey = today;
 
-    // Arm one fresh recovery scan for this occurrence. Only a successful read used
-    // to clear these, so a scan that swept while the meter happened to be silent
-    // left the drift it exists to correct unscanned from then on.
-    g_autoScanAfterFailureDone = false;
-    g_postScanReadAttempted = false;
-
     // Keep polling every 500 ms: the date key stops a second read today. A 23 hour
     // callback overshot tomorrow's time whenever this read ran late (cooldown or scan
     // deferral) or auto-align moved the time earlier. That day's read was then skipped.
@@ -1136,9 +1137,8 @@ void onScheduled()
 
     EVB_PRINTLN("It is time to update data from meter :)");
 
-    // Update data
-    _retry = 0;
-    g_isScheduledRead = true; // Mark this read as triggered by scheduler
+    // Update data. Arms one fresh recovery scan for this occurrence.
+    ReadOutcome::startReadSequence(readState(), true, DISABLE_SCHEDULED_READINGS != 0);
     onUpdateData();
     return;
   }
@@ -1681,12 +1681,7 @@ void onConnectionEstablished()
 
     TS_PRINTF("[MQTT] Update data from meter from MQTT trigger (command: %s)\n", message.c_str());
 
-#if DISABLE_SCHEDULED_READINGS
-    // Each scheduled reading arms one recovery scan; with none, each manual read does.
-    g_autoScanAfterFailureDone = false;
-    g_postScanReadAttempted = false;
-#endif
-    _retry = 0;
+    ReadOutcome::startReadSequence(readState(), false, DISABLE_SCHEDULED_READINGS != 0);
     onUpdateData(); });
 
   // Force trigger: an alternate topic that bypasses the cooldown period.
@@ -1708,13 +1703,8 @@ void onConnectionEstablished()
 
     TS_PRINTF("[STATUS] Force update requested via MQTT (command: %s) - overriding cooldown\n", message.c_str());
 
-#if DISABLE_SCHEDULED_READINGS
-    // Each scheduled reading arms one recovery scan; with none, each manual read does.
-    g_autoScanAfterFailureDone = false;
-    g_postScanReadAttempted = false;
-#endif
     // Immediately attempt to update, ignoring any cooldown state
-    _retry = 0;
+    ReadOutcome::startReadSequence(readState(), false, DISABLE_SCHEDULED_READINGS != 0);
     onUpdateData(); });
 
   char restartTopic[80];

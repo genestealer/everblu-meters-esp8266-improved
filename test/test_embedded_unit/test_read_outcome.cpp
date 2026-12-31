@@ -48,6 +48,72 @@ static int attemptsUntilGivingUp(ReadFailure failure, int maxRetries)
     }
 }
 
+// Stand-ins for the main.cpp globals that ReadOutcome::ReadState refers to.
+struct MqttGlobals
+{
+    int retry = 0;
+    bool inCooldown = false;
+    unsigned long lastFailedAttempt = 0;
+    ReadFailure sequenceFailure = ReadFailure::None;
+    bool autoScanAfterFailureDone = false;
+    bool postScanReadAttempted = false;
+    bool isScheduledRead = false;
+    bool confirmationQueued = false;
+    bool confirmingRecovery = false;
+
+    ReadOutcome::ReadState state()
+    {
+        return {retry, inCooldown, lastFailedAttempt, sequenceFailure, autoScanAfterFailureDone,
+                postScanReadAttempted, isScheduledRead, confirmationQueued, confirmingRecovery};
+    }
+};
+
+void test_read_outcome_manual_read_after_a_failed_scheduled_read_is_not_scheduled(void)
+{
+    // A scheduled read that failed all its retries leaves the flag set.
+    MqttGlobals globals;
+    ReadOutcome::startReadSequence(globals.state(), true, false);
+    TEST_ASSERT_TRUE(globals.isScheduledRead);
+
+    // A manual or forced read is not the scheduled read, so it must not auto-align the read time.
+    ReadOutcome::startReadSequence(globals.state(), false, false);
+    TEST_ASSERT_FALSE(globals.isScheduledRead);
+}
+
+void test_read_outcome_read_sequence_start_resets_the_retry_count(void)
+{
+    MqttGlobals globals;
+    globals.retry = 3;
+    ReadOutcome::startReadSequence(globals.state(), false, false);
+    TEST_ASSERT_EQUAL_INT(0, globals.retry);
+
+    globals.retry = 3;
+    ReadOutcome::startReadSequence(globals.state(), true, false);
+    TEST_ASSERT_EQUAL_INT(0, globals.retry);
+}
+
+void test_read_outcome_read_sequence_start_arms_one_recovery_scan(void)
+{
+    // Each scheduled reading arms a fresh recovery scan and post-scan read.
+    MqttGlobals globals;
+    globals.autoScanAfterFailureDone = true;
+    globals.postScanReadAttempted = true;
+    ReadOutcome::startReadSequence(globals.state(), true, false);
+    TEST_ASSERT_FALSE(globals.autoScanAfterFailureDone);
+    TEST_ASSERT_FALSE(globals.postScanReadAttempted);
+
+    // A manual read does not, unless scheduled readings are disabled.
+    globals.autoScanAfterFailureDone = true;
+    globals.postScanReadAttempted = true;
+    ReadOutcome::startReadSequence(globals.state(), false, false);
+    TEST_ASSERT_TRUE(globals.autoScanAfterFailureDone);
+    TEST_ASSERT_TRUE(globals.postScanReadAttempted);
+
+    ReadOutcome::startReadSequence(globals.state(), false, true);
+    TEST_ASSERT_FALSE(globals.autoScanAfterFailureDone);
+    TEST_ASSERT_FALSE(globals.postScanReadAttempted);
+}
+
 void test_read_outcome_send_refused_ends_after_one_attempt(void)
 {
     const FailureDecision decision = ReadOutcome::decideFailure(failedAttempt(ReadFailure::SendRefused, 0, 5));
