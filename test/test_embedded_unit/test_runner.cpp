@@ -137,6 +137,17 @@ void test_read_outcome_final_error_keeps_the_most_informative_failure(void);
 void test_read_outcome_scheduled_read_due_and_deferrals(void);
 void test_read_outcome_cooldown_holds_for_its_length_across_the_wrap(void);
 void test_read_outcome_post_scan_read_owed(void);
+void test_read_outcome_manual_read_after_a_failed_scheduled_read_is_not_scheduled(void);
+void test_read_outcome_read_sequence_start_resets_the_retry_count(void);
+void test_read_outcome_read_sequence_start_arms_one_recovery_scan(void);
+void test_read_outcome_failed_sequence_enters_cooldown(void);
+void test_read_outcome_success_resets_the_sequence(void);
+void test_read_outcome_scheduled_read_clears_an_expired_cooldown(void);
+void test_read_outcome_confirmation_read_after_a_recovery_scan(void);
+void test_read_outcome_confirmation_read_after_a_manual_scan(void);
+void test_read_outcome_stale_pending_date_key_is_dropped(void);
+void test_read_outcome_busy_commands_are_refused_with_a_reason(void);
+void test_read_outcome_reconnect_states(void);
 
 void setUp(void) {}
 
@@ -267,6 +278,17 @@ int main(int argc, char **argv)
     RUN_TEST(test_read_outcome_scheduled_read_due_and_deferrals);
     RUN_TEST(test_read_outcome_cooldown_holds_for_its_length_across_the_wrap);
     RUN_TEST(test_read_outcome_post_scan_read_owed);
+    RUN_TEST(test_read_outcome_manual_read_after_a_failed_scheduled_read_is_not_scheduled);
+    RUN_TEST(test_read_outcome_read_sequence_start_resets_the_retry_count);
+    RUN_TEST(test_read_outcome_read_sequence_start_arms_one_recovery_scan);
+    RUN_TEST(test_read_outcome_failed_sequence_enters_cooldown);
+    RUN_TEST(test_read_outcome_success_resets_the_sequence);
+    RUN_TEST(test_read_outcome_scheduled_read_clears_an_expired_cooldown);
+    RUN_TEST(test_read_outcome_confirmation_read_after_a_recovery_scan);
+    RUN_TEST(test_read_outcome_confirmation_read_after_a_manual_scan);
+    RUN_TEST(test_read_outcome_stale_pending_date_key_is_dropped);
+    RUN_TEST(test_read_outcome_busy_commands_are_refused_with_a_reason);
+    RUN_TEST(test_read_outcome_reconnect_states);
 
     return UNITY_END();
 }

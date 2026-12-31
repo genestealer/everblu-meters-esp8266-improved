@@ -333,6 +333,13 @@ bool g_scanRetryRead = false;
 float g_offsetBeforeScan = 0.0f; // Offset when the running scan started, to spot a real change
 ReadFailure g_retryFailureReason = ReadFailure::None; // Most informative failure seen so far in the current retry sequence
 
+// The read-sequence globals above, for the shared decisions in services/read_outcome.h.
+static READ_OUTCOME_ALWAYS_INLINE ReadOutcome::ReadState readState()
+{
+  return {_retry, g_inCooldown, lastFailedAttempt, g_retryFailureReason, g_autoScanAfterFailureDone,
+          g_postScanReadAttempted, g_isScheduledRead, g_confirmationQueued, g_confirmingRecovery};
+}
+
 // Read retries, the scheduler's poll and the confirmation read after a scan.
 // EspMQTTClient::executeDelayed() is not safe across the millis() wrap (see
 // core/delayed_calls.h). Only onUpdateData and onScheduled are queued and a
@@ -786,8 +793,7 @@ void onUpdateData()
     else
     {
       // Max retries reached, enter cooldown period
-      g_inCooldown = true;
-      lastFailedAttempt = millis();
+      ReadOutcome::enterCooldown(readState(), millis());
       if (outcome.countFailedRead) failedReads++;
       lastErrorMessage = outcome.lastError;
       TS_PRINTF("[ERROR] Max retries (%d) reached. Entering 1-hour cooldown period.\n", max_retries);
@@ -803,8 +809,6 @@ void onUpdateData()
       snprintf(buffer, sizeof(buffer), "%lu", totalReadAttempts);
       publishSub("total_attempts", buffer, true);
       digitalWrite(LED_BUILTIN, HIGH); // Turn off LED
-      _retry = 0;                      // Reset retry counter for next scheduled attempt
-      g_retryFailureReason = ReadFailure::None;
 
       // When the meter cannot be reached after all retries, a drifted carrier
       // frequency (crystal offset) is a common cause. Automatically run a
@@ -1001,13 +1005,8 @@ void onUpdateData()
   publishSub("cc1101_state", cc1101RadioConnected ? "Idle" : "unavailable", true);
   digitalWrite(LED_BUILTIN, HIGH); // Turn off LED to indicate completion
 
-  // Reset retry counter and cooldown on successful read
-  _retry = 0;
-  g_inCooldown = false;
-  lastFailedAttempt = 0;
-  g_retryFailureReason = ReadFailure::None;
-  g_autoScanAfterFailureDone = false; // Allow a fresh auto-scan on the next failure streak
-  g_postScanReadAttempted = false;    // Allow a fresh post-scan re-read on the next failure streak
+  // Reset retry counter, cooldown, recovery guards and the scheduled-read flag
+  ReadOutcome::finishSuccessfulRead(readState());
   successfulReads++;
   lastErrorMessage = "None";
 
@@ -1030,9 +1029,6 @@ void onUpdateData()
     g_lastScheduledReadDateKey = g_pendingScheduledReadDateKey;
     g_pendingScheduledReadDateKey = -1;
   }
-
-  // Reset scheduled read flag for next invocation
-  g_isScheduledRead = false;
 
   EVB_PRINTLN("========================================");
   EVB_PRINTLN("        METER READ - COMPLETE");
@@ -1072,7 +1068,7 @@ void onScheduled()
   const int today = ScheduleManager::dateKey(ptm);
 
   // An occurrence owed by an earlier day is stale: that day is over.
-  if (g_pendingScheduledReadDateKey != today) g_pendingScheduledReadDateKey = -1;
+  g_pendingScheduledReadDateKey = ReadOutcome::livePendingDateKey(g_pendingScheduledReadDateKey, today);
 
   const bool dueNow = ScheduleManager::isReadingDay(ptm) && timeMatch;
   if (ReadOutcome::scheduledReadDue(dueNow, g_pendingScheduledReadDateKey, today, g_lastScheduledReadDateKey))
@@ -1102,8 +1098,7 @@ void onScheduled()
     }
 
     // Cooldown period is over, reset and proceed
-    g_inCooldown = false;
-    lastFailedAttempt = 0;
+    ReadOutcome::clearCooldown(readState());
 
     // A running scan owns the radio and onUpdateData() would return immediately.
     // Defer without latching the day, as for cooldown, so the read still fires
@@ -1123,12 +1118,6 @@ void onScheduled()
     g_pendingScheduledReadDateKey = -1;
     g_lastScheduledReadDateKey = today;
 
-    // Arm one fresh recovery scan for this occurrence. Only a successful read used
-    // to clear these, so a scan that swept while the meter happened to be silent
-    // left the drift it exists to correct unscanned from then on.
-    g_autoScanAfterFailureDone = false;
-    g_postScanReadAttempted = false;
-
     // Keep polling every 500 ms: the date key stops a second read today. A 23 hour
     // callback overshot tomorrow's time whenever this read ran late (cooldown or scan
     // deferral) or auto-align moved the time earlier. That day's read was then skipped.
@@ -1136,9 +1125,8 @@ void onScheduled()
 
     EVB_PRINTLN("It is time to update data from meter :)");
 
-    // Update data
-    _retry = 0;
-    g_isScheduledRead = true; // Mark this read as triggered by scheduler
+    // Update data. Arms one fresh recovery scan for this occurrence.
+    ReadOutcome::startReadSequence(readState(), true, DISABLE_SCHEDULED_READINGS != 0);
     onUpdateData();
     return;
   }
@@ -1583,11 +1571,7 @@ void publishHADiscovery()
 // dropping the command without a word.
 static bool refuseWhileBusy(const char *command, bool retriesBlock)
 {
-  const char *reason = nullptr;
-  if (FrequencyManager::isScanInProgress())
-    reason = "Busy: frequency scan in progress";
-  else if (retriesBlock && _retry > 0)
-    reason = "Busy: read retries in progress";
+  const char *reason = ReadOutcome::busyReason(FrequencyManager::isScanInProgress(), retriesBlock, _retry);
   if (reason == nullptr)
     return false;
   TS_PRINTF("[WARN] %s ignored. %s\n", command, reason);
@@ -1681,12 +1665,7 @@ void onConnectionEstablished()
 
     TS_PRINTF("[MQTT] Update data from meter from MQTT trigger (command: %s)\n", message.c_str());
 
-#if DISABLE_SCHEDULED_READINGS
-    // Each scheduled reading arms one recovery scan; with none, each manual read does.
-    g_autoScanAfterFailureDone = false;
-    g_postScanReadAttempted = false;
-#endif
-    _retry = 0;
+    ReadOutcome::startReadSequence(readState(), false, DISABLE_SCHEDULED_READINGS != 0);
     onUpdateData(); });
 
   // Force trigger: an alternate topic that bypasses the cooldown period.
@@ -1708,13 +1687,8 @@ void onConnectionEstablished()
 
     TS_PRINTF("[STATUS] Force update requested via MQTT (command: %s) - overriding cooldown\n", message.c_str());
 
-#if DISABLE_SCHEDULED_READINGS
-    // Each scheduled reading arms one recovery scan; with none, each manual read does.
-    g_autoScanAfterFailureDone = false;
-    g_postScanReadAttempted = false;
-#endif
     // Immediately attempt to update, ignoring any cooldown state
-    _retry = 0;
+    ReadOutcome::startReadSequence(readState(), false, DISABLE_SCHEDULED_READINGS != 0);
     onUpdateData(); });
 
   char restartTopic[80];
@@ -1811,7 +1785,7 @@ void onConnectionEstablished()
   // in the middle of either.
   char topicBuffer[MQTT_TOPIC_BUFFER_SIZE];
   snprintf(topicBuffer, sizeof(topicBuffer), "%s/active_reading", mqttBaseTopic);
-  mqtt.publish(topicBuffer, _retry > 0 ? "true" : "false", true);
+  mqtt.publish(topicBuffer, ReadOutcome::reconnectActiveReading(_retry), true);
   delay(5);
 
   // Publish CC1101 radio availability status for button enable/disable
@@ -1822,13 +1796,8 @@ void onConnectionEstablished()
   // Publish initial diagnostic metrics (using char buffers instead of String)
   char metricBuffer[16];
 
-  const char *radioState = "Idle";
-  if (!cc1101RadioConnected)
-    radioState = "unavailable";
-  else if (FrequencyManager::isScanInProgress())
-    radioState = "Frequency Scanning";
-  else if (_retry > 0)
-    radioState = "Reading";
+  const char *radioState = ReadOutcome::reconnectRadioState(cc1101RadioConnected,
+                                                            FrequencyManager::isScanInProgress(), _retry);
   snprintf(topicBuffer, sizeof(topicBuffer), "%s/cc1101_state", mqttBaseTopic);
   mqtt.publish(topicBuffer, radioState, true);
   delay(5);
@@ -1937,7 +1906,7 @@ static void publishTunedFrequencyToMqtt()
 //              status + resulting offset topic).
 void performDeepFrequencyScan(float scanRangeMHz, float scanStepMHz)
 {
-  if (FrequencyManager::isScanInProgress() || _retry > 0) return;
+  if (ReadOutcome::radioBusy(FrequencyManager::isScanInProgress(), _retry)) return;
   g_scanRetryRead = false;
   g_offsetBeforeScan = FrequencyManager::getOffset();
   FrequencyManager::beginDeepFrequencyScan(scanRangeMHz, scanStepMHz, mqttFrequencyStatus);
@@ -1961,7 +1930,7 @@ static void startRecoveryScan(bool retryRead)
 //              storage/re-tune logic stays single-sourced across both targets.
 void resetFrequencyOffset()
 {
-  if (FrequencyManager::isScanInProgress() || _retry > 0) return;
+  if (ReadOutcome::radioBusy(FrequencyManager::isScanInProgress(), _retry)) return;
   TS_PRINTLN("[FREQ] Resetting frequency offset to 0");
 
   // Erase rather than store a zero, so the meter counts as uncalibrated again and
@@ -2001,7 +1970,7 @@ void resetFrequencyOffset()
 //              know about, and the output matches the ESPHome "Diagnostic Report" button.
 void printDiagnosticReport()
 {
-  if (FrequencyManager::isScanInProgress() || _retry > 0) return;
+  if (ReadOutcome::radioBusy(FrequencyManager::isScanInProgress(), _retry)) return;
   cc1101_report_context_t ctx;
   ctx.meter_code = METER_CODE;
   ctx.meter_year = g_meterYear;
@@ -2480,17 +2449,8 @@ void loop()
                                         g_offsetBeforeScan,
                                         FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found))
       {
-        if (g_scanRetryRead) g_postScanReadAttempted = true;
-        g_confirmingRecovery = g_scanRetryRead;
-        g_autoScanAfterFailureDone = true; // a miss here must not start another sweep straight away
-        g_inCooldown = false;
-        lastFailedAttempt = 0;
-        // A scheduled read the scan held up stays owed: onScheduled() defers it while
-        // this read is queued and onUpdateData() marks it served only if the read
-        // succeeds. A miss restarts the cooldown, after which it runs in full.
-        if (g_pendingScheduledReadDateKey != -1) g_isScheduledRead = true;
-        g_confirmationQueued = true;
-        _retry = max_retries - 1;
+        // A miss restarts the cooldown, after which an owed scheduled read runs in full.
+        ReadOutcome::queueConfirmationRead(readState(), g_scanRetryRead, g_pendingScheduledReadDateKey, max_retries);
         executeDelayed(2000, onUpdateData);
       }
       g_scanRetryRead = false;
