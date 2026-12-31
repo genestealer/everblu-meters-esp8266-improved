@@ -44,10 +44,23 @@ SECRETS = (
 )
 
 # Board file: (chip family, Device Builder's default board, the line Device Builder
-# writes, the line the Get Started page asks the reader to change it to).
+# writes, the line the Get Started page asks the reader to change it to, the heading
+# of the page's wiring diagram for the board).
 BOARDS = {
-    "esp32-devkit": ("ESP32", "esp32dev", "    type: esp-idf\n", "    type: arduino\n"),
-    "d1-mini": ("ESP8266", "esp01_1m", "  board: esp01_1m\n", "  board: d1_mini\n"),
+    "esp32-devkit": (
+        "ESP32",
+        "esp32dev",
+        "    type: esp-idf\n",
+        "    type: arduino\n",
+        "ESP32 DevKit",
+    ),
+    "d1-mini": (
+        "ESP8266",
+        "esp01_1m",
+        "  board: esp01_1m\n",
+        "  board: d1_mini\n",
+        "Wemos D1 Mini",
+    ),
 }
 METERS = ("water-meter", "gas-meter")
 
@@ -61,6 +74,20 @@ REMOTE_PACKAGE = re.compile(
     re.MULTILINE,
 )
 PACKAGE_FILE = re.compile(r"- ESPHOME/packages/(?P<name>[a-z0-9-]+)\.yaml")
+# A row of a wiring diagram, such as "| CSN           |------| GPIO 25        |".
+DIAGRAM_ROW = re.compile(
+    r"^ *\| (?P<pin>SCK|MISO|MOSI|CSN|GDO0|GDO2) +\|-+\|[^|\n]*?GPIO (?P<gpio>\d+)",
+    re.MULTILINE,
+)
+# The same pins in a board file, keyed by the CC1101 pin name.
+PACKAGE_PINS = {
+    "SCK": "clk_pin",
+    "MISO": "miso_pin",
+    "MOSI": "mosi_pin",
+    "CSN": "everblu_cs_pin",
+    "GDO0": "everblu_gdo0_pin",
+    "GDO2": "everblu_gdo2_pin",
+}
 
 
 def to_local_source(text: str, name: str, expected: int) -> str:
@@ -78,16 +105,43 @@ def rewrite_example(text: str, name: str) -> str:
 
 
 def get_started_snippets() -> dict[str, str]:
-    snippets = {
-        m["name"]: m["yaml"]
-        for m in SNIPPET.finditer(GET_STARTED.read_text(encoding="utf-8"))
-    }
+    page = GET_STARTED.read_text(encoding="utf-8")
+    check_page_matches_boards(page)
+    snippets = {m["name"]: m["yaml"] for m in SNIPPET.finditer(page)}
     for name in ("packages", "extend"):
         if name not in snippets:
             raise SystemExit(
                 f"{GET_STARTED.name}: no YAML block marked <!-- ci: {name} -->"
             )
     return snippets
+
+
+def check_page_matches_boards(page: str) -> None:
+    """The page must ask for the edit BOARDS applies and wire the pins the board files use."""
+    for board_file, (_, _, written, changed, heading) in BOARDS.items():
+        edit = f"find `{written.strip()}` and change it to `{changed.strip()}`"
+        if edit not in page:
+            raise SystemExit(f"{GET_STARTED.name}: no step that says to {edit}")
+        section = re.search(
+            rf"^### {re.escape(heading)}\n.*?```text\n(?P<diagram>.*?)```",
+            page,
+            re.DOTALL | re.MULTILINE,
+        )
+        if not section:
+            raise SystemExit(
+                f"{GET_STARTED.name}: no wiring diagram under '### {heading}'"
+            )
+        drawn = {m["pin"]: m["gpio"] for m in DIAGRAM_ROW.finditer(section["diagram"])}
+        package = (PACKAGES_DIR / f"{board_file}.yaml").read_text(encoding="utf-8")
+        configured = {}
+        for pin, key in PACKAGE_PINS.items():
+            match = re.search(rf"^ *{key}: GPIO(\d+)", package, re.MULTILINE)
+            configured[pin] = match[1] if match else None
+        if drawn != configured:
+            raise SystemExit(
+                f"{GET_STARTED.name}: the {heading} diagram ({drawn}) does not match"
+                f" ESPHOME/packages/{board_file}.yaml ({configured})"
+            )
 
 
 def with_local_packages(snippet: str, board: str, meter: str) -> str:
@@ -111,7 +165,7 @@ def device_builder_yaml(name: str, board_file: str) -> str:
     """The YAML Device Builder writes for a new device, after the page's one-word change."""
     from esphome.wizard import wizard_file
 
-    platform, board, written, changed = BOARDS[board_file]
+    platform, board, written, changed, _ = BOARDS[board_file]
     text = wizard_file(
         name=name,
         friendly_name=name.replace("-", " ").title(),

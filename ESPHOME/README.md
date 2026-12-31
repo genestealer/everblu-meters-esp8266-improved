@@ -20,6 +20,7 @@ An ESPHome external component that reads Itron EverBlu Cyble Enhanced water and 
   - [Stay on one version](#stay-on-one-version)
 - [Example configurations](#example-configurations)
 - [Requirements](#requirements)
+- [Wiring](#wiring)
 - [Board-specific configuration](#board-specific-configuration)
   - [Arduino Nano ESP32 (ESP32-S3)](#arduino-nano-esp32-esp32-s3)
   - [Other ESP32 boards](#other-esp32-boards)
@@ -71,7 +72,7 @@ There are two ways to set up a meter:
 1. **With the packages** (recommended). Your device YAML keeps what the ESPHome Device Builder wrote and loads ready-made settings from this repository. [Get started with ESPHome](../docs/getting-started/esphome.md) shows each step.
 2. **With a complete YAML file** that you write and change yourself. Start from one of the [example configurations](#example-configurations).
 
-Both fetch the component from this repository's `main` branch each time ESPHome builds the firmware, at most once a day (`refresh: 1d`).
+Both fetch the component from this repository's `main` branch each time ESPHome builds the firmware, at most once a day (`refresh: 1d`). To build from a local copy of the repository instead, see the [build notes](docs/ESPHOME_BUILD_NOTES.md).
 
 ### The packages
 
@@ -181,6 +182,10 @@ Complete files, for when you want to write the whole configuration yourself. Eac
 - ESPHome 2026.1.0 or later. The component's config validation checks this, so an older ESPHome stops with a clear message. The examples are written for 2026.9 or later and the two-meter example for 2026.11 or later.
 - On ESP32, the Arduino framework (`framework: type: arduino`).
 
+## Wiring
+
+The CC1101 needs 3.3 V, the board's SPI pins (SCK, MISO, MOSI and CSN) and two signal pins, GDO0 and GDO2. Diagrams for the ESP32 DevKit and the Wemos D1 Mini are in [Get started with ESPHome](../docs/getting-started/esphome.md#3-wire-it-up). Every board, CC1101 module pin orders and the GDO2 details are in the [pin reference](../docs/HARDWARE.md). If you cannot wire GDO2, set `disable_gdo2_fifo_management: true` instead of `gdo2_pin`.
+
 ## Board-specific configuration
 
 ### Arduino Nano ESP32 (ESP32-S3)
@@ -248,7 +253,7 @@ The snippets on this page use `!extend water_meter`, so you can add them to a co
 | `auto_scan` | bool | `false` | No | Run a Deep Scan once after time is set, if this meter has no saved offset yet |
 | `auto_scan_on_failure` | bool | `true` | No | Run a Scan once when reads keep failing and the component goes into cooldown, to follow a meter whose frequency has drifted |
 | `reading_schedule` | string | `Monday-Friday` | No | Days to read on. See [Schedule options](#schedule-options) |
-| `read_hour` | int | `10` | No | Hour of the daily reading, 0 to 23, in UTC |
+| `read_hour` | int | `10` | No | Hour of the daily reading, 0 to 23, in UTC. With `auto_align_time` on, this is the time of the first daily reading after a restart; see [Schedule options](#schedule-options) |
 | `read_minute` | int | `0` | No | Minute of the daily reading, 0 to 59 |
 | `timezone_offset` | int | `0` | No | Your local time's offset from UTC in **minutes**. Used for the schedule's days, auto-align and the wake-time sensors. See [Timezone adjustment](#timezone-adjustment) |
 | `auto_align_time` | bool | `true` | No | After a scheduled reading, move the reading time into the meter's wake hours, corrected for the meter's clock error |
@@ -277,6 +282,8 @@ The snippets on this page use `!extend water_meter`, so you can add them to a co
 
 Many meters only answer on weekdays during working hours, so a weekend schedule may never get a reading.
 
+With `auto_align_time` on (the default), `read_hour` and `read_minute` set the first daily reading after a restart. After a successful daily reading the time moves into the meter's wake hours (their middle, with `auto_align_midpoint`) and stays there until the next restart. `read_minute` is kept, so several meters stay apart. A reading from the button does not move the time. Set `auto_align_time: false` to keep exactly the time you give.
+
 ### Custom schedule example
 
 ```yaml
@@ -302,7 +309,7 @@ The daily reading time (`read_hour`, `read_minute`) is always in UTC. `timezone_
 
 Examples: `60` for UTC+1, `-300` for UTC-5, `330` for UTC+5:30. It does not follow summer time: change it when the clocks change, or pick one value for the whole year. ESPHome's own `timezone:` setting on the `time:` component is not used for this.
 
-With auto-align aiming for the middle of the wake hours (the default), an offset that is an hour or two out still puts the reading inside them. So you can leave it at `0` unless you live far from UTC.
+With auto-align aiming for the middle of the wake hours (the default), an offset that is an hour or two out still puts the reading inside them. So you can leave it at `0` unless you live far from UTC. With `0`, though, **Wake Time (Local)** and **Sleep Time (Local)** show UTC and **Meter Clock Offset** includes your difference from UTC.
 
 ```yaml
 everblu_meter:
@@ -323,11 +330,13 @@ How the scans work, with one meter or several, is under [Frequency scans in mult
 
 ### Logging
 
+Replace the `logger:` line in your file with:
+
 ```yaml
 logger:
-  level: DEBUG
+  level: VERBOSE            # The most detail any component may log at
   logs:
-    everblu_meter: VERBOSE  # Maximum detail
+    everblu_meter: VERBOSE  # Maximum detail from the meter reader
     sensor: WARN            # Fewer sensor messages
 ```
 
@@ -363,7 +372,7 @@ All are optional: leave one out and it is not created. The packages include most
 | --- | --- |
 | `status` | What the component is doing: `Ready`, `Reading successful`, `Retry scheduled`, `Failed after max retries`, `Reading stopped`, `Confirming new calibration`, `Auto frequency scan after failed reads`, scan progress messages or `Error` |
 | `error` | The last error, or `None` after a successful reading |
-| `radio_state` | The CC1101: `Idle`, `Reading`, `Frequency Scanning` or `unavailable` |
+| `radio_state` | The CC1101: `Idle`, `Reading`, `Frequency Scanning` or `unavailable`. `Error` means a scan ended with a radio or storage fault |
 | `timestamp` | Time of the last successful reading |
 | `history_json` | The meter's monthly history. See [Monthly history](#monthly-history) |
 | `firmware_version` | Version of this component |

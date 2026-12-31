@@ -500,17 +500,7 @@ The shared code is in three layers:
 2. **Adapter interfaces** (`src/adapters/`): `IConfigProvider`, `ITimeProvider` and `IDataPublisher`.
 3. **ESPHome adapters** (`src/adapters/implementations/`): `ESPHomeConfigProvider` reads the YAML settings, `ESPHomeTimeProvider` uses ESPHome's `RealTimeClock` and `ESPHomeDataPublisher` publishes to the ESPHome entities.
 
-`prepare-component-release.ps1` (or `.sh`) copies the shared code into `ESPHOME-release/everblu_meter/`, which is what users load:
-
-```text
-ESPHOME-release/everblu_meter/
-├── __init__.py              # Python config schema and code generation
-├── everblu_meter.h          # Component header
-├── everblu_meter.cpp        # Component implementation
-├── core/                    # From src/core/: CC1101 driver, utilities
-├── services/                # From src/services/: meter reader, frequency, schedule, history, storage
-└── adapters/                # From src/adapters/: interfaces and ESPHome implementations
-```
+`prepare-component-release.ps1` (or `.sh`) copies the component and the shared code from `src/` into `ESPHOME-release/everblu_meter/`, which is what users load. It flattens them into that one folder (no `core/`, `services/` or `adapters/` subfolders) and rewrites the `#include` paths to match, so `everblu_meter.cpp`, `cc1101.cpp`, `meter_reader.cpp`, `esphome_data_publisher.cpp` and the rest sit side by side with `__init__.py`.
 
 ## Extending the component
 
@@ -602,4 +592,6 @@ python .ci/esphome/prepare_examples.py
 for config in .ci/esphome/examples/example-*.yaml; do esphome config "$config"; done
 ```
 
-A new file in `ESPHOME/packages/` must be added to `BOARDS` or `METERS` in the script, or it stops with an error.
+A new file in `ESPHOME/packages/` must be added to `BOARDS` or `METERS` in the script, or it stops with an error. The script also stops if the page no longer tells readers to make the one-word change it applies, or if a wiring diagram on the page does not match the pins in its board file.
+
+Only the blocks on the Get Started page are checked automatically. The YAML blocks in `ESPHOME/README.md` are checked by hand: add each `!extend` block to a copy of `.ci/esphome/examples/example-get-started-esp32-devkit-water-meter.yaml` and run `esphome config`.

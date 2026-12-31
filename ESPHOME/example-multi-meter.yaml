@@ -2,8 +2,9 @@
 # D1 Mini (ESP8266). Each meter shows as its own device in Home Assistant.
 #
 # Part 1 is the device itself. If the ESPHome Device Builder made your device, keep the
-# lines it wrote, add the substitutions: block and the devices: list under esphome:,
-# and copy Part 2 to the end of your file. Otherwise copy the whole file and put
+# lines it wrote, change its "board: esp01_1m" to "board: d1_mini", add the
+# substitutions: block and the devices: list under esphome:, then
+# copy Part 2 to the end of your file. Otherwise copy the whole file and put
 # wifi_ssid, wifi_password, ap_password and api_encryption_key in your secrets.yaml.
 # Written for ESPHome 2026.11 or later.
 

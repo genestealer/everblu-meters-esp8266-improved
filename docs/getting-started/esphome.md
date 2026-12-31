@@ -244,25 +244,26 @@ Write down the **Read Counter** value from this first reading. The meter counts 
 
 ## 10. What happens next
 
-- **A daily reading.** The meter is read once a day, Monday to Friday, at 10:00 UTC. After the first good reading the board learns the meter's wake hours and moves the daily reading into them. **Wake Time (Local)**, **Sleep Time (Local)** and **Reading Time (UTC)** show what it learned.
+- **A daily reading.** The meter is read once a day, Monday to Friday, starting at 10:00 UTC. Your first reading (the button) tells the board the meter's wake hours. After the first successful daily reading the board moves the daily reading into the middle of those hours. **Wake Time (Local)**, **Sleep Time (Local)** and **Reading Time (UTC)** show what it learned.
+- **Local time.** The board does not know your time zone unless you tell it (see [Change a setting](#change-a-setting-or-add-a-sensor)). Until then **Wake Time (Local)** and **Sleep Time (Local)** show UTC. **Meter Clock Offset** also includes your difference from UTC. The daily reading still lands inside the wake hours.
 - **The Energy dashboard.** Add **Water Volume** (or **Gas Volume**) to the Energy dashboard as a water or gas source. See [using the readings in Home Assistant](../HOME_ASSISTANT.md).
-- **Updates.** The board fetches the latest version of the meter reader each time the Device Builder builds it. When the Device Builder shows an update, press **Install** and choose **Wirelessly**.
+- **Updates.** New versions of the meter reader reach the board the next time the Device Builder builds and installs it (it checks for one at most once a day). The Device Builder offers that whenever ESPHome itself has an update: press **Install** and choose **Wirelessly**.
 
 ## Change a setting or add a sensor
 
-The packages set sensible defaults. To change one, add a block like this to the end of your file. It changes the daily reading to 11:00 UTC and adds a leak alarm:
+The packages set sensible defaults. To change one, add a block like this to the end of your file. It tells the board your time zone and adds a leak alarm:
 
 <!-- ci: extend -->
 
 ```yaml
 everblu_meter:
   - id: !extend water_meter   # gas_meter for a gas meter
-    read_hour: 11
+    timezone_offset: 60       # minutes ahead of UTC: 60 for UK summer time
     leak:
       name: "Leak"
 ```
 
-`!extend water_meter` means "add these settings to the water meter from the package". Every setting and sensor is listed in the [ESPHome reference](../../ESPHOME/README.md#configuration-reference). `read_hour` is in UTC, not your local time.
+`!extend water_meter` means "add these settings to the water meter from the package". `timezone_offset` is in minutes and does not follow summer time, so change it when the clocks change. Every setting and sensor is listed in the [ESPHome reference](../../ESPHOME/README.md#configuration-reference).
 
 To read two meters with one board, or to write the whole file yourself, start from one of the [complete examples](../../ESPHOME/README.md#example-configurations) instead.
 
@@ -271,7 +272,7 @@ To read two meters with one board, or to write the whole file yourself, start fr
 - **Validate shows an error.** Check that the spaces at the start of each line match the example. The error names the line. A wrong meter code gives a message about its format. "requires ESP32 Arduino framework" means `type: esp-idf` still needs changing to `type: arduino`.
 - **CC1101 Connected is off, or CC1101 State says `unavailable`.** The board cannot talk to the radio. Check the wiring, especially VCC on 3.3 V and the four SPI wires (SCK, MISO, MOSI and CSN).
 - **Last Error says "No meter response".** Check the meter code, try again during the meter's working hours and check the distance (1 to 5 m).
-- **Last Error says "Corrupted frame received".** The signal is weak or the radio is slightly off tune. Move the board, then try again. If it keeps happening, press **Frequency Scan**.
+- **Last Error starts with "Corrupted frame".** The signal is weak or the radio is slightly off tune. Move the board, then try again. If it keeps happening, press **Frequency Scan**.
 - **Every reading fails with a very strong signal** (RSSI above -50 dBm). The board is too close to the meter. Move it 1 to 2 m away.
 
 Still stuck? Press **Diagnostic Report** on the device page, then copy the block it writes to the log. It shows the wiring checks and radio settings in one place. Then see [Troubleshooting](../TROUBLESHOOTING.md) or ask in [Discussions](https://github.com/genestealer/everblu-meters-esp8266-improved/discussions), with the report attached.

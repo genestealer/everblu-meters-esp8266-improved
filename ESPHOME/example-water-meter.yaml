@@ -4,7 +4,8 @@
 # with a few lines. Use this file to write the whole configuration yourself.
 #
 # Part 1 is the device itself. If the ESPHome Device Builder made your device, keep the
-# lines it wrote and copy only Part 2 to the end of your file. Otherwise copy the whole
+# lines it wrote, change its "board: esp01_1m" to "board: d1_mini" and copy only Part 2
+# to the end of your file. Otherwise copy the whole
 # file and put wifi_ssid, wifi_password, ap_password and api_encryption_key in your
 # secrets.yaml. Written for ESPHome 2026.9 or later.
 

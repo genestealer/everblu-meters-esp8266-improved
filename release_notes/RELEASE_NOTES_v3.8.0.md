@@ -31,7 +31,7 @@ The reply is now parsed through a table of its fields taken from the protocol de
 
 ## New sensors
 
-Both builds can now publish: Pulse Value, Leak Threshold, Leak Days (this month), Backflow Volume, Battery Past Expected Life and binary sensors for the meter's daily leak and backflow flags and its battery, magnetic tamper, removal, stored removal, detection, memory and radio wake-up alarms. The meanings of the flags come from Itron's apps only; `ESPHOME/docs/ESPHOME_INTEGRATION_GUIDE.md` gives the evidence for each.
+Both builds can now publish: Pulse Value, Leak Threshold, Leak Days (this month), Backflow Volume, Battery Past Expected Life and binary sensors for the meter's daily leak and backflow flags and its battery, magnetic tamper, removal, stored removal, detection, memory and radio wake-up alarms. The meanings of the flags come from Itron's apps only; `ESPHOME/README.md` gives the evidence for each.
 
 On ESPHome each is an optional key, so a configuration that uses none of them builds without them and keeps its RAM:
 
