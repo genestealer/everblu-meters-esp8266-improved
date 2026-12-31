@@ -94,6 +94,7 @@ struct NativeCC1101
     uint32_t txOnAir = 0;   ///< Bytes clocked out on air (not flushed with SFTX)
     bool txActive = false;  ///< STX issued and the FIFO has not underflowed yet
     bool txUnderflow = false;
+    bool txOverflow = false; ///< A byte was written to a full TX FIFO and lost
     /**
      * On-air rate in tenths of a byte per millisecond.
      *
@@ -389,6 +390,10 @@ inline void applyTransaction(NativeCC1101 &device, uint8_t *buffer, size_t lengt
             if (device.txBytes < kCc1101FifoSize)
             {
                 device.txBytes++;
+            }
+            else
+            {
+                device.txOverflow = true;
             }
         }
         else if (reg < 0x3E)

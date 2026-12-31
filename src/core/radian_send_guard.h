@@ -8,8 +8,10 @@
  * is one bit away from 0x41, 0x42, 0x44 and 0x48 and two bits from 0x4A, so the
  * guard allows exact request bytes and exact lengths, never a range of codes.
  *
- * Today the only allowed request is the bare 0x40 read (19 bytes) that
- * Make_Radian_Master_req() builds. Only its meter address bytes may vary.
+ * The allowed requests are the bare 0x40 read (19 bytes), 0x70 frames 1, 7 and
+ * 8 (29 bytes) and 0x6A blocks 3 and 36, one block per request (30 bytes),
+ * exactly as radian_build_request() makes them. In each, only the meter address
+ * may vary; the time and access fields of 0x70 and 0x6A must be zero.
  */
 
 #ifndef RADIAN_SEND_GUARD_H
@@ -18,8 +20,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/// Longest request on the allow-list (the bare 0x40 read).
-#define RADIAN_SEND_GUARD_MAX_FRAME_LEN 19
+/// Longest request on the allow-list (0x6A with one block).
+#define RADIAN_SEND_GUARD_MAX_FRAME_LEN 30
 
 /**
  * @brief Check an unencoded request frame against the allow-list.
@@ -35,7 +37,7 @@ bool radian_send_allowed(const uint8_t *frame, size_t len);
 /**
  * @brief Check the line-coded buffer that goes to the radio.
  *
- * Takes the output of Make_Radian_Master_req() as it is written to the CC1101
+ * Takes the output of Make_Radian_Request() as it is written to the CC1101
  * TX FIFO: the sync pattern, then each frame byte as a start bit, 8 data bits
  * least significant first and @p stop_bits stop bits, then mark to the end.
  * The buffer is decoded strictly (any framing error or extra byte refuses it)

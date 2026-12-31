@@ -28,10 +28,19 @@ End-to-end replay of real radio captures.
   It enters through the public decode, CRC and parse functions only, so it
   carries over to a rewritten decoder or parser.
 - `test_send_guard.cpp` checks the send allow-list. Of all 256 command codes
-  only 0x40 passes. A 0x40 request of any other length, with any fixed field
-  changed, with a wrong CRC, with any bit of its line coding flipped or with
-  other stop bits is refused. `test_native_cc1101_link` checks that a refused
-  request never reaches the radio.
+  only 0x40 passes in the 19-byte form, only 0x70 in the 29-byte form and only
+  0x6A in the 30-byte form. Only frames 1, 7 and 8 and blocks 3 and 36 pass. A
+  request of any other length, with a non-zero time or access byte, with any
+  other fixed field changed, with a wrong CRC, with any bit of its line coding
+  flipped or with other stop bits is refused. `test_native_cc1101_link` checks
+  that a refused request never reaches the radio.
+- `test_requests.cpp` checks every request the firmware can build byte for byte
+  against the protocol description, CRC included, and that each passes the
+  allow-list. `test_reply_frames.cpp` parses 0x70 and 0x6A replies built field
+  by field from the description. No real reply of either kind has been
+  captured. The synthetic frames from PR #165 in
+  `test/fixtures/full_fdr/pr165_synthetic.h` are used only to check that the
+  parser agrees with that work.
 - `test_field_parser.cpp` compares the field-table parser with a frozen copy of
   the fixed-offset parser it replaced (#195) on every capture, at every
   truncated length and with single bytes changed. Changing what the parser

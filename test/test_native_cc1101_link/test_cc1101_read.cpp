@@ -1208,3 +1208,211 @@ void test_read_listens_again_only_once(void)
     TEST_ASSERT_TRUE(data.failure == ReadFailure::ParseRejected);
     TEST_ASSERT_EQUAL_UINT32(3, (uint32_t)nativeCC1101().rxWindowIndex);
 }
+
+// ---------------------------------------------------------------------------
+// Read requests other than 0x40 (#198 step 2). Nothing in either build sends
+// them yet; these tests drive cc1101_read_request() on the simulated radio.
+// ---------------------------------------------------------------------------
+
+#include "fixtures/full_fdr/pr165_synthetic.h"
+
+namespace
+{
+    const RadianRequest kNewRequests[] = {RadianRequest::Frame1, RadianRequest::Frame7, RadianRequest::Frame8,
+                                          RadianRequest::WakeProfile, RadianRequest::CurrentFlow};
+
+    /// The wake-up blocks, then the request as Make_Radian_Request() builds it.
+    std::vector<uint8_t> expectedRequestTransmission(RadianRequest request, uint8_t stopBits)
+    {
+        std::vector<uint8_t> bytes((size_t)77 * 8, 0x55);
+        uint8_t frame[100] = {0};
+        const int len = Make_Radian_Request(frame, request, kFixtureMeterYear, kFixtureMeterSerial, stopBits);
+        bytes.insert(bytes.end(), frame, frame + len);
+        return bytes;
+    }
+
+    struct radian_read_result readRequest(RadianRequest request, uint8_t *frame, size_t frame_size,
+                                          uint8_t year = kFixtureMeterYear, uint32_t serial = kFixtureMeterSerial)
+    {
+        return cc1101_read_request(year, serial, request, frame, frame_size);
+    }
+
+    /// A frame 8 reply from the fixture meter (L = 139), payload counting up.
+    std::vector<uint8_t> frame8Reply(uint32_t serial = kFixtureMeterSerial)
+    {
+        std::vector<uint8_t> payload(139 - 18);
+        for (size_t i = 0; i < payload.size(); i++)
+        {
+            payload[i] = (uint8_t)i;
+        }
+        return replyFrame(0x11, payload, serial);
+    }
+}
+
+void test_read_request_sends_each_request_whole(void)
+{
+    // 0x70 and 0x6A requests are longer than the room the transmit loop has
+    // for a request, so the rest is written as the FIFO drains. All of it must
+    // go out, in order, with no byte lost to a full FIFO.
+    for (RadianRequest request : kNewRequests)
+    {
+        for (uint8_t stopBits = 2; stopBits <= 3; stopBits++)
+        {
+            nativeCC1101Install();
+            TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+            TEST_ASSERT_TRUE(cc1101_set_tx_stop_bits(stopBits));
+            uint8_t frame[139];
+
+            const struct radian_read_result result = readRequest(request, frame, sizeof(frame));
+
+            TEST_ASSERT_TRUE(result.failure == ReadFailure::NoReply);
+            assertTransmitted(expectedRequestTransmission(request, stopBits));
+            TEST_ASSERT_FALSE(nativeCC1101().txOverflow);
+        }
+    }
+}
+
+void test_read_request_takes_a_139_byte_reply(void)
+{
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    const std::vector<uint8_t> reply = frame8Reply();
+    nativeCC1101ArmWindows({meterStream(ackFrame(), AfterFrame::Mark), meterStream(reply, AfterFrame::Noise)});
+    uint8_t frame[139];
+
+    const struct radian_read_result result = readRequest(RadianRequest::Frame8, frame, sizeof(frame));
+
+    TEST_ASSERT_TRUE(result.failure == ReadFailure::None);
+    TEST_ASSERT_FALSE(result.error_reply);
+    TEST_ASSERT_EQUAL_UINT8(139, result.length);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(reply.data(), frame, reply.size());
+    TEST_ASSERT_EQUAL_UINT32((139 * 12 / 8 + 1) * 4, (uint32_t)drainedInWindowFromEnd(0));
+}
+
+void test_read_request_takes_the_pr165_synthetic_frames(void)
+{
+    // Consistency check only: these frames are synthetic (pr165_synthetic.h).
+    struct Case
+    {
+        RadianRequest request;
+        const uint8_t *frame;
+        size_t len;
+    };
+    const Case cases[] = {{RadianRequest::Frame7, kPr165Frame7, sizeof(kPr165Frame7)},
+                          {RadianRequest::Frame8, kPr165Frame8, sizeof(kPr165Frame8)}};
+    for (const Case &c : cases)
+    {
+        nativeCC1101Install();
+        TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+        nativeCC1101ArmWindows({{}, meterStream(std::vector<uint8_t>(c.frame, c.frame + c.len), AfterFrame::Noise)});
+        uint8_t frame[139];
+
+        const struct radian_read_result result = readRequest(c.request, frame, sizeof(frame), kPr165MeterYear,
+                                                             kPr165MeterSerial);
+
+        TEST_ASSERT_TRUE(result.failure == ReadFailure::None);
+        TEST_ASSERT_EQUAL_UINT8((uint8_t)c.len, result.length);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(c.frame, frame, c.len);
+    }
+}
+
+void test_read_request_captures_a_block_reply_to_its_length(void)
+{
+    // 0x6A block 3: status and three bytes, L = 22.
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    const std::vector<uint8_t> reply = replyFrame(0x11, {0x00, 6, 18, 0x1F});
+    nativeCC1101ArmWindows({meterStream(ackFrame(), AfterFrame::Mark), meterStream(reply, AfterFrame::Noise)});
+    uint8_t frame[139];
+
+    const struct radian_read_result result = readRequest(RadianRequest::WakeProfile, frame, sizeof(frame));
+
+    TEST_ASSERT_TRUE(result.failure == ReadFailure::None);
+    TEST_ASSERT_EQUAL_UINT8(22, result.length);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(reply.data(), frame, reply.size());
+    TEST_ASSERT_EQUAL_UINT32((22 * 12 / 8 + 1) * 4, (uint32_t)drainedInWindowFromEnd(0));
+}
+
+void test_read_request_reports_the_meters_error_code(void)
+{
+    // Code 7: access field missing (protocol 5.5).
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    nativeCC1101ArmWindows({meterStream(ackFrame(), AfterFrame::Mark),
+                            meterStream(replyFrame(0x11, {0x07}), AfterFrame::Noise)});
+    uint8_t frame[139];
+
+    const struct radian_read_result result = readRequest(RadianRequest::Frame1, frame, sizeof(frame));
+
+    TEST_ASSERT_TRUE(result.failure == ReadFailure::ParseRejected);
+    TEST_ASSERT_TRUE(result.error_reply);
+    TEST_ASSERT_EQUAL_UINT8(7, result.error_code);
+    TEST_ASSERT_EQUAL_UINT8(0, result.length);
+}
+
+void test_read_request_rejects_a_reply_from_another_meter(void)
+{
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    nativeCC1101ArmWindows({{}, meterStream(frame8Reply(kFixtureMeterSerial + 1), AfterFrame::Noise)});
+    uint8_t frame[139];
+
+    const struct radian_read_result result = readRequest(RadianRequest::Frame8, frame, sizeof(frame));
+
+    TEST_ASSERT_TRUE(result.failure == ReadFailure::ParseRejected);
+    TEST_ASSERT_FALSE(result.error_reply);
+    TEST_ASSERT_EQUAL_UINT8(0, result.length);
+}
+
+void test_read_request_rejects_an_acknowledgement_or_a_frame_too_long_for_the_buffer(void)
+{
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    nativeCC1101ArmWindows({{}, meterStream(frame8Reply(), AfterFrame::Noise)});
+    uint8_t frame[139];
+
+    struct radian_read_result result = readRequest(RadianRequest::Frame8, frame, 138);
+    TEST_ASSERT_TRUE(result.failure == ReadFailure::ParseRejected);
+    TEST_ASSERT_EQUAL_UINT8(0, result.length);
+
+    // Acknowledgements in both windows: no data frame came.
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    const std::vector<uint8_t> ack = meterStream(ackFrame(), AfterFrame::Mark);
+    nativeCC1101ArmWindows({ack, ack, ack});
+    result = readRequest(RadianRequest::Frame8, frame, sizeof(frame));
+    TEST_ASSERT_TRUE(result.failure == ReadFailure::ParseRejected);
+    TEST_ASSERT_FALSE(result.error_reply);
+}
+
+void test_read_request_of_an_unknown_kind_sends_nothing(void)
+{
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    uint8_t frame[139];
+
+    const struct radian_read_result result = readRequest((RadianRequest)200, frame, sizeof(frame));
+
+    TEST_ASSERT_TRUE(result.failure == ReadFailure::SendRefused);
+    TEST_ASSERT_EQUAL_UINT32(0, (uint32_t)nativeCC1101().txLog.size());
+    TEST_ASSERT_EQUAL_UINT32(0, nativeCC1101().txOnAir);
+}
+
+void test_read_request_reports_the_link_quality(void)
+{
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    nativeCC1101().rssiRaw = 0x14; // -64 dBm
+    nativeCC1101().lqiRaw = 0x87;
+    nativeCC1101().freqEst = 0xFE;
+    nativeCC1101ArmWindows({{}, meterStream(frame8Reply(), AfterFrame::Noise)});
+    uint8_t frame[139];
+
+    const struct radian_read_result result = readRequest(RadianRequest::Frame8, frame, sizeof(frame));
+
+    TEST_ASSERT_TRUE(result.failure == ReadFailure::None);
+    TEST_ASSERT_EQUAL_UINT8(0x14, result.rssi);
+    TEST_ASSERT_EQUAL_INT(-64, result.rssi_dbm);
+    TEST_ASSERT_EQUAL_UINT8(0x07, result.lqi);
+    TEST_ASSERT_EQUAL_INT8(-2, result.freqest);
+}

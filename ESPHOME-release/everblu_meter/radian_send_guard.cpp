@@ -35,19 +35,26 @@ namespace
         uint16_t bytes[RADIAN_SEND_GUARD_MAX_FRAME_LEN - 2];
     };
 
-    // Section 4.3 of docs/protocol/RADIAN_READ_PROTOCOL.md.
+    // Sections 4.3, 5.2 and 5.4 of docs/protocol/RADIAN_READ_PROTOCOL.md. Every
+    // row starts with the length, request, meter address (year and serial),
+    // reader address and bytes 14 and 15. In 0x70 and 0x6A rows the seven
+    // time bytes and the two access bytes are zero: a non-zero time byte would
+    // set the meter's clock. 0x70 frame 0 carries a credential and is never
+    // listed.
+#define ENVELOPE(len) (len), 0x10, 0x00, 0x45, ANY, ANY, ANY, ANY, 0x00, 0x45, 0x20, 0x0A, 0x50, 0x14, 0x00, 0x0A
+#define TIME_AND_ACCESS 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
     const AllowedRequest ALLOWED_REQUESTS[] PROGMEM = {
-        // Bare 0x40 read: length, request, meter address (year and serial),
-        // reader address, bytes 14 and 15, command.
-        {19,
-         {0x13, 0x10,
-          0x00, 0x45, ANY, ANY, ANY, ANY,
-          0x00, 0x45, 0x20, 0x0A, 0x50, 0x14,
-          0x00, 0x0A,
-          0x40}},
+        {19, {ENVELOPE(0x13), 0x40}},                        // bare 0x40 read
+        {29, {ENVELOPE(0x1D), 0x70, TIME_AND_ACCESS, 0x01}}, // 0x70 frame 1
+        {29, {ENVELOPE(0x1D), 0x70, TIME_AND_ACCESS, 0x07}}, // 0x70 frame 7
+        {29, {ENVELOPE(0x1D), 0x70, TIME_AND_ACCESS, 0x08}}, // 0x70 frame 8
+        {30, {ENVELOPE(0x1E), 0x6A, TIME_AND_ACCESS, 0x01, 0x03}}, // 0x6A, one block: 3
+        {30, {ENVELOPE(0x1E), 0x6A, TIME_AND_ACCESS, 0x01, 0x24}}, // 0x6A, one block: 36
     };
+#undef ENVELOPE
+#undef TIME_AND_ACCESS
 
-    // Make_Radian_Master_req() sends this before the line-coded frame.
+    // Make_Radian_Request() sends this before the line-coded frame.
     const uint8_t SYNC_PATTERN[] PROGMEM = {0x50, 0x00, 0x00, 0x00, 0x03, 0xFF, 0xFF, 0xFF, 0xFF};
 
     bool matches(const AllowedRequest *request, const uint8_t *frame, size_t len)
@@ -64,7 +71,7 @@ namespace
                 return false;
             }
         }
-        // Same byte order as Make_Radian_Master_req() and radian_validate_crc().
+        // Same byte order as Make_Radian_Request() and radian_validate_crc().
         const uint16_t crc = crc_kermit(frame, len - 2);
         return frame[len - 2] == (uint8_t)(crc >> 8) && frame[len - 1] == (uint8_t)(crc & 0xFF);
     }

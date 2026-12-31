@@ -388,4 +388,135 @@ struct radian_reply_status
  */
 bool radian_parse_reply_status(const uint8_t *decoded_buffer, size_t size, struct radian_reply_status *out);
 
+// ---------------------------------------------------------------------------
+// 0x70 and 0x6A replies (#198)
+// ---------------------------------------------------------------------------
+// Layouts from docs/protocol/RADIAN_READ_PROTOCOL.md sections 5.4, 6.2 and 6.4,
+// all from the Itron apps only: no real 0x70 or 0x6A reply has been captured.
+// Each parser takes a frame whose CRC and sender have been checked
+// (cc1101_read_request()) and needs its length byte to be the exact length of
+// that reply. Integers are little-endian. Byte 16 of every reply is a status
+// byte, passed on unchecked: the apps store it without checking it (5.5).
+
+/// Reply lengths (sections 5.4 and 6.3).
+static constexpr size_t RADIAN_WAKE_PROFILE_REPLY_LEN = 22; // 0x6A block 3
+static constexpr size_t RADIAN_CURRENT_FLOW_REPLY_LEN = 23; // 0x6A block 36
+static constexpr size_t RADIAN_FRAME1_LEN = 129;
+static constexpr size_t RADIAN_FRAME7_LEN = 135;          // as the apps define it
+static constexpr size_t RADIAN_FRAME7_LEN_REPORTED = 137; // as the PR #165 author reports it
+static constexpr size_t RADIAN_FRAME8_LEN = 139;
+
+/// Meter ID in 0x70 frames (6.2): 12 bytes, stored reversed.
+static constexpr size_t RADIAN_FRAME_METER_ID_LEN = 12;
+
+/// Wake-up profile (6.4): daily window and the days it is open.
+struct radian_wake_profile
+{
+    uint8_t opening_hour;
+    uint8_t closing_hour;
+    uint8_t weekday_mask; // bit 0 Monday to bit 6 Sunday: the window opens that day
+};
+
+/// Meter clock in the packed 5-byte form (6.4).
+struct radian_packed_clock
+{
+    uint8_t second;
+    uint8_t minute;
+    uint8_t hour;
+    uint8_t day;
+    uint8_t weekday;
+    uint8_t month;
+    uint8_t year; // add 2000
+};
+
+/// FDR settings (6.4): how the stored consumption history is kept.
+struct radian_fdr_settings
+{
+    uint8_t start_hour;
+    uint8_t start_day;   // 1 to 31; for weekly, 1 Monday to 7 Sunday
+    uint8_t period;      // 0 monthly, 1 weekly, 2 daily, 3 hourly
+    uint8_t turn_factor; // 0 to 4: x1 to x10000
+    uint8_t resolution;  // value width (8.1)
+};
+
+struct radian_wake_profile_reply
+{
+    uint8_t status;
+    struct radian_wake_profile wake;
+};
+
+struct radian_current_flow_reply
+{
+    uint8_t status;
+    uint32_t current_flow; // raw value; unit not known (section 9)
+};
+
+/// 0x70 frame 1, reading with FDR (6.2).
+struct radian_frame1
+{
+    uint8_t status;
+    uint32_t index; // pulses
+    struct radian_packed_clock clock;
+    struct radian_wake_profile wake;
+    uint8_t group;
+    uint8_t medium;
+    uint8_t pulse_value;
+    uint8_t battery_left;
+    uint16_t leak_threshold;
+    struct radian_fdr_settings fdr_settings;
+    uint32_t alarms;                        // enhanced alarms, 24 flags (6.4)
+    char meter_id[RADIAN_FRAME_METER_ID_LEN + 1]; // as radian_reply_status::meter_id
+    uint8_t reads_counter;
+    uint8_t config_counter;
+    uint32_t backflow_index;
+    uint16_t backflow_flags; // 14 monthly flags
+    uint8_t leak_days[14];   // current month first; bit 7 "stored"
+    uint32_t fdr_global_index;
+    uint8_t fdr[48]; // newest 48 FDR bytes, as sent
+};
+
+/// 0x70 frame 7, full FDR first part (6.2).
+struct radian_frame7
+{
+    uint8_t length; // 135 or 137
+    uint8_t status;
+    uint32_t index;
+    uint8_t medium;
+    uint8_t pulse_value;
+    struct radian_fdr_settings fdr_settings;
+    uint32_t alarms;
+    uint32_t backflow_index;
+    uint16_t backflow_flags;
+    uint32_t fdr_global_index;
+    uint8_t fdr[88];         // newest 88 FDR bytes, as sent
+    uint8_t water_flags[6];  // water-intelligence flags
+};
+
+/// 0x70 frame 8, full FDR second part (6.2).
+struct radian_frame8
+{
+    uint8_t status;
+    uint8_t group;
+    uint8_t battery_left;
+    uint16_t leak_threshold;
+    uint8_t reads_counter;
+    uint8_t config_counter;
+    uint8_t leak_days[14]; // current month first; bit 7 "stored"
+    uint8_t fdr[92];       // older 92 FDR bytes, as sent
+    uint32_t time_of_use_index;
+    uint32_t billing_index;
+};
+
+void radian_decode_packed_clock(const uint8_t *packed, struct radian_packed_clock *out);
+void radian_decode_fdr_settings(const uint8_t *settings, struct radian_fdr_settings *out);
+
+/// The parsers return false, with @p out zeroed, unless the frame is exactly
+/// the reply's length and all of it was decoded.
+bool radian_parse_wake_profile_reply(const uint8_t *frame, size_t size, struct radian_wake_profile_reply *out);
+bool radian_parse_current_flow_reply(const uint8_t *frame, size_t size, struct radian_current_flow_reply *out);
+bool radian_parse_frame1(const uint8_t *frame, size_t size, struct radian_frame1 *out);
+/// Accepts 135 bytes (apps) or 137 (PR #165 report); the 2 extra bytes are not read.
+bool radian_parse_frame7(const uint8_t *frame, size_t size, struct radian_frame7 *out);
+bool radian_parse_frame8(const uint8_t *frame, size_t size, struct radian_frame8 *out);
+
 #endif // RADIAN_PARSER_H

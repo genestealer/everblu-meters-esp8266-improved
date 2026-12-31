@@ -93,6 +93,15 @@ void test_read_listens_again_after_an_acknowledgement_in_the_data_window(void);
 void test_read_does_not_listen_again_for_a_damaged_acknowledgement(void);
 void test_read_does_not_listen_again_for_another_meters_acknowledgement(void);
 void test_read_listens_again_only_once(void);
+void test_read_request_sends_each_request_whole(void);
+void test_read_request_takes_a_139_byte_reply(void);
+void test_read_request_takes_the_pr165_synthetic_frames(void);
+void test_read_request_captures_a_block_reply_to_its_length(void);
+void test_read_request_reports_the_meters_error_code(void);
+void test_read_request_rejects_a_reply_from_another_meter(void);
+void test_read_request_rejects_an_acknowledgement_or_a_frame_too_long_for_the_buffer(void);
+void test_read_request_of_an_unknown_kind_sends_nothing(void);
+void test_read_request_reports_the_link_quality(void);
 
 void setUp(void)
 {
@@ -195,6 +204,15 @@ int main(int, char **)
     RUN_TEST(test_read_does_not_listen_again_for_a_damaged_acknowledgement);
     RUN_TEST(test_read_does_not_listen_again_for_another_meters_acknowledgement);
     RUN_TEST(test_read_listens_again_only_once);
+    RUN_TEST(test_read_request_sends_each_request_whole);
+    RUN_TEST(test_read_request_takes_a_139_byte_reply);
+    RUN_TEST(test_read_request_takes_the_pr165_synthetic_frames);
+    RUN_TEST(test_read_request_captures_a_block_reply_to_its_length);
+    RUN_TEST(test_read_request_reports_the_meters_error_code);
+    RUN_TEST(test_read_request_rejects_a_reply_from_another_meter);
+    RUN_TEST(test_read_request_rejects_an_acknowledgement_or_a_frame_too_long_for_the_buffer);
+    RUN_TEST(test_read_request_of_an_unknown_kind_sends_nothing);
+    RUN_TEST(test_read_request_reports_the_link_quality);
 
     return UNITY_END();
 }
