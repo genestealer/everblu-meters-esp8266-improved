@@ -69,6 +69,10 @@ These come from [#238](https://github.com/genestealer/everblu-meters-esp8266-imp
 - **MQTT: a confirmation read dropped by a scan no longer hides the next failure** from Failed Reads (with `MAX_RETRIES 1`).
 - **ESPHome with several meters**: CC1101 Connected stays off once any meter finds the radio dead. A Home Assistant reconnect while one meter is between retries shows the radio as Reading, not Idle.
 
+One more came from the v3.8.0 release review ([#259](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/259)):
+
+- **MQTT: a manual read after a failed scheduled read no longer moves the daily read time.** It was treated as the scheduled read and auto-aligned the read time to the meter's wake window.
+
 ## Upgrade notes
 
 - **No configuration change is needed.** The points below say what can look different in Home Assistant after the update.
@@ -93,6 +97,7 @@ These come from [#238](https://github.com/genestealer/everblu-meters-esp8266-imp
 - Search the whole storable offset range in frequency scans (#233) by @genestealer in [#253](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/253)
 - Fix the v3.8.0 release review findings by @genestealer in [#256](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/256)
 - Test the MQTT build's decisions after a read by @genestealer in [#258](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/258)
+- MQTT: fix the scheduled-read flag after a failed read and test the remaining main.cpp decisions by @genestealer in [#259](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/259)
 
 ## Issues closed
 
