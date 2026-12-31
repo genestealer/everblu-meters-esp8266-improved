@@ -31,7 +31,7 @@ The reply is now parsed through a table of its fields taken from the protocol de
 
 ## New sensors
 
-Both builds can now publish: Pulse Value, Leak Threshold, Leak Days (this month), Backflow Volume, Battery Past Expected Life and binary sensors for the meter's daily leak and backflow flags and its battery, magnetic tamper, removal, stored removal, detection, memory and radio wake-up alarms. The meanings of the flags come from Itron's apps only; `ESPHOME/docs/ESPHOME_INTEGRATION_GUIDE.md` gives the evidence for each.
+Both builds can now publish: Pulse Value, Leak Threshold, Leak Days (this month), Backflow Volume, Battery Past Expected Life and binary sensors for the meter's daily leak and backflow flags and its battery, magnetic tamper, removal, stored removal, detection, memory and radio wake-up alarms. The meanings of the flags come from Itron's apps only; `ESPHOME/README.md` gives the evidence for each.
 
 On ESPHome each is an optional key, so a configuration that uses none of them builds without them and keeps its RAM:
 
@@ -101,6 +101,7 @@ Two more came from the v3.8.0 release review:
 - MQTT: fix the scheduled-read flag after a failed read and test the remaining main.cpp decisions by @genestealer in [#259](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/259)
 - ESPHome: a confirmation read after a manual scan is not the scheduled read by @genestealer in [#260](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/260)
 - Show the frequency option in the water and gas examples (#233) by @genestealer in [#262](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/262)
+- Docs: ESPHome Get Started, beginner packages and checked examples by @genestealer in [#264](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/264)
 
 ## Issues closed
 

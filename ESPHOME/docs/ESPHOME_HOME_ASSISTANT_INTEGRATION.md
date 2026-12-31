@@ -7,11 +7,11 @@ This guide explains how to access meter data in Home Assistant and set up reliab
 The ESPHome component publishes meter data through two primary sensors:
 
 - **`volume`** sensor: Current meter reading (numeric value)
-- **`history`** text sensor: JSON containing historical data
+- **`history_json`** text sensor: JSON containing historical data
 
 ## Accessing Historical Data
 
-The `history` text sensor contains a JSON object with monthly usage:
+The `history_json` text sensor contains a JSON object with monthly usage:
 
 ```json
 {
@@ -23,12 +23,13 @@ The `history` text sensor contains a JSON object with monthly usage:
 
 `monthly_usage` holds the month-over-month consumption deltas, oldest to newest.
 
-> [!IMPORTANT]
-> **Changed in this release: the cumulative `history` array was removed.** Home
+> [!NOTE]
+> **Since v3.6.0 there is no cumulative `history` array.** Home
 > Assistant rejects entity states longer than 255 characters and renders the
 > entity as `unknown`; 13 seven-digit cumulative readings exceeded that limit
 > ([#67](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/67)).
-> Templates that read `history.history[...]` need updating, as shown below. The
+> Templates that read `history.history[...]` need updating, as shown below and in
+> [Upgrading](UPGRADING.md#v360). The
 > full cumulative series is still available in the MQTT (standalone) build, where
 > history is published as an attribute rather than a state.
 

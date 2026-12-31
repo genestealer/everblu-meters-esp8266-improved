@@ -1,14 +1,25 @@
+# EverBlu meters: two meters read by one board and one CC1101 radio, for a Wemos
+# D1 Mini (ESP8266). Each meter shows as its own device in Home Assistant.
+#
+# Part 1 is the device itself. If the ESPHome Device Builder made your device, keep the
+# lines it wrote, change its "board: esp01_1m" to "board: d1_mini", add the
+# substitutions: block and the devices: list under esphome:, then
+# copy Part 2 to the end of your file. Otherwise copy the whole file and put
+# wifi_ssid, wifi_password, ap_password and api_encryption_key in your secrets.yaml.
+# Written for ESPHome 2026.11 or later.
+
 substitutions:
   device_name: everblu-meter
   friendly_name: EverBlu Meter
 
-  cc1101_cs: "GPIO15"    # ESP8266 Huzzah: GPIO15 (safe — onboard pull-down). For ESP32 use GPIO25.
-  cc1101_gdo0: "GPIO5"   # ESP8266: GPIO5 (D1). For ESP32 use GPIO4.
-  cc1101_gdo2: "GPIO4"   # REQUIRED (v3.0.0+): free GPIO -> CC1101 GDO2 (hardware FIFO threshold)
-                         # ESP8266: GPIO4 (D2). For ESP32 use GPIO27.
+  cc1101_cs: "GPIO15"    # D8. For an ESP32 DevKit use GPIO25.
+  cc1101_gdo0: "GPIO5"   # D1. For an ESP32 DevKit use GPIO4.
+  cc1101_gdo2: "GPIO4"   # D2. For an ESP32 DevKit use GPIO27.
   tz_offset_min: "0"
   meter_1_prefix: "Meter 1"
   meter_2_prefix: "Meter 2"
+
+# ---------- Part 1: the device ----------
 
 esphome:
   name: ${device_name}
@@ -27,19 +38,15 @@ esphome:
       name: "${meter_2_prefix}"
       relation: via
 
-# Choose your board configuration below (uncomment one):
-
-# ========== ESP8266 (Adafruit HUZZAH) ==========
 esp8266:
-  board: huzzah
-  framework:
-    version: recommended
+  board: d1_mini           # Also fine: nodemcuv2 or huzzah (same pins)
 
-# ========== ESP32 (uncomment to use instead of ESP8266) ==========
+# For an ESP32 DevKit use this instead, with the ESP32 pins given in the comments
+# above and on the spi: block:
 # esp32:
 #   board: esp32dev
 #   framework:
-#     type: arduino  # Required since ESPHome 2026.1.0 (everblu_meter needs Arduino.h)
+#     type: arduino        # Required: everblu_meter does not build with ESP-IDF
 
 logger:
   level: DEBUG
@@ -49,15 +56,23 @@ logger:
 
 api:
   encryption:
-    key: "CHANGE_ME"
+    key: !secret api_encryption_key
 
 ota:
   - platform: esphome
-    password: "CHANGE_ME"
+    encryption:            # Uses the api: key above
 
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
+  # Fallback hotspot: if the Wi-Fi details are wrong, the device starts its own
+  # network so you can enter new ones from a phone.
+  ap:
+    password: !secret ap_password
+
+captive_portal:
+
+# ---------- Part 2: the meters (Device Builder users copy from here) ----------
 
 external_components:
   - source:
@@ -119,6 +134,11 @@ everblu_meter:
     stop_reading_button:
       name: "${meter_1_prefix} Stop Reading"
       device_id: water_meter_device_1
+    # Prints a wiring and radio diagnostic block to the log, with this meter's code
+    # and frequency. Press it and attach the output when reporting a problem.
+    diagnostic_report_button:
+      name: "${meter_1_prefix} Diagnostic Report"
+      device_id: water_meter_device_1
 
     volume:
       name: "${meter_1_prefix} Water Volume"
@@ -179,6 +199,22 @@ everblu_meter:
     reading_time_utc_sensor:
       name: "${meter_1_prefix} Reading Time (UTC)"
       device_id: water_meter_device_1
+    # Wake hours corrected for the meter's own clock error (diagnostic)
+    wake_time_local:
+      name: "${meter_1_prefix} Wake Time (Local)"
+      device_id: water_meter_device_1
+    sleep_time_local:
+      name: "${meter_1_prefix} Sleep Time (Local)"
+      device_id: water_meter_device_1
+    next_wake_time:
+      name: "${meter_1_prefix} Next Wake"
+      device_id: water_meter_device_1
+    next_sleep_time:
+      name: "${meter_1_prefix} Next Sleep"
+      device_id: water_meter_device_1
+    meter_clock_offset:
+      name: "${meter_1_prefix} Meter Clock Offset"
+      device_id: water_meter_device_1
 
     time_start:
       name: "${meter_1_prefix} Reading Start Time"
@@ -235,6 +271,11 @@ everblu_meter:
       device_id: water_meter_device_2
     stop_reading_button:
       name: "${meter_2_prefix} Stop Reading"
+      device_id: water_meter_device_2
+    # Prints a wiring and radio diagnostic block to the log, with this meter's code
+    # and frequency. Press it and attach the output when reporting a problem.
+    diagnostic_report_button:
+      name: "${meter_2_prefix} Diagnostic Report"
       device_id: water_meter_device_2
     frequency: 433.82
     scan_button:
@@ -305,6 +346,22 @@ everblu_meter:
       device_id: water_meter_device_2
     reading_time_utc_sensor:
       name: "${meter_2_prefix} Reading Time (UTC)"
+      device_id: water_meter_device_2
+    # Wake hours corrected for the meter's own clock error (diagnostic)
+    wake_time_local:
+      name: "${meter_2_prefix} Wake Time (Local)"
+      device_id: water_meter_device_2
+    sleep_time_local:
+      name: "${meter_2_prefix} Sleep Time (Local)"
+      device_id: water_meter_device_2
+    next_wake_time:
+      name: "${meter_2_prefix} Next Wake"
+      device_id: water_meter_device_2
+    next_sleep_time:
+      name: "${meter_2_prefix} Next Sleep"
+      device_id: water_meter_device_2
+    meter_clock_offset:
+      name: "${meter_2_prefix} Meter Clock Offset"
       device_id: water_meter_device_2
 
     time_start:
