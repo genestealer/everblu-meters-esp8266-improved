@@ -929,6 +929,10 @@ const char *cc1101_print_diagnostic_report(const cc1101_report_context_t *ctx)
   {
 #if defined(USE_ESPHOME)
     cs_text = "managed by the ESPHome SPI bus";
+#elif defined(CONFIG_IDF_TARGET_ESP32)
+    // GPIO 25 by default, not the core's SS pin (see SPI_SS above).
+    snprintf(cs_default, sizeof(cs_default), "GPIO%d (chip select)", (int) SPI_SS);
+    cs_text = cs_default;
 #else
     snprintf(cs_default, sizeof(cs_default), "GPIO%d (hardware SPI SS)", (int) SPI_SS);
     cs_text = cs_default;
@@ -995,6 +999,11 @@ const char *cc1101_print_diagnostic_report(const cc1101_report_context_t *ctx)
   REPORT_APPEND("  CS Pin: %s, GDO0 Pin: %s, GDO2 Pin: %s\n", cs_text, gdo0_text, gdo2_text);
   REPORT_APPEND("  SPI Link Self-Test: %s\n",
                 diag.link_ok ? "PASSED" : "FAILED - the register values below are meaningless");
+#if !defined(USE_ESPHOME) && defined(CONFIG_IDF_TARGET_ESP32) && !defined(CC1101_CS)
+  if (!diag.link_ok)
+    REPORT_APPEND("  Hint: CSN is on GPIO 25 since v3.8.0 (was GPIO 5). Move the wire or add #define CC1101_CS 5 "
+                  "to private.h\n");
+#endif
   REPORT_APPEND("  PARTNUM: 0x%02X (expect 0x00), VERSION: 0x%02X (expect 0x04 or 0x14)\n", diag.partnum,
                 diag.version);
   REPORT_APPEND("  MARCSTATE: 0x%02X (%s), PKTCTRL0: 0x%02X\n", diag.marcstate,

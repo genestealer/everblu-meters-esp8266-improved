@@ -2328,7 +2328,9 @@ void setup()
     TS_PRINTLN("[WARNING] CC1101 radio initialization failed!");
     EVB_PRINTLN("Please check: 1) Wiring connections 2) 3.3V power supply 3) SPI pins");
 #if defined(CONFIG_IDF_TARGET_ESP32) && !defined(CC1101_CS)
-    EVB_PRINTLN("ESP32: CC1101 CSN is on GPIO 25 since v3.8.0 (was GPIO 5). Move the wire or add #define CC1101_CS 5 to private.h");
+    // Also kept as Last Error, so a board updated over Wi-Fi shows it in Home Assistant.
+    lastErrorMessage = "ESP32: CC1101 CSN is on GPIO 25 since v3.8.0 (was GPIO 5). Move the wire or add #define CC1101_CS 5 to private.h";
+    EVB_PRINTLN(lastErrorMessage);
 #endif
     EVB_PRINTLN("Continuing with WiFi/MQTT only - radio functionality will not be available");
     EVB_PRINTLN("Device will remain accessible via WiFi/MQTT for diagnostics and configuration");
