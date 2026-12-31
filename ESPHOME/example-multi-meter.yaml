@@ -194,6 +194,22 @@ everblu_meter:
     reading_time_utc_sensor:
       name: "${meter_1_prefix} Reading Time (UTC)"
       device_id: water_meter_device_1
+    # Wake hours corrected for the meter's own clock error (diagnostic)
+    wake_time_local:
+      name: "${meter_1_prefix} Wake Time (Local)"
+      device_id: water_meter_device_1
+    sleep_time_local:
+      name: "${meter_1_prefix} Sleep Time (Local)"
+      device_id: water_meter_device_1
+    next_wake_time:
+      name: "${meter_1_prefix} Next Wake"
+      device_id: water_meter_device_1
+    next_sleep_time:
+      name: "${meter_1_prefix} Next Sleep"
+      device_id: water_meter_device_1
+    meter_clock_offset:
+      name: "${meter_1_prefix} Meter Clock Offset"
+      device_id: water_meter_device_1
 
     time_start:
       name: "${meter_1_prefix} Reading Start Time"
@@ -224,6 +240,11 @@ everblu_meter:
       device_id: water_meter_device_1
     radio_connected:
       name: "CC1101 Connected"        # device-level (shared radio) - stays on main node
+    # Prints a full wiring/radio diagnostic block to the log. It covers the shared
+    # radio, so one button on the first meter is enough. Press it and attach the
+    # output when reporting a problem.
+    diagnostic_report_button:
+      name: "Diagnostic Report"       # device-level (shared radio) - stays on main node
 
   - id: water_meter_2
     meter_code: "XX-XXXXXXX-XXX"  # Replace with the second meter's code
@@ -321,6 +342,22 @@ everblu_meter:
     reading_time_utc_sensor:
       name: "${meter_2_prefix} Reading Time (UTC)"
       device_id: water_meter_device_2
+    # Wake hours corrected for the meter's own clock error (diagnostic)
+    wake_time_local:
+      name: "${meter_2_prefix} Wake Time (Local)"
+      device_id: water_meter_device_2
+    sleep_time_local:
+      name: "${meter_2_prefix} Sleep Time (Local)"
+      device_id: water_meter_device_2
+    next_wake_time:
+      name: "${meter_2_prefix} Next Wake"
+      device_id: water_meter_device_2
+    next_sleep_time:
+      name: "${meter_2_prefix} Next Sleep"
+      device_id: water_meter_device_2
+    meter_clock_offset:
+      name: "${meter_2_prefix} Meter Clock Offset"
+      device_id: water_meter_device_2
 
     time_start:
       name: "${meter_2_prefix} Reading Start Time"
@@ -345,5 +382,5 @@ everblu_meter:
     active_reading:
       name: "${meter_2_prefix} Reading Active"
       device_id: water_meter_device_2
-    # CC1101 State, CC1101 Connected and Firmware Version are device-level (one
-    # shared radio / firmware) and are declared on the first meter only above.
+    # CC1101 State, CC1101 Connected, Firmware Version and Diagnostic Report are
+    # device-level (one shared radio / firmware) and are declared on the first meter only above.
