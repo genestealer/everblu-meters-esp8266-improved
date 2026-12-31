@@ -74,7 +74,7 @@ config tests, and compiles both firmware targets. None of it needs a board, a ra
 meter. Steps whose tooling is missing are reported as skipped rather than failing. Add
 `-Esphome` if you changed `src/` or the component (it regenerates `ESPHOME-release/` and runs
 `esphome compile` on it) and `-Lint` if you changed Python (it runs ruff). CI also runs cppcheck,
-clang-format, the `native_cc1101_debug` and `native_cc1101_legacy` host suites, the
+clang-format, the `native_cc1101_debug`, `native_cc1101_esp32` and `native_cc1101_legacy` host suites, the
 `ESPHOME-release/` sync check and builds for more boards. See
 [test/README.md](test/README.md) for the individual commands and for how to add a test.
 
