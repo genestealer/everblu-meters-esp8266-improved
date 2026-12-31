@@ -20,7 +20,7 @@ Releases are created manually by tagging commits with version tags matching `v*.
 release_type: minor
 base_branch: main
 release_branch: develop
-includes_prs: [240, 241, 242, 243, 244, 245, 250, 251, 252, 253, 256, 258, 259, 260]
+includes_prs: [240, 241, 242, 243, 244, 245, 250, 251, 252, 253, 256, 258, 259, 260, 262]
 notable_superseded_work:
   - "#240 (#238 follow-ups) was merged into main by mistake after v3.7.0 was tagged; #242 reverted it on main and #243 restored it on develop, so its changes ship once, in this release"
 scope_summary:
@@ -50,6 +50,7 @@ scope_summary:
 - **Example meter serials in the docs and tests are made up** ([#252](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/252)). `docs/METER_PREFIX_CONFIGURATION.md`, three pages in `docs/archive/` and host tests that used real meter serials as example values now use 1234567, 8765432 and 7654321. The captured frames in `test/fixtures/` and the tests that match them against their meter code are unchanged.
 - **MQTT: the decisions after a read have host tests** ([#258](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/258)). Retry, cooldown, recovery scan, failed-read count, status text, confirmation-read flags and scheduled-read deferral move unchanged from `src/main.cpp` into `src/services/read_outcome.h`, which `test_embedded_unit` covers. No change in behaviour; ESP8266 RAM is unchanged.
 - **MQTT: the rest of the read-sequence decisions have host tests** ([#259](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/259)). These also move unchanged into `src/services/read_outcome.h`: the cooldown after a failed sequence, the resets after a successful read and the confirmation read queued after a scan. So do the busy refusals for MQTT commands, the checks before a scan, a frequency reset or a diagnostic report and the states published on a reconnect. No change in behaviour; ESP8266 RAM is unchanged.
+- **The water, gas and Nano ESP32 examples show the `frequency:` option** ([#262](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/262)). `ESPHOME/example-water-meter.yaml`, `ESPHOME/example-gas-meter-minimal.yaml`, `ESPHOME/example-nano-esp32.yaml` and the quick start in `ESPHOME/README.md` now carry it commented out, with when to set it (the meter answers far from 433.82 MHz or its saved offset has been reset) and a note that a saved offset is added on top. Only the advanced and multi-meter examples showed it before ([#233](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/233)).
 
 ### Fixed
 
