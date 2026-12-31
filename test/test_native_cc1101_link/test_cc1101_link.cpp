@@ -488,6 +488,8 @@ void test_report_states_the_configuration_it_was_given(void)
     // inversion and expanders, the driver only ever sees a GPIO number.
     assertReportContains(report, "CS Pin: managed by the ESPHome SPI bus, GDO0 Pin: GPIO27 (inverted), GDO2 Pin: GPIO26");
     assertReportContains(report, "SPI Link Self-Test: PASSED");
+    // A working link needs no wiring hint, whatever the board.
+    TEST_ASSERT_NULL(strstr(report, "Hint: CSN"));
     assertReportContains(report, "PARTNUM: 0x00 (expect 0x00), VERSION: 0x14 (expect 0x04 or 0x14)");
     assertReportContains(report, "MARCSTATE: 0x0D (RX)");
     assertReportContains(report, "GDO0 wiring self-test: passed");
@@ -524,12 +526,19 @@ void test_report_falls_back_to_the_pins_the_driver_is_using(void)
 
     const char *report = cc1101_print_diagnostic_report(&ctx);
     assertReportContains(report, "Meter Code: unknown ");
+#if defined(CONFIG_IDF_TARGET_ESP32)
+    // Classic ESP32 MQTT build: chip select is GPIO 25 by default, not the core's SS pin.
+#define EXPECTED_CS_TEXT "CS Pin: GPIO15 (chip select)"
+#else
+#define EXPECTED_CS_TEXT "CS Pin: GPIO15 (hardware SPI SS)"
+#endif
 #ifdef GDO2
-    assertReportContains(report, "CS Pin: GPIO15 (hardware SPI SS), GDO0 Pin: GPIO5, GDO2 Pin: GPIO4");
+    assertReportContains(report, EXPECTED_CS_TEXT ", GDO0 Pin: GPIO5, GDO2 Pin: GPIO4");
 #else
     // DISABLE_GDO2_FIFO_MANAGEMENT build: there is no GDO2 pin to name.
-    assertReportContains(report, "CS Pin: GPIO15 (hardware SPI SS), GDO0 Pin: GPIO5");
+    assertReportContains(report, EXPECTED_CS_TEXT ", GDO0 Pin: GPIO5");
 #endif
+#undef EXPECTED_CS_TEXT
 }
 
 void test_report_works_without_any_context(void)
@@ -561,6 +570,13 @@ void test_report_says_the_register_values_are_meaningless_on_a_stuck_bus(void)
 
     assertReportContains(report, "SPI Link Self-Test: FAILED - the register values below are meaningless");
     assertReportContains(report, "PARTNUM: 0x0F (expect 0x00), VERSION: 0x0F (expect 0x04 or 0x14)");
+#if defined(CONFIG_IDF_TARGET_ESP32)
+    // An ESP32 board wired for v3.7.0 or earlier has CSN on GPIO 5, so the link fails
+    // after the update; the report is where a board updated over Wi-Fi learns why.
+    assertReportContains(report, "Hint: CSN is on GPIO 25 since v3.8.0 (was GPIO 5)");
+#else
+    TEST_ASSERT_NULL_MESSAGE(strstr(report, "Hint: CSN"), "the CSN hint is for the classic ESP32 only");
+#endif
 }
 
 void test_report_calls_out_a_gdo0_line_that_is_not_wired(void)

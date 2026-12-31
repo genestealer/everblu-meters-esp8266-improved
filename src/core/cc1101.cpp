@@ -929,8 +929,8 @@ const char *cc1101_print_diagnostic_report(const cc1101_report_context_t *ctx)
   {
 #if defined(USE_ESPHOME)
     cs_text = "managed by the ESPHome SPI bus";
-#elif defined(CONFIG_IDF_TARGET_ESP32)
-    // GPIO 25 by default, not the core's SS pin (see SPI_SS above).
+#elif defined(CONFIG_IDF_TARGET_ESP32) || (defined(ESP32) && defined(CC1101_CS))
+    // Not the core's SS pin: GPIO 25 by default on the classic ESP32, or CC1101_CS (see SPI_SS above).
     snprintf(cs_default, sizeof(cs_default), "GPIO%d (chip select)", (int) SPI_SS);
     cs_text = cs_default;
 #else

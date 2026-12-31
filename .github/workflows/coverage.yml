@@ -89,6 +89,7 @@ jobs:
           pio test -e native_esphome -v
           pio test -e native_cc1101 -v
           pio test -e native_cc1101_debug -v
+          pio test -e native_cc1101_esp32 -v
           pio test -e native_cc1101_legacy -v
 
       - name: Collect coverage
