@@ -191,6 +191,10 @@ everblu_meter:
   gdo0_pin: 4
   time_id: ha_time
 
+  # Optional: base radio frequency in MHz (default: 433.82). Set it where the meter answers
+  # if that is far from 433.82 MHz, or after its saved offset has been reset.
+  # frequency: 433.82
+
   # Optional: Enable for troubleshooting corrupted readings (default: false)
   # debug_cc1101: true
 
