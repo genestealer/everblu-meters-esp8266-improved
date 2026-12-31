@@ -115,6 +115,7 @@ Two more came from the v3.8.0 release review:
 - Docs: Get started with ESPHome, fixes from the device test by @genestealer in [#265](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/265)
 - MQTT: ESP32 chip select on GPIO 25 like ESPHome, and no boot scan when AUTO_SCAN_ENABLED is missing by @genestealer in [#266](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/266)
 - Docs: a Docusaurus documentation website by @genestealer in [#267](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/267)
+- Fix the v3.8.0 release review findings after 86b534c by @genestealer in [#268](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/268)
 
 ## Issues closed
 
