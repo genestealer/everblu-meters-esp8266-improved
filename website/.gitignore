@@ -1,0 +1,5 @@
+# Dependencies and Docusaurus output: never commit these.
+/node_modules/
+/build/
+/.docusaurus/
+/.cache-loader/

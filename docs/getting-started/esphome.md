@@ -24,7 +24,7 @@ You need:
 
 ## 1. Check your meter
 
-This works with the Itron EverBlu Cyble Enhanced radio module, fitted to water and gas meters. Check that yours is supported before you buy anything: see [supported meters](../../README.md#before-you-start).
+This works with the Itron EverBlu Cyble Enhanced radio module, fitted to water and gas meters. Check that yours is supported before you buy anything: see [Will it work with my meter?](meters.md).
 
 Find the code printed **under the barcode** on the meter's label and write it down.
 
@@ -240,7 +240,7 @@ A reading takes a few seconds. If the meter does not answer, the board tries aga
 - **Meter RSSI**, the signal strength, is usually between -60 and -85 dBm. Closer to 0 is stronger.
 - **Last Reading Time** shows the time of the reading.
 
-Write down the **Read Counter** value from this first reading. The meter counts every read. Your utility may check that number: see the note on the [read counter](../../README.md#before-you-start).
+Write down the **Read Counter** value from this first reading. The meter counts every read. Your utility may check that number: see [Will my water or gas company notice?](faq.md#will-my-water-or-gas-company-notice).
 
 > **[Screenshot to add]** A device page in Home Assistant after a successful first reading.
 

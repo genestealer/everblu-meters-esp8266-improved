@@ -1,0 +1,54 @@
+/* Site-wide styles. Docusaurus's Infima variables set the colours. */
+
+:root {
+  --ifm-color-primary: #1b6ca8;
+  --ifm-color-primary-dark: #186197;
+  --ifm-color-primary-darker: #175c8f;
+  --ifm-color-primary-darkest: #134c76;
+  --ifm-color-primary-light: #1e77b9;
+  --ifm-color-primary-lighter: #1f7cc1;
+  --ifm-color-primary-lightest: #2a8ad3;
+  --ifm-code-font-size: 95%;
+  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.1);
+}
+
+[data-theme='dark'] {
+  --ifm-color-primary: #5aa9e6;
+  --ifm-color-primary-dark: #3f9be2;
+  --ifm-color-primary-darker: #3194e0;
+  --ifm-color-primary-darkest: #1f7ec6;
+  --ifm-color-primary-light: #75b7ea;
+  --ifm-color-primary-lighter: #83beec;
+  --ifm-color-primary-lightest: #a9d2f2;
+  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.3);
+}
+
+/* Wide tables (pin lists, option lists) scroll instead of squashing. */
+.markdown table {
+  display: block;
+  overflow-x: auto;
+}
+
+/* Images in the pages never overflow the text column. */
+.markdown img {
+  max-width: 100%;
+  height: auto;
+}
+
+.release-list {
+  list-style: none;
+  padding-left: 0;
+}
+
+.release-list li {
+  margin-bottom: 2rem;
+}
+
+.release-list h2 {
+  margin-bottom: 0.25rem;
+}
+
+.release-list time {
+  color: var(--ifm-color-emphasis-700);
+  font-size: 0.9rem;
+}

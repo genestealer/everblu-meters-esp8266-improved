@@ -10,6 +10,8 @@
 
 Read your Itron EverBlu Cyble water or gas meter by radio and see the readings in Home Assistant. You build a small device from two cheap boards: an ESP32 or ESP8266 Wi-Fi board and a CC1101 433 MHz radio. Once a day it asks the meter for its reading and passes it to Home Assistant, ready for the Energy dashboard.
 
+**Documentation website:** the guides below are also at <https://genestealer.github.io/everblu-meters-esp8266-improved/>, with search.
+
 ![A finished device: an ESP board and a CC1101 radio module in a small case](docs/images/board2.jpg)
 
 <!-- Photo needed: a finished device next to a meter, to show the size and where it sits. -->

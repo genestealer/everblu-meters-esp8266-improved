@@ -32,6 +32,7 @@ Reads Itron/Actaris EverBlu Cyble water and gas meters through a CC1101 433 MHz 
 | `docs/` | User guides and technical reference. Not shipped. Index: `docs/README.md` |
 | `docs/archive/` | Old reviews, reports and superseded guides, kept as a record. They do not describe the current code |
 | `docs/datasheets/` | Reference material by source: originals in each `source/`, generated Markdown beside them (`scripts/convert_references.py`). Not covered by the MIT licence |
+| `website/` | Docusaurus documentation website. Reads the pages listed in `website/site-pages.js` in place (no copies) and the blog from `release_notes/`. See `website/README.md` |
 | `THIRD_PARTY_NOTICES.md` | Third-party material and the `radian_trx`-derived parts of `src/core/` |
 | `research/` | Notes on the meters and the RADIAN protocol, with sources. Index: `research/README.md` |
 | `research-data/` | Raw and private research (vendor apps, downloads, correspondence, working notes). Git-ignored; may not exist |
@@ -65,6 +66,7 @@ Reads Itron/Actaris EverBlu Cyble water and gas meters through a CC1101 433 MHz 
 | Regenerate `ESPHOME-release/` | `./ESPHOME/prepare-component-release.ps1` (Windows) or `bash ./ESPHOME/prepare-component-release.sh` |
 | Regenerate the Markdown copies in `docs/datasheets/` | `pip install -r scripts/requirements-docs.txt` once (large: includes PyTorch), then `python scripts/convert_references.py`. `--check` fails if any copy is out of date |
 | Git guard tests | `node --test scripts/agents/git-guard.test.ts` |
+| Build the docs website (fails on broken links) | `cd website`, `npm ci`, `npm run build`. In Google Drive, build in a copy outside Drive |
 
 ## Branches and releases
 
@@ -79,6 +81,7 @@ Reads Itron/Actaris EverBlu Cyble water and gas meters through a CC1101 433 MHz 
   4. Tell the maintainer what the review found and what was fixed before merging.
 - Use the GitHub CLI (`gh`) for issues, PRs, labels, milestones and releases.
 - `.github/workflows/esphome-watch.yml` builds `main` and `develop` against each new ESPHome release and beta (and every Monday). A failure opens an issue labelled `esphome-compat`.
+- `.github/workflows/docs-site.yml` publishes the website to GitHub Pages on every push to `main` and only builds it on pull requests. A release's notes become its blog post once `CHANGELOG.md` has the dated version heading.
 - `CHANGELOG.md` follows Keep a Changelog, with an `AI Metadata` YAML block per release. Curated notes go in `release_notes/RELEASE_NOTES_vX.Y.Z.md`. The full process is in `.github/skills/release/SKILL.md`.
 
 ## Rules and conventions

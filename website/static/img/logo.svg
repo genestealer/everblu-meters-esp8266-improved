@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="EverBlu meter reader">
+  <path d="M26 8C26 8 10 28 10 40a16 16 0 0 0 32 0C42 28 26 8 26 8z" fill="#1b6ca8"/>
+  <path d="M19 41a7 7 0 0 0 7 7" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+  <path d="M46 14a12 12 0 0 1 0 17" fill="none" stroke="#2a8ad3" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M52 8a20 20 0 0 1 0 29" fill="none" stroke="#2a8ad3" stroke-width="3.5" stroke-linecap="round"/>
+</svg>

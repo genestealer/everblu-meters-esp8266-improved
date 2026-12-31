@@ -11,6 +11,7 @@ A published description of the RADIAN read protocol, a guard that lets the firmw
 - **Frequency scans search ±200 kHz** ([#233](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/233)), the full range of offsets that can be saved, instead of ±150 kHz.
 - **Meter-code check digits** are checked ([#246](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/246)) and an unset meter clock or wake hours the wrong way round no longer move the schedule ([#247](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/247)).
 - **Beginner documentation** ([#263](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/263)): a short README and new pages in `docs/getting-started/` on checking your meter, choosing a build, parts, wiring, wake hours, frequency and a step-by-step MQTT guide.
+- **Documentation website** at <https://genestealer.github.io/everblu-meters-esp8266-improved/> ([#267](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/267)): the guides with search, dark mode and a blog of releases.
 
 ## The RADIAN protocol description
 
@@ -112,6 +113,7 @@ Two more came from the v3.8.0 release review:
 - Docs: ESPHome Get Started, beginner packages and checked examples by @genestealer in [#264](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/264)
 - Docs: Get started with ESPHome, fixes from the device test by @genestealer in [#265](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/265)
 - MQTT: ESP32 chip select on GPIO 25 like ESPHome, and no boot scan when AUTO_SCAN_ENABLED is missing from private.h by @genestealer in [#266](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/266)
+- Docs: a Docusaurus documentation website by @genestealer in [#267](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/267)
 
 ## Issues closed
 
