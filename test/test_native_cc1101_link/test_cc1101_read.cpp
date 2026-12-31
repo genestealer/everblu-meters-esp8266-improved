@@ -1005,6 +1005,24 @@ namespace
         return replyFrame(0x11, payload);
     }
 
+    /// A 0x40 reply whose tail stops after 12 monthly indexes (L = 120). The
+    /// tail items are optional (section 5.1). Months 100000 to 111000.
+    std::vector<uint8_t> twelveMonthFrame()
+    {
+        std::vector<uint8_t> frame = shortReadingFrame();
+        std::vector<uint8_t> payload(frame.begin() + 16, frame.end() - 2);
+        payload.resize(120 - 18, 0);
+        for (int month = 0; month < 12; month++)
+        {
+            const uint32_t index = 100000u + 1000u * (uint32_t)month;
+            for (int b = 0; b < 4; b++)
+            {
+                payload[70 - 16 + 4 * month + b] = (uint8_t)(index >> (8 * b));
+            }
+        }
+        return replyFrame(0x11, payload);
+    }
+
     /// Bytes the receiver pulled from the reply in each window's data stage,
     /// newest last. Every window flushes three times: at the start, before its
     /// data stage and at the end.
@@ -1051,6 +1069,23 @@ void test_read_stops_a_short_reply_at_its_length_byte(void)
     TEST_ASSERT_FALSE(data.history_available);
     TEST_ASSERT_FALSE(data.has_tail);
     TEST_ASSERT_EQUAL_UINT32(((52 + 8) * 12 / 8 + 1) * 4, (uint32_t)drainedInWindowFromEnd(0));
+}
+
+void test_read_parses_only_up_to_the_length_byte(void)
+{
+    // The 13th monthly index would sit where this frame has its CRC and the
+    // capture has noise. History is read from the frame alone.
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    nativeCC1101ArmReply(meterStream(twelveMonthFrame(), AfterFrame::Noise));
+
+    const tmeter_data data = readFixtureMeter();
+
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
+    TEST_ASSERT_TRUE(data.history_available);
+    TEST_ASSERT_EQUAL_UINT32(100000, data.history[0]);
+    TEST_ASSERT_EQUAL_UINT32(111000, data.history[11]);
+    TEST_ASSERT_EQUAL_UINT32(0, data.history[12]);
 }
 
 void test_read_reports_a_one_byte_reply_as_no_reading(void)
