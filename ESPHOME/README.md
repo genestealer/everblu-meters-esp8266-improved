@@ -167,7 +167,7 @@ packages:
 
 ## Example configurations
 
-Complete files, for when you want to write the whole configuration yourself. Each is in two parts. Part 1 is the device: board, Wi-Fi, API and updates. Part 2 is the meter. If the Device Builder made your device, keep its own lines and copy only Part 2. Otherwise copy the whole file and put `wifi_ssid`, `wifi_password`, `ap_password` and `api_encryption_key` in your `secrets.yaml`.
+Complete files, for when you want to write the whole configuration yourself. Each is in two parts. Part 1 is the device: board, Wi-Fi, API and updates. Part 2 is the meter. If the Device Builder made your device, keep its own lines, make the change the file's header names (`type: arduino` on an ESP32, `board: d1_mini` on a D1 Mini, plus the `substitutions:` and `devices:` blocks for two meters) and copy Part 2. Otherwise copy the whole file and put `wifi_ssid`, `wifi_password`, `ap_password` and `api_encryption_key` in your `secrets.yaml`.
 
 1. **[Water meter](example-water-meter.yaml)**: every sensor, on a Wemos D1 Mini.
 2. **[Gas meter](example-gas-meter-minimal.yaml)**: a smaller set of sensors, on an ESP32 DevKit.
@@ -282,7 +282,7 @@ The snippets on this page use `!extend water_meter`, so you can add them to a co
 
 Many meters only answer on weekdays during working hours, so a weekend schedule may never get a reading.
 
-With `auto_align_time` on (the default), `read_hour` and `read_minute` set the first daily reading after a restart. After a successful daily reading the time moves into the meter's wake hours (their middle, with `auto_align_midpoint`) and stays there until the next restart. `read_minute` is kept, so several meters stay apart. A reading from the button does not move the time. Set `auto_align_time: false` to keep exactly the time you give.
+With `auto_align_time` on (the default), `read_hour` and `read_minute` set the first daily reading after a restart. After a successful daily reading the time moves into the meter's wake hours (their middle, with `auto_align_midpoint`). It is worked out again after each successful daily reading and goes back to `read_hour` on a restart. `read_minute` is added to the aligned time, adjusted for the meter's clock error, so several meters with different minutes stay apart. A reading from the button does not move the time. Set `auto_align_time: false` to keep exactly the time you give.
 
 ### Custom schedule example
 
