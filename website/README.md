@@ -39,4 +39,4 @@ On Windows in a Google Drive folder, `npm ci` can be slow or fail on file locks.
 
 `.github/workflows/docs-site.yml` builds the site on pull requests into `develop` or `main` (not drafts) and publishes it to GitHub Pages on every push to `main`, so the site always matches the released version.
 
-Dependencies are pinned in `package.json` and `package-lock.json`. Update them by hand: change the versions, run `npm install`, build and check the site, then commit both files.
+Dependencies are pinned in `package.json` and `package-lock.json`. Update them by hand: change the versions, run `npm install`, build and check the site, then commit both files. The `overrides` block pins patched versions of build-time packages that Docusaurus pulls in. Remove an entry once Docusaurus itself requires a fixed version. `domutils` and `html-minifier-terser` still have advisories: no fixed `domutils` works with Docusaurus's `css-select` and `html-minifier-terser` has no fixed release. Both only process this repository's own pages during the build.
