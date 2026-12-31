@@ -145,6 +145,7 @@ void test_read_outcome_success_resets_the_sequence(void);
 void test_read_outcome_scheduled_read_clears_an_expired_cooldown(void);
 void test_read_outcome_confirmation_read_after_a_recovery_scan(void);
 void test_read_outcome_confirmation_read_after_a_manual_scan(void);
+void test_read_outcome_manual_scan_after_a_failed_scheduled_read_is_not_scheduled(void);
 void test_read_outcome_stale_pending_date_key_is_dropped(void);
 void test_read_outcome_busy_commands_are_refused_with_a_reason(void);
 void test_read_outcome_reconnect_states(void);
@@ -286,6 +287,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_read_outcome_scheduled_read_clears_an_expired_cooldown);
     RUN_TEST(test_read_outcome_confirmation_read_after_a_recovery_scan);
     RUN_TEST(test_read_outcome_confirmation_read_after_a_manual_scan);
+    RUN_TEST(test_read_outcome_manual_scan_after_a_failed_scheduled_read_is_not_scheduled);
     RUN_TEST(test_read_outcome_stale_pending_date_key_is_dropped);
     RUN_TEST(test_read_outcome_busy_commands_are_refused_with_a_reason);
     RUN_TEST(test_read_outcome_reconnect_states);
