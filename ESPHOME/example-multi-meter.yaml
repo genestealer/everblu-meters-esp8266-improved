@@ -134,6 +134,11 @@ everblu_meter:
     stop_reading_button:
       name: "${meter_1_prefix} Stop Reading"
       device_id: water_meter_device_1
+    # Prints a wiring and radio diagnostic block to the log, with this meter's code
+    # and frequency. Press it and attach the output when reporting a problem.
+    diagnostic_report_button:
+      name: "${meter_1_prefix} Diagnostic Report"
+      device_id: water_meter_device_1
 
     volume:
       name: "${meter_1_prefix} Water Volume"
@@ -240,11 +245,6 @@ everblu_meter:
       device_id: water_meter_device_1
     radio_connected:
       name: "CC1101 Connected"        # device-level (shared radio) - stays on main node
-    # Prints a full wiring/radio diagnostic block to the log. It covers the shared
-    # radio, so one button on the first meter is enough. Press it and attach the
-    # output when reporting a problem.
-    diagnostic_report_button:
-      name: "Diagnostic Report"       # device-level (shared radio) - stays on main node
 
   - id: water_meter_2
     meter_code: "XX-XXXXXXX-XXX"  # Replace with the second meter's code
@@ -271,6 +271,11 @@ everblu_meter:
       device_id: water_meter_device_2
     stop_reading_button:
       name: "${meter_2_prefix} Stop Reading"
+      device_id: water_meter_device_2
+    # Prints a wiring and radio diagnostic block to the log, with this meter's code
+    # and frequency. Press it and attach the output when reporting a problem.
+    diagnostic_report_button:
+      name: "${meter_2_prefix} Diagnostic Report"
       device_id: water_meter_device_2
     frequency: 433.82
     scan_button:
@@ -382,5 +387,5 @@ everblu_meter:
     active_reading:
       name: "${meter_2_prefix} Reading Active"
       device_id: water_meter_device_2
-    # CC1101 State, CC1101 Connected, Firmware Version and Diagnostic Report are
-    # device-level (one shared radio / firmware) and are declared on the first meter only above.
+    # CC1101 State, CC1101 Connected and Firmware Version are device-level (one
+    # shared radio / firmware) and are declared on the first meter only above.
