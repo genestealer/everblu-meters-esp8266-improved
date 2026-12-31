@@ -104,6 +104,7 @@ Two more came from the v3.8.0 release review:
 - Show the frequency option in the water and gas examples (#233) by @genestealer in [#262](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/262)
 - Docs: MQTT Get Started, shared beginner pages and a short README by @genestealer in [#263](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/263)
 - Docs: ESPHome Get Started, beginner packages and checked examples by @genestealer in [#264](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/264)
+- Docs: Get started with ESPHome, fixes from the device test by @genestealer in [#265](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/265)
 
 ## Issues closed
 
