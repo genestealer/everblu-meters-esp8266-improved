@@ -185,6 +185,8 @@ Now change it for your meter:
 
 Keep the spaces at the start of each line exactly as shown. These lines load ready-made settings from this project: the pins for your board, the radio and every sensor and button. They are called **packages**.
 
+If your file already has a `substitutions:` or `packages:` line, put the new lines under it instead of adding a second one. A second one stops Validate with a "duplicate key" error.
+
 Press **Save**. Then open the menu on the card (the three dots) and press **Validate**. It should end with `Configuration is valid!`. If it shows an error, see [If it does not work](#if-it-does-not-work).
 
 ## 7. Install it on the board
@@ -271,7 +273,7 @@ To read two meters with one board, or to write the whole file yourself, start fr
 
 - **Validate shows an error.** Check that the spaces at the start of each line match the example. The error names the line. A wrong meter code gives a message about its format. "requires ESP32 Arduino framework" means `type: esp-idf` still needs changing to `type: arduino`.
 - **CC1101 Connected is off, or CC1101 State says `unavailable`.** The board cannot talk to the radio. Check the wiring, especially VCC on 3.3 V and the four SPI wires (SCK, MISO, MOSI and CSN).
-- **Last Error says "No meter response".** Check the meter code, try again during the meter's working hours and check the distance (1 to 5 m).
+- **Last Error says "No meter response".** Check the meter code, try again during the meter's wake hours and check the distance (1 to 5 m). If it still happens during the wake hours, press **Frequency Scan**. [Frequency calibration in plain words](frequency.md) explains why the radio can be slightly off tune and what to do if your meter is known to answer away from 433.82 MHz.
 - **Last Error starts with "Corrupted frame".** The signal is weak or the radio is slightly off tune. Move the board, then try again. If it keeps happening, press **Frequency Scan**.
 - **Every reading fails with a very strong signal** (RSSI above -50 dBm). The board is too close to the meter. Move it 1 to 2 m away.
 
