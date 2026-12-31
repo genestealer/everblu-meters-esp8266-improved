@@ -1,0 +1,115 @@
+# Gas meter on one CC1101 radio, for ESPHome's Device Builder.
+# Use it together with a board file (esp32-devkit.yaml or d1-mini.yaml) and
+# set your meter code in your own YAML:
+#
+#   substitutions:
+#     meter_code: "21-1234567-180"
+#
+# How to change a setting or add a sensor: docs/getting-started/esphome.md.
+# Every option: ESPHOME/README.md.
+
+substitutions:
+  # Where the component comes from. Leave these alone unless you want to stay
+  # on one version (for example everblu_ref: v3.8.0).
+  everblu_url: https://github.com/genestealer/everblu-meters-esp8266-improved
+  everblu_ref: main
+
+external_components:
+  - source:
+      type: git
+      url: ${everblu_url}
+      ref: ${everblu_ref}
+      path: ESPHOME-release
+    components: [everblu_meter]
+    refresh: 1d
+
+time:
+  - platform: homeassistant
+    id: everblu_time
+
+everblu_meter:
+  - id: gas_meter
+    meter_code: ${meter_code}
+    meter_type: gas
+    spi_id: everblu_spi
+    cs_pin: ${everblu_cs_pin}
+    gdo0_pin: ${everblu_gdo0_pin}
+    gdo2_pin: ${everblu_gdo2_pin}
+    time_id: everblu_time
+
+    request_reading_button:
+      name: "Read Meter Now"
+    stop_reading_button:
+      name: "Stop Reading"
+    scan_button:
+      name: "Frequency Scan"
+    deep_scan_button:
+      name: "Deep Frequency Scan"
+    reset_frequency_button:
+      name: "Reset Frequency Offset"
+    diagnostic_report_button:
+      name: "Diagnostic Report"
+
+    volume:
+      name: "Gas Volume"
+    counter:
+      name: "Read Counter"
+    battery:
+      name: "Meter Battery"
+    rssi:
+      name: "Meter RSSI"
+    lqi:
+      name: "LQI"
+    status:
+      name: "Meter Status"
+    timestamp:
+      name: "Last Reading Time"
+    history_json:
+      name: "Meter History (JSON)"
+    active_reading:
+      name: "Reading Active"
+
+    error:
+      name: "Last Error"
+    radio_state:
+      name: "CC1101 State"
+    radio_connected:
+      name: "CC1101 Connected"
+    gdo2_timeouts:
+      name: "GDO2 Timeouts"
+    firmware_version:
+      name: "Firmware Version"
+    total_attempts:
+      name: "Total Read Attempts"
+    successful_reads:
+      name: "Successful Reads"
+    failed_reads:
+      name: "Failed Reads"
+    frequency_offset:
+      name: "Frequency Offset"
+    tuned_frequency:
+      name: "Tuned Frequency (MHz)"
+    frequency_estimate:
+      name: "Frequency Estimate"
+    meter_serial_sensor:
+      name: "Meter Serial"
+    meter_year_sensor:
+      name: "Meter Year"
+    meter_clock_sensor:
+      name: "Meter Clock"
+    meter_model_sensor:
+      name: "Meter Type"
+    meter_clock_offset:
+      name: "Meter Clock Offset"
+    wake_time_local:
+      name: "Wake Time (Local)"
+    sleep_time_local:
+      name: "Sleep Time (Local)"
+    next_wake_time:
+      name: "Next Wake"
+    next_sleep_time:
+      name: "Next Sleep"
+    reading_schedule_sensor:
+      name: "Reading Schedule"
+    reading_time_utc_sensor:
+      name: "Reading Time (UTC)"

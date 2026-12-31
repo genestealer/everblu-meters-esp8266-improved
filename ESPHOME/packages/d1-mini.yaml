@@ -1,0 +1,17 @@
+# Pins for a Wemos D1 Mini (board: d1_mini) wired as in
+# docs/getting-started/esphome.md. Use it together with water-meter.yaml or
+# gas-meter.yaml.
+#
+# The NodeMCU and the Adafruit Feather HUZZAH ESP8266 use the same GPIO
+# numbers, so this file suits them too (board: nodemcuv2 or huzzah).
+
+substitutions:
+  everblu_cs_pin: GPIO15    # D8
+  everblu_gdo0_pin: GPIO5   # D1
+  everblu_gdo2_pin: GPIO4   # D2
+
+spi:
+  - id: everblu_spi
+    clk_pin: GPIO14         # D5
+    mosi_pin: GPIO13        # D7
+    miso_pin: GPIO12        # D6

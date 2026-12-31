@@ -1,45 +1,57 @@
-# EverBlu Gas Meter - Minimal Configuration Example
-# This example shows the minimum required configuration
+# EverBlu gas meter: short example for an ESP32 DevKit.
+#
+# Most people do not need this file: docs/getting-started/esphome.md sets up a meter
+# with a few lines. Use this file to write the whole configuration yourself.
+#
+# Part 1 is the device itself. If the ESPHome Device Builder made your device, keep the
+# lines it wrote, change its "type: esp-idf" to "type: arduino" and copy only Part 2 to
+# the end of your file. Otherwise copy the whole file and put wifi_ssid, wifi_password,
+# ap_password and api_encryption_key in your secrets.yaml. Written for ESPHome 2026.9
+# or later.
+
+# ---------- Part 1: the device ----------
 
 esphome:
   name: everblu-gas-meter
 
-# Choose your board configuration below (uncomment one):
-
-# ========== ESP32 (generic) ==========
 esp32:
   board: esp32dev
   framework:
-    type: arduino  # Required since ESPHome 2026.1.0 (everblu_meter needs Arduino.h)
+    type: arduino          # Required: everblu_meter does not build with ESP-IDF
 
-# ========== ESP8266 (uncomment to use instead of ESP32) ==========
+# For a Wemos D1 Mini (ESP8266) use this instead, and the ESP8266 pins given in the
+# comments on the spi: block and on cs_pin, gdo0_pin and gdo2_pin:
 # esp8266:
-#   board: huzzah
-#   framework:
-#     version: recommended
+#   board: d1_mini
 
-# WiFi configuration
-wifi:
-  ssid: "YourWiFiSSID"
-  password: "YourWiFiPassword"
-
-# Enable logging
 logger:
 
-# Enable Home Assistant API
 api:
+  encryption:
+    key: !secret api_encryption_key
 
-# Enable OTA updates
 ota:
   - platform: esphome
+    encryption:            # Uses the api: key above
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  # Fallback hotspot: if the Wi-Fi details are wrong, the device starts its own
+  # network so you can enter new ones from a phone.
+  ap:
+    password: !secret ap_password
+
+captive_portal:
+
+# ---------- Part 2: the meter (Device Builder users copy from here) ----------
 
 # Time component (required)
 time:
   - platform: homeassistant
     id: ha_time
 
-# SPI bus shared with the CC1101 radio
-# Pins below are for ESP32. For ESP8266, use: clk_pin GPIO14, mosi_pin GPIO13, miso_pin GPIO12
+# SPI bus shared with the CC1101 radio (D1 Mini: GPIO14, GPIO13, GPIO12)
 spi:
   id: main_bus
   clk_pin: GPIO18
@@ -66,13 +78,12 @@ everblu_meter:
   # Example (with suffix):    '22-8765432-228' -> meter_code: '22-8765432-228'
   # Example (without suffix): '22-8765432-228' -> meter_code: '22-8765432'
   meter_code: "XX-XXXXXXX-XXX"  # Replace with your meter's code
-  cs_pin: GPIO25              # ESP32 CC1101 CS / NSS — GPIO25 is safe (non-strapping, non-SPI)
-  gdo0_pin: GPIO4             # ESP32 GPIO4 -> CC1101 GDO0
-  gdo2_pin: GPIO27            # REQUIRED (v3.0.0+): CC1101 GDO2 -> ESP32 GPIO27, hardware FIFO threshold.
-                              # Use any free GPIO (not SPI: avoid GPIO18/CLK, GPIO19/MISO, GPIO23/MOSI)
-                              # (not strapping pins: avoid GPIO0, GPIO2, GPIO5, GPIO12, GPIO15; GPIO27 is safe)
-                              # To keep legacy SPI polling instead, remove this line and add:
-                              #   disable_gdo2_fifo_management: true
+  cs_pin: GPIO25              # CC1101 CSN (D1 Mini: GPIO15, D8)
+  gdo0_pin: GPIO4             # CC1101 GDO0 (D1 Mini: GPIO5, D1)
+  gdo2_pin: GPIO27            # CC1101 GDO2 (D1 Mini: GPIO4, D2). Required unless you
+                              # set disable_gdo2_fifo_management: true instead.
+                              # On an ESP32 avoid the SPI pins (GPIO18, 19 and 23) and the
+                              # strapping pins (GPIO0, 2, 5, 12 and 15).
 
   # REQUIRED: Meter type
   meter_type: gas
