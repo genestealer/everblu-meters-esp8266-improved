@@ -50,8 +50,7 @@ Some boards have extra pins (a second VCC or GND, or an ANT pin for the antenna)
   |  SCK          |---------------|  GPIO 18             |
   |  MISO         |---------------|  GPIO 19             |
   |  MOSI         |---------------|  GPIO 23             |
-  |  CSN          |---------------|  GPIO 5    (MQTT)    |
-  |               |       or -----|  GPIO 25   (ESPHome) |
+  |  CSN          |---------------|  GPIO 25             |
   |  GDO0         |---------------|  GPIO 4              |
   |  GDO2         |---------------|  GPIO 27             |
   +---------------+               +----------------------+
@@ -64,11 +63,14 @@ Some boards have extra pins (a second VCC or GND, or an ANT pin for the antenna)
 | SCK | GPIO 18 | D18, G18, IO18 or 18 |
 | MISO | GPIO 19 | D19, G19, IO19 or 19 |
 | MOSI | GPIO 23 | D23, G23, IO23 or 23 |
-| CSN | GPIO 5 for MQTT, GPIO 25 for ESPHome | D5 or D25 (and so on, as above) |
+| CSN | GPIO 25 | D25 |
 | GDO0 | GPIO 4 | D4 |
 | GDO2 | GPIO 27 | D27 |
 
-Why chip select differs: the MQTT firmware always uses GPIO 5, the ESP32's standard chip-select pin. That cannot be changed. GPIO 5 also works in ESPHome, but ESPHome warns about it when it checks your settings, because the ESP32 reads that pin while it starts up. So the ESPHome examples use GPIO 25. If you switch builds later, move that one wire.
+Both builds use these pins, so you can switch builds later without rewiring.
+
+> [!NOTE]
+> MQTT devices built for v3.7.0 or earlier have CSN on GPIO 5. Since v3.8.0 the MQTT build uses GPIO 25, like ESPHome. Move that wire to GPIO 25, or keep it and add `#define CC1101_CS 5` to `private.h`.
 
 For MQTT, the settings file needs the ESP32 pins for GDO0 and GDO2: `#define GDO0 4` and `#define GDO2 27`. The [MQTT guide](mqtt.md) shows where.
 

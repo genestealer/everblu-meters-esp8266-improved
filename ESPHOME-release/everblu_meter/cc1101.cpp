@@ -405,7 +405,16 @@ bool cc1101_set_tx_stop_bits(uint8_t stop_bits)
 #define SPI_CSK SCK
 #define SPI_MISO MISO
 #define SPI_MOSI MOSI
+// Chip select: CC1101_CS from private.h if set. Otherwise GPIO 25 on the classic
+// ESP32, the pin the ESPHome examples use (the core's SS, GPIO 5, is a strapping
+// pin), and the core's SS pin on other ESP32 chips.
+#if defined(CC1101_CS)
+#define SPI_SS CC1101_CS
+#elif defined(CONFIG_IDF_TARGET_ESP32)
+#define SPI_SS 25
+#else
 #define SPI_SS SS
+#endif
 #endif
 
 int _spi_speed = 0;
@@ -920,6 +929,10 @@ const char *cc1101_print_diagnostic_report(const cc1101_report_context_t *ctx)
   {
 #if defined(USE_ESPHOME)
     cs_text = "managed by the ESPHome SPI bus";
+#elif defined(CONFIG_IDF_TARGET_ESP32) || (defined(ESP32) && defined(CC1101_CS))
+    // Not the core's SS pin: GPIO 25 by default on the classic ESP32, or CC1101_CS (see SPI_SS above).
+    snprintf(cs_default, sizeof(cs_default), "GPIO%d (chip select)", (int) SPI_SS);
+    cs_text = cs_default;
 #else
     snprintf(cs_default, sizeof(cs_default), "GPIO%d (hardware SPI SS)", (int) SPI_SS);
     cs_text = cs_default;
@@ -984,8 +997,19 @@ const char *cc1101_print_diagnostic_report(const cc1101_report_context_t *ctx)
   REPORT_APPEND("  Configured Frequency: %.6f MHz\n", ctx->configured_frequency_mhz);
   REPORT_APPEND("  RX Attenuation: %d dB\n", ctx->rx_attenuation_db);
   REPORT_APPEND("  CS Pin: %s, GDO0 Pin: %s, GDO2 Pin: %s\n", cs_text, gdo0_text, gdo2_text);
+#if !defined(USE_ESPHOME) && defined(CONFIG_IDF_TARGET_ESP32) && !defined(CC1101_CS)
+  // A classic ESP32 MQTT board wired for v3.7.0 or earlier has CSN on GPIO 5, so its link
+  // fails after the update; a board updated over Wi-Fi learns why from this report.
+#define CC1101_LINK_FAILED_TEXT                                                                 \
+  "FAILED - the register values below are meaningless\n"                                        \
+  "  Hint: CSN is on GPIO 25 since v3.8.0 (was GPIO 5). Move the wire or add #define CC1101_CS 5 " \
+  "to private.h"
+#else
+#define CC1101_LINK_FAILED_TEXT "FAILED - the register values below are meaningless"
+#endif
   REPORT_APPEND("  SPI Link Self-Test: %s\n",
-                diag.link_ok ? "PASSED" : "FAILED - the register values below are meaningless");
+                diag.link_ok ? "PASSED" : CC1101_LINK_FAILED_TEXT);
+#undef CC1101_LINK_FAILED_TEXT
   REPORT_APPEND("  PARTNUM: 0x%02X (expect 0x00), VERSION: 0x%02X (expect 0x04 or 0x14)\n", diag.partnum,
                 diag.version);
   REPORT_APPEND("  MARCSTATE: 0x%02X (%s), PKTCTRL0: 0x%02X\n", diag.marcstate,

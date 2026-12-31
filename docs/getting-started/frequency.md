@@ -40,7 +40,7 @@ The scan only works while the meter is awake, because every step asks the meter 
 | | ESPHome | MQTT |
 | --- | --- | --- |
 | One scan after a reading fails every retry | On by default (`auto_scan_on_failure`) | Off in `private.example.h` (`AUTO_SCAN_ON_FAILURE_ENABLED 0`) |
-| Deep scan at first start, when no offset is saved | Off by default (`auto_scan`) | Off in `private.example.h` (`AUTO_SCAN_ENABLED 0`) |
+| Deep scan at first start, when no offset is saved | Off by default (`auto_scan`) | Off by default (`AUTO_SCAN_ENABLED`) |
 
 ## Never copy the Tuned Frequency into your settings
 

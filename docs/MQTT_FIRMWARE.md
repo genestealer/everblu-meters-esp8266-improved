@@ -96,12 +96,11 @@ All settings go in `include/private.h`. "Example value" is what `private.example
 
 ### Defaults that differ
 
-Three settings behave differently depending on where the value comes from. The example file's values are the ones most MQTT users run with.
+Two settings behave differently depending on where the value comes from. The example file's values are the ones most MQTT users run with. The boot scan is off everywhere since v3.8.0. Before that, a `private.h` without the `AUTO_SCAN_ENABLED` line got it.
 
 | What it does | MQTT `private.example.h` | MQTT, line removed | ESPHome default |
 | --- | --- | --- | --- |
 | Auto-align the read time to the middle of the wake window, not its start | `AUTO_ALIGN_USE_MIDPOINT 0` (start) | middle | `auto_align_midpoint: true` (middle) |
-| Deep scan at boot when no offset is saved | `AUTO_SCAN_ENABLED 0` (off) | on | `auto_scan: false` (off) |
 | One scan after a read fails every retry | `AUTO_SCAN_ON_FAILURE_ENABLED 0` (off) | off | `auto_scan_on_failure: true` (on) |
 
 To make the MQTT build behave like ESPHome, set `AUTO_ALIGN_USE_MIDPOINT 1` and `AUTO_SCAN_ON_FAILURE_ENABLED 1`. The example file leaves the failure scan off because a scan keeps the radio busy for several minutes: reads and most buttons are refused until it ends.
@@ -153,8 +152,9 @@ The meter reports its wake window on its own clock, which is often out by minute
 | `GDO0`                         | `5`           | required   | CC1101 GDO0 pin.                                                                                                                                                              |
 | `GDO2`                         | `4`           | see notes  | CC1101 GDO2 pin. Either this or `DISABLE_GDO2_FIFO_MANAGEMENT` must be defined. See [HARDWARE.md](HARDWARE.md#gdo2).                                                          |
 | `DISABLE_GDO2_FIFO_MANAGEMENT` | not defined   | -          | Define it to skip GDO2 and use SPI polling.                                                                                                                                   |
+| `CC1101_CS`                    | commented out | see notes  | ESP32 only. Chip-select pin. If not set: GPIO 25 on the classic ESP32, the core's `SS` (GPIO 7) on the ESP32-C3. Set `5` to keep a board wired for v3.7.0 or earlier.         |
 | `FREQUENCY`                    | commented out | `433.82`   | Base frequency in MHz. Leave it alone unless you have measured the meter.                                                                                                     |
-| `AUTO_SCAN_ENABLED`            | `0`           | `1`        | `1` runs a Deep scan at boot when no calibration is stored.                                                                                                                   |
+| `AUTO_SCAN_ENABLED`            | `0`           | `0`        | `1` runs a Deep scan at boot when no calibration is stored. Before v3.8.0 the firmware used `1` when the line was missing.                                                    |
 | `AUTO_SCAN_ON_FAILURE_ENABLED` | `0`           | `0`        | `1` runs one scan when a read sequence fails `MAX_RETRIES` times. Re-armed by the next good read or scheduled reading or, with scheduled readings disabled, each manual read. |
 | `CLEAR_EEPROM_ON_BOOT`         | `0`           | `0`        | ESP8266 only. `1` erases the stored calibration at boot. Set it back to `0` after one boot. On ESP32 use **Reset Frequency Offset**.                                          |
 | `ADAPTIVE_THRESHOLD`           | `1`           | `1`        | Has no effect. Adaptive FREQEST tracking is turned off (#179). Kept so existing `private.h` files still build.                                                                |

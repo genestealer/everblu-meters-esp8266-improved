@@ -20,7 +20,7 @@ Releases are created manually by tagging commits with version tags matching `v*.
 release_type: minor
 base_branch: main
 release_branch: develop
-includes_prs: [240, 241, 242, 243, 244, 245, 250, 251, 252, 253, 256, 258, 259, 260, 262, 263, 264, 265]
+includes_prs: [240, 241, 242, 243, 244, 245, 250, 251, 252, 253, 256, 258, 259, 260, 262, 263, 264, 265, 266]
 notable_superseded_work:
   - "#240 (#238 follow-ups) was merged into main by mistake after v3.7.0 was tagged; #242 reverted it on main and #243 restored it on develop, so its changes ship once, in this release"
 scope_summary:
@@ -33,6 +33,8 @@ scope_summary:
   - "v3.7.0 release review follow-ups: scheduled read during retries, shared ESPHome radio state on reconnect and tests (#238)"
   - "docs: beginner Get Started for MQTT, shared beginner pages and a short README landing page (#263)"
   - "ESPHome beginner docs: Get Started page, board and meter packages, examples that validate and CI checks of what a beginner pastes (#264)"
+  - "MQTT: no Deep Scan at boot when AUTO_SCAN_ENABLED is missing from private.h, matching the example file (#266)"
+  - "MQTT: ESP32 chip select moves from GPIO 5 to GPIO 25, the ESPHome pin; CC1101_CS keeps old wiring (#266)"
 ```
 
 ### Added
@@ -46,6 +48,8 @@ scope_summary:
 
 ### Changed
 
+- **MQTT on an ESP32: the radio's chip select is GPIO 25, as in ESPHome; existing ESP32 MQTT boards must move one wire or add a setting** ([#266](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/266)). The MQTT build drove CSN on the Arduino core's `SS` pin, GPIO 5 on the classic ESP32, a strapping pin, while the ESPHome examples and packages use GPIO 25. On the classic ESP32 it now uses GPIO 25. The new `private.h` setting `CC1101_CS` (ESP32 only) chooses another pin: `#define CC1101_CS 5` keeps a board wired for v3.7.0 or earlier working. There was no setting for this before, so every ESP32 MQTT board is affected; when the radio does not start on a classic ESP32 without `CC1101_CS`, the boot log says where CSN moved, as does Last Error until the next read attempt and the Diagnostic Report while the SPI link test fails. The report now labels that pin "chip select" rather than "hardware SPI SS". A new host suite, `native_cc1101_esp32` (run in CI), compiles the report's ESP32-only parts. ESP8266 (GPIO 15) and the ESP32-C3 (the core's `SS`, GPIO 7) are unchanged, as is ESPHome.
+- **MQTT: no Deep Scan at boot when `AUTO_SCAN_ENABLED` is missing from `private.h`** ([#266](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/266)). The code default was 1, so a `private.h` without the line ran a scan of several minutes at start-up whenever no frequency offset was saved, although `private.example.h` has shipped 0 since v3.0.0 and the v3.1.0 entry below says the default changed in both builds. The default is now 0; an explicit setting is kept. Only boards with no saved offset and no `AUTO_SCAN_ENABLED` line notice: add `#define AUTO_SCAN_ENABLED 1` to keep the scan, or press Deep Frequency Scan. ESPHome is unchanged.
 - **The Meter Type entity now shows the meter ID the right way round; its value changes once on upgrade** ([#197](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/197)). The ID is stored reversed in the reply (protocol section 6.4), so earlier versions showed `654321XX99` where the meter's ID is `99XX123456`. MQTT topic `meter_type` and ESPHome `meter_model_sensor` are unchanged, as are the unique IDs, so Home Assistant keeps the same entity and its history; the MQTT discovery name is now "Meter ID". Update any automation or template that matches the old text. The ID is now read from bytes 32 to 41 only. NUL bytes read as spaces and spaces at either end are trimmed. A byte above `0x7E` or a control character other than NUL leaves the ID empty. Earlier versions read bytes 32 to 42 and stopped at the first NUL, so an ID holding NUL bytes or other unusual bytes, or followed by a non-zero byte 42 (the watchdog counter), may differ from before in more than its order. Every captured meter shows its full ID.
 - **The 0x40 reply is parsed through a field table** ([#195](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/195)). `src/core/radian_parser.h` lists every field of the reply (offset, size, byte order and meaning) from `docs/protocol/RADIAN_READ_PROTOCOL.md`, checked at compile time to cover the 124 bytes once each. The parser and the monthly history read it instead of fixed offsets. No change in behaviour: a host test compares the new parser with a copy of the old one on every captured frame at every length and with single bytes changed. A debug log line now gives the history bytes as 70 to 121 instead of 66 to 117.
 - **The ESPHome reconnect states are chosen by the meter reader** ([#238](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/238)). `MeterReader::publishReconnectState()` picks what a Home Assistant reconnect publishes (radio state, status, error and Active Reading), so host tests now cover a reconnect during a scan and during retries. Its one change in behaviour, the shared CC1101 State showing Reading while any meter's read is in progress, is listed under Fixed.

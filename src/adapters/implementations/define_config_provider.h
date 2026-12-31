@@ -81,7 +81,7 @@ public:
 #ifdef AUTO_SCAN_ENABLED
                 return AUTO_SCAN_ENABLED != 0;
 #else
-                return true;
+                return false; // Default off: matches main.cpp and private.example.h
 #endif
         }
 

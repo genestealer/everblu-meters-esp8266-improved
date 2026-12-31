@@ -16,7 +16,7 @@ Start with the **Diagnostic Report** button (MQTT and ESPHome). It prints the pi
 
 - Check that VCC goes to **3.3V**, not 5V, and that GND is connected.
 - Check SCK, MISO, MOSI and CSN against [Wiring](getting-started/wiring.md).
-- MQTT build on an ESP32 DevKit: check `GDO0` is `4` and `GDO2` is `27` in `private.h`. The example file is set up for ESP8266 boards.
+- MQTT build on an ESP32 DevKit: check `GDO0` is `4` and `GDO2` is `27` in `private.h`. The example file is set up for ESP8266 boards. Chip select (CSN) is GPIO 25 since v3.8.0; a board built earlier has it on GPIO 5, so move the wire or add `#define CC1101_CS 5`. When the radio does not start, the boot log and the Diagnostic Report say so, and so does the Last Error sensor until the next read attempt.
 - In ESPHome, check the `spi:` pins match your board. The ESP8266 examples use GPIO 14/13/12, and ESP32 DevKit uses GPIO 18/23/19.
 - Run the Diagnostic Report. It expects PARTNUM `0x00` and VERSION `0x04` or `0x14`. If every register reads the same value (all `0x00` or all `0xFF`), the SPI link is not working.
 
