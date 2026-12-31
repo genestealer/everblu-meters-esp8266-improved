@@ -997,13 +997,19 @@ const char *cc1101_print_diagnostic_report(const cc1101_report_context_t *ctx)
   REPORT_APPEND("  Configured Frequency: %.6f MHz\n", ctx->configured_frequency_mhz);
   REPORT_APPEND("  RX Attenuation: %d dB\n", ctx->rx_attenuation_db);
   REPORT_APPEND("  CS Pin: %s, GDO0 Pin: %s, GDO2 Pin: %s\n", cs_text, gdo0_text, gdo2_text);
-  REPORT_APPEND("  SPI Link Self-Test: %s\n",
-                diag.link_ok ? "PASSED" : "FAILED - the register values below are meaningless");
 #if !defined(USE_ESPHOME) && defined(CONFIG_IDF_TARGET_ESP32) && !defined(CC1101_CS)
-  if (!diag.link_ok)
-    REPORT_APPEND("  Hint: CSN is on GPIO 25 since v3.8.0 (was GPIO 5). Move the wire or add #define CC1101_CS 5 "
-                  "to private.h\n");
+  // A classic ESP32 MQTT board wired for v3.7.0 or earlier has CSN on GPIO 5, so its link
+  // fails after the update; a board updated over Wi-Fi learns why from this report.
+#define CC1101_LINK_FAILED_TEXT                                                                 \
+  "FAILED - the register values below are meaningless\n"                                        \
+  "  Hint: CSN is on GPIO 25 since v3.8.0 (was GPIO 5). Move the wire or add #define CC1101_CS 5 " \
+  "to private.h"
+#else
+#define CC1101_LINK_FAILED_TEXT "FAILED - the register values below are meaningless"
 #endif
+  REPORT_APPEND("  SPI Link Self-Test: %s\n",
+                diag.link_ok ? "PASSED" : CC1101_LINK_FAILED_TEXT);
+#undef CC1101_LINK_FAILED_TEXT
   REPORT_APPEND("  PARTNUM: 0x%02X (expect 0x00), VERSION: 0x%02X (expect 0x04 or 0x14)\n", diag.partnum,
                 diag.version);
   REPORT_APPEND("  MARCSTATE: 0x%02X (%s), PKTCTRL0: 0x%02X\n", diag.marcstate,
