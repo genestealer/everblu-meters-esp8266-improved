@@ -23,8 +23,7 @@ None of these needs a new transmission to confirm. Some are planned as part of t
 
 | Item | Protocol | Our firmware | Effect | Planned |
 | --- | --- | --- | --- | --- |
-| Meter acknowledgement | An 18-byte frame with control byte `0x06` (section 3) | Waits for it but does not decode or check it | Harmless | Not tracked |
-| Reply length | The length byte gives the frame length; the 72-byte tail of the `0x40` reply is optional (5.1, 6.1) | Always captures 124 bytes and decides whether history is present from the number of decoded bytes, not the length byte. Leak days and the backflow index stop at the length byte | A shorter reply could have its history read from noise after the frame | #198 (Protocol refactor: variable receive length and new reads) |
+| Meter acknowledgement | An 18-byte frame with control byte `0x06` (section 3) | Waits for it. When it arrives late, in the window meant for the data frame, checks it (CRC, length, control byte and addresses). If it passes, the firmware listens once more for the data frame; if not, the read fails as it did before. With `debug_cc1101` on it also checks the acknowledgement in its own window the same way and logs its bytes and the result after the data frame. That check only logs | Harmless | Not tracked |
 
 ## Fields of the `0x40` reply
 

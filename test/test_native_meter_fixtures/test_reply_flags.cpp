@@ -186,7 +186,7 @@ void test_backflow_and_leak_days_come_from_the_tail(void)
 
 void test_reply_status_stops_at_the_length_byte(void)
 {
-    // The receiver always captures 124 bytes. A reply without the tail (L = 52)
+    // A capture runs on past the frame. A reply without the tail (L = 52)
     // is followed by its CRC and then whatever was received after it, which must
     // not be read as backflow or leak days (6.1).
     std::vector<uint8_t> frame = fixture("home_002");

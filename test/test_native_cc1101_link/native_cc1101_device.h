@@ -126,6 +126,19 @@ struct NativeCC1101
      */
     bool rxRewindOnFlush = true;
     /**
+     * One reply per receive window, in order.
+     *
+     * When set, each window the driver opens (it writes PKTLEN = 1 to start its
+     * sync stage) replaces rxFrame with the next entry, and with nothing once
+     * they run out. This is how a meter's acknowledgement and data frame, which
+     * are separate transmissions, reach separate windows. Empty: rxFrame serves
+     * every window, as before.
+     */
+    std::vector<std::vector<uint8_t>> rxWindows;
+    size_t rxWindowIndex = 0;
+    /** rxPos at every SFRX, oldest first: how far each receive stage drained the reply. */
+    std::vector<size_t> rxPosAtFlush;
+    /**
      * How many more SRX strobes should leave the radio wedged.
      *
      * A CC1101 sitting in RXFIFO_OVERFLOW ignores SRX until the FIFO is flushed.
@@ -315,6 +328,7 @@ inline void applyTransaction(NativeCC1101 &device, uint8_t *buffer, size_t lengt
             device.chipState = kChipStateIdle;
             break;
         case 0x3A: // SFRX - rewind the reply so the next receive starts clean
+            device.rxPosAtFlush.push_back(device.rxPos);
             if (device.rxRewindOnFlush)
             {
                 device.rxPos = 0;
@@ -380,6 +394,12 @@ inline void applyTransaction(NativeCC1101 &device, uint8_t *buffer, size_t lengt
         else if (reg < 0x3E)
         {
             device.config[reg] = buffer[i];
+            if (reg == 0x06 && buffer[i] == 1 && !device.rxWindows.empty()) // PKTLEN = 1: a new receive window
+            {
+                const size_t next = device.rxWindowIndex++;
+                device.rxFrame = next < device.rxWindows.size() ? device.rxWindows[next] : std::vector<uint8_t>();
+                device.rxPos = 0;
+            }
         }
         buffer[i] = applyFault(device, statusByte(device, false), false);
     }
@@ -426,6 +446,15 @@ inline void nativeCC1101Install()
     nativeCC1101().reset();
     nativeSpiSetHandler(&nativeCC1101Transfer);
     nativeClockSetTickHandler(&nativeCC1101Tick);
+}
+
+/** Arm one oversampled reply per receive window (see NativeCC1101::rxWindows). */
+inline void nativeCC1101ArmWindows(const std::vector<std::vector<uint8_t>> &windows)
+{
+    nativeCC1101().rxWindows = windows;
+    nativeCC1101().rxWindowIndex = 0;
+    nativeCC1101().rxFrame.clear();
+    nativeCC1101().rxPos = 0;
 }
 
 /** Arm the simulated meter with an oversampled reply captured from real hardware. */

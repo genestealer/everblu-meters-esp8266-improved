@@ -1256,6 +1256,17 @@ void test_backflow_and_leak_days_come_from_the_tail(void);
 void test_reply_status_stops_at_the_length_byte(void);
 void test_reply_status_of_short_frames(void);
 void test_reply_status_of_noise_stays_in_range(void);
+void test_capture_keeps_the_full_reply_and_the_ack_as_before(void);
+void test_capture_follows_other_lengths_up_to_the_longest(void);
+void test_peek_reads_the_length_byte_of_every_capture(void);
+void test_peek_waits_for_a_whole_first_byte(void);
+void test_decode_to_end_counts_a_last_byte_held_at_mark(void);
+void test_decode_to_end_needs_both_stop_bits(void);
+void test_decode_to_end_closes_only_a_run_of_mark(void);
+void test_decode_to_end_matches_the_plain_decode_on_every_capture(void);
+void test_reply_kind_follows_length_and_control(void);
+void test_reply_kind_of_every_valid_capture_is_data(void);
+void test_ack_addresses_are_checked_like_a_reply(void);
 
 int main(int argc, char **argv)
 {
@@ -1347,5 +1358,18 @@ int main(int argc, char **argv)
     RUN_TEST(test_reply_status_stops_at_the_length_byte);
     RUN_TEST(test_reply_status_of_short_frames);
     RUN_TEST(test_reply_status_of_noise_stays_in_range);
+
+    // Replies of any length (test_reply_length.cpp)
+    RUN_TEST(test_capture_keeps_the_full_reply_and_the_ack_as_before);
+    RUN_TEST(test_capture_follows_other_lengths_up_to_the_longest);
+    RUN_TEST(test_peek_reads_the_length_byte_of_every_capture);
+    RUN_TEST(test_peek_waits_for_a_whole_first_byte);
+    RUN_TEST(test_decode_to_end_counts_a_last_byte_held_at_mark);
+    RUN_TEST(test_decode_to_end_needs_both_stop_bits);
+    RUN_TEST(test_decode_to_end_closes_only_a_run_of_mark);
+    RUN_TEST(test_decode_to_end_matches_the_plain_decode_on_every_capture);
+    RUN_TEST(test_reply_kind_follows_length_and_control);
+    RUN_TEST(test_reply_kind_of_every_valid_capture_is_data);
+    RUN_TEST(test_ack_addresses_are_checked_like_a_reply);
     return UNITY_END();
 }

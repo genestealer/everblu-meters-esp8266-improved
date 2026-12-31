@@ -25,8 +25,8 @@
 #include <string.h>
 #include <stdint.h>
 
-uint8_t radian_decode_4bitpbit(const uint8_t *rx_buf, int rx_len,
-                                uint8_t *decoded, int decoded_max)
+static uint8_t decode_4bitpbit(const uint8_t *rx_buf, int rx_len,
+                               uint8_t *decoded, int decoded_max, int close_last)
 {
     if (!rx_buf || rx_len <= 0 || !decoded || decoded_max <= 0)
         return 0;
@@ -112,9 +112,61 @@ uint8_t radian_decode_4bitpbit(const uint8_t *rx_buf, int rx_len,
         }
     }
 
+    /* A last run of mark ends the buffer without a transition, so its bits are
+     * never flushed above. When asked, take them: a byte whose data and both
+     * stop bits arrived is complete although no start bit followed it. */
+    if (close_last && bit_pol && dest_byte_cnt < decoded_max)
+    {
+        const uint8_t run = (uint8_t)((bit_cnt + 2) / 4);
+        for (k = 0; k < (uint16_t)run && dest_bit_cnt < 10; k++)
+        {
+            if (dest_bit_cnt < 8)
+            {
+                decoded[dest_byte_cnt] >>= 1;
+                decoded[dest_byte_cnt] |= 0x80;
+            }
+            dest_bit_cnt++;
+        }
+        if (dest_bit_cnt >= 10)
+            dest_byte_cnt++;
+    }
+
     /* Reject frames with too many framing errors (> half decoded byte count) */
     if (dest_byte_cnt > 0 && framing_errors > (dest_byte_cnt / 2))
         return 0;
 
     return dest_byte_cnt;
+}
+
+uint8_t radian_decode_4bitpbit(const uint8_t *rx_buf, int rx_len,
+                                uint8_t *decoded, int decoded_max)
+{
+    return decode_4bitpbit(rx_buf, rx_len, decoded, decoded_max, 0);
+}
+
+uint8_t radian_decode_4bitpbit_to_end(const uint8_t *rx_buf, int rx_len,
+                                       uint8_t *decoded, int decoded_max)
+{
+    return decode_4bitpbit(rx_buf, rx_len, decoded, decoded_max, 1);
+}
+
+int radian_peek_frame_length(const uint8_t *rx_buf, int rx_len, uint8_t *length)
+{
+    uint8_t first = 0;
+    if (length == NULL || decode_4bitpbit(rx_buf, rx_len, &first, 1, 0) != 1)
+        return 0;
+    *length = first;
+    return 1;
+}
+
+uint16_t radian_rx_capture_bytes(uint8_t frame_len, uint8_t longest_len)
+{
+    uint16_t bytes = frame_len;
+    if (frame_len != RADIAN_ACK_FRAME_LEN)
+    {
+        bytes = (uint16_t)(bytes + RADIAN_RX_EXTRA_BYTES);
+        if (bytes > longest_len)
+            bytes = longest_len;
+    }
+    return (uint16_t)(((bytes * 12u) / 8u + 1u) * 4u);
 }

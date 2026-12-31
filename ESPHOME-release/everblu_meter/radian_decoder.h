@@ -39,6 +39,45 @@ extern "C" {
 uint8_t radian_decode_4bitpbit(const uint8_t *rx_buf, int rx_len,
                                 uint8_t *decoded, int decoded_max);
 
+/**
+ * @brief As radian_decode_4bitpbit(), and also count a last byte that runs to
+ *        the end of the buffer.
+ *
+ * radian_decode_4bitpbit() counts a byte once the start bit of the next one
+ * arrives. A sender that holds its carrier at mark after a frame (the meter
+ * does after its acknowledgement) leaves the last byte uncounted. Here a final
+ * run of mark completes that byte when its data bits and both stop bits are in
+ * the buffer.
+ */
+uint8_t radian_decode_4bitpbit_to_end(const uint8_t *rx_buf, int rx_len,
+                                       uint8_t *decoded, int decoded_max);
+
+/**
+ * @brief Read the length byte from the start of a capture still arriving.
+ *
+ * @param length Set to the first decoded byte. It is the byte a full decode of
+ *               the same stream gives first, as the decoder never looks back.
+ * @return 1 once the first byte is complete in @p rx_buf, else 0.
+ */
+int radian_peek_frame_length(const uint8_t *rx_buf, int rx_len, uint8_t *length);
+
+/// Length of the meter's acknowledgement (RADIAN_READ_PROTOCOL.md section 3).
+#define RADIAN_ACK_FRAME_LEN 18
+
+/// Bytes the receiver keeps listening for after a frame, so that noise after
+/// it closes the last byte.
+#define RADIAN_RX_EXTRA_BYTES 8
+
+/**
+ * @brief Oversampled bytes to capture for a frame of @p frame_len bytes.
+ *
+ * Sized for 12 bits a byte, as the receiver always has: the meter sends about
+ * 11.2. An acknowledgement gets exactly that, as the data frame follows it.
+ * Any other frame gets RADIAN_RX_EXTRA_BYTES more, up to @p longest_len, so
+ * the full 124-byte 0x40 reply (longest 124) is captured as it always was.
+ */
+uint16_t radian_rx_capture_bytes(uint8_t frame_len, uint8_t longest_len);
+
 #ifdef __cplusplus
 }
 #endif
