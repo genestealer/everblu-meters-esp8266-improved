@@ -26,6 +26,7 @@ Needs the Node.js version in [.nvmrc](.nvmrc) (or any version from 20 up).
 ```sh
 cd website
 npm ci
+npm test           # tests for the link-rewriting plugin
 npm run build      # the site goes in website/build
 npm run serve      # look at the built site on http://localhost:3000/everblu-meters-esp8266-improved/
 ```
