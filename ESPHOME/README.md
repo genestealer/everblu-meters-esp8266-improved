@@ -193,7 +193,7 @@ everblu_meter:
 
   # Optional: base radio frequency in MHz (default: 433.82). Set it where the meter answers
   # if that is far from 433.82 MHz, or after its saved offset has been reset. A saved
-  # offset is added on top, so reset the offset after changing this.
+  # offset is added on top, so reset the offset (add reset_frequency_button) after changing this.
   # frequency: 433.82
 
   # Optional: Enable for troubleshooting corrupted readings (default: false)
