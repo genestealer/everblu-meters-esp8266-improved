@@ -48,10 +48,11 @@ namespace
         }
     }
 
-    /// 15/06/2026 10:20:30, a Monday, in the packed form (6.4).
+    /// 15/06/2026 10:20:30, a Monday, in the packed form (6.4), with the unused
+    /// bits 29 to 31 set.
     void put_packed_clock(std::vector<uint8_t> &frame, size_t offset)
     {
-        const uint32_t word = 30u | (20u << 6) | (10u << 12) | (15u << 17) | (1u << 22) | (6u << 25);
+        const uint32_t word = 30u | (20u << 6) | (10u << 12) | (15u << 17) | (1u << 22) | (6u << 25) | (7u << 29);
         put_le(frame, offset, word, 4);
         frame[offset + 4] = 26;
     }
@@ -68,11 +69,11 @@ namespace
     }
 
     /// FDR settings: start hour 5, start day 15, daily, turn factor x100,
-    /// resolution 3 (uint8 values).
+    /// resolution 3 (uint8 values), with the unused bit 7 of byte 1 set.
     void put_fdr_settings(std::vector<uint8_t> &frame, size_t offset)
     {
         frame[offset] = 5;
-        frame[offset + 1] = (uint8_t)(15 | (2 << 5));
+        frame[offset + 1] = (uint8_t)(15 | (2 << 5) | 0x80);
         frame[offset + 2] = (uint8_t)(2 | (3 << 4));
     }
 
@@ -147,6 +148,7 @@ void test_current_flow_reply_fields(void)
 void test_frame1_fields(void)
 {
     std::vector<uint8_t> frame = blank_reply(129);
+    frame[16] = 0x31; // status: passed on, not judged
     put_le(frame, 17, 874954, 4);
     put_packed_clock(frame, 21);
     frame[26] = 7;
@@ -171,6 +173,7 @@ void test_frame1_fields(void)
 
     radian_frame1 out;
     TEST_ASSERT_TRUE(radian_parse_frame1(frame.data(), frame.size(), &out));
+    TEST_ASSERT_EQUAL_HEX8(0x31, out.status);
     TEST_ASSERT_EQUAL_UINT32(874954, out.index);
     assert_packed_clock(out.clock);
     TEST_ASSERT_EQUAL_UINT8(7, out.wake.opening_hour);
@@ -199,6 +202,7 @@ void test_frame7_fields_at_both_lengths(void)
     for (size_t len : {(size_t)135, (size_t)137})
     {
         std::vector<uint8_t> frame = blank_reply(len);
+        frame[16] = 0x32;
         put_le(frame, 17, 123456, 4);
         frame[21] = 22; // cold water
         frame[22] = 5;  // 10 L per pulse
@@ -214,6 +218,7 @@ void test_frame7_fields_at_both_lengths(void)
         radian_frame7 out;
         TEST_ASSERT_TRUE(radian_parse_frame7(frame.data(), frame.size(), &out));
         TEST_ASSERT_EQUAL_UINT8((uint8_t)len, out.length);
+        TEST_ASSERT_EQUAL_HEX8(0x32, out.status);
         TEST_ASSERT_EQUAL_UINT32(123456, out.index);
         TEST_ASSERT_EQUAL_UINT8(22, out.medium);
         TEST_ASSERT_EQUAL_UINT8(5, out.pulse_value);
@@ -230,9 +235,10 @@ void test_frame7_fields_at_both_lengths(void)
 void test_frame8_fields(void)
 {
     std::vector<uint8_t> frame = blank_reply(139);
+    frame[16] = 0x33;
     frame[17] = 3;
     frame[18] = 84;
-    put_le(frame, 19, 250, 2);
+    put_le(frame, 19, 0x1234, 2);
     frame[21] = 9;
     frame[22] = 2;
     fill(frame, 23, 14, 0x81);
@@ -243,9 +249,10 @@ void test_frame8_fields(void)
 
     radian_frame8 out;
     TEST_ASSERT_TRUE(radian_parse_frame8(frame.data(), frame.size(), &out));
+    TEST_ASSERT_EQUAL_HEX8(0x33, out.status);
     TEST_ASSERT_EQUAL_UINT8(3, out.group);
     TEST_ASSERT_EQUAL_UINT8(84, out.battery_left);
-    TEST_ASSERT_EQUAL_UINT16(250, out.leak_threshold);
+    TEST_ASSERT_EQUAL_HEX16(0x1234, out.leak_threshold);
     TEST_ASSERT_EQUAL_UINT8(9, out.reads_counter);
     TEST_ASSERT_EQUAL_UINT8(2, out.config_counter);
     assert_counts_up(out.leak_days, 14, 0x81);

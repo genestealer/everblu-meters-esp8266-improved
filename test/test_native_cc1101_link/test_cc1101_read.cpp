@@ -1272,6 +1272,23 @@ void test_read_request_sends_each_request_whole(void)
     }
 }
 
+void test_read_request_stops_when_the_fifo_runs_dry_between_the_parts(void)
+{
+    // If the ESP stalls after the first 39 request bytes, the radio stops with
+    // the request cut short (no CRC) and the rest is never sent.
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    const size_t first_part = (size_t)77 * 8 + 39;
+    nativeCC1101().underflowAtTxLogSize = first_part;
+    uint8_t frame[139];
+
+    const struct radian_read_result result = readRequest(RadianRequest::Frame8, frame, sizeof(frame));
+
+    TEST_ASSERT_TRUE(result.failure == ReadFailure::NoReply);
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)first_part, (uint32_t)nativeCC1101().txLog.size());
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)first_part, nativeCC1101().txOnAir);
+}
+
 void test_read_request_takes_a_139_byte_reply(void)
 {
     nativeCC1101Install();

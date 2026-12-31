@@ -94,6 +94,7 @@ void test_read_does_not_listen_again_for_a_damaged_acknowledgement(void);
 void test_read_does_not_listen_again_for_another_meters_acknowledgement(void);
 void test_read_listens_again_only_once(void);
 void test_read_request_sends_each_request_whole(void);
+void test_read_request_stops_when_the_fifo_runs_dry_between_the_parts(void);
 void test_read_request_takes_a_139_byte_reply(void);
 void test_read_request_takes_the_pr165_synthetic_frames(void);
 void test_read_request_captures_a_block_reply_to_its_length(void);
@@ -205,6 +206,7 @@ int main(int, char **)
     RUN_TEST(test_read_does_not_listen_again_for_another_meters_acknowledgement);
     RUN_TEST(test_read_listens_again_only_once);
     RUN_TEST(test_read_request_sends_each_request_whole);
+    RUN_TEST(test_read_request_stops_when_the_fifo_runs_dry_between_the_parts);
     RUN_TEST(test_read_request_takes_a_139_byte_reply);
     RUN_TEST(test_read_request_takes_the_pr165_synthetic_frames);
     RUN_TEST(test_read_request_captures_a_block_reply_to_its_length);

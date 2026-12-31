@@ -1,6 +1,6 @@
 /**
  * @file test_send_guard.cpp
- * @brief The send allow-list must pass the 0x40 read request and nothing else
+ * @brief The send allow-list must pass the six listed read requests and nothing else
  *
  * Other RADIAN command codes change a meter (clock, index, settings, history,
  * firmware) and 0x40 is one bit away from several of them
@@ -470,7 +470,7 @@ void test_send_guard_refuses_any_change_to_a_listed_request(void)
                 snprintf(message, sizeof(message), "%u bytes, byte %u = 0x%02X", (unsigned)listed.len, (unsigned)pos,
                          value);
                 const bool expected = is_listed(frame, listed.len);
-                TEST_ASSERT_EQUAL_MESSAGE(expected, radian_send_allowed(frame, listed.len), message);
+                TEST_ASSERT_EQUAL_MESSAGE(expected, allowed_everywhere(frame, listed.len), message);
                 became_listed += expected ? 1 : 0;
             }
         }
@@ -498,6 +498,7 @@ void test_send_guard_refuses_other_lengths_of_every_request(void)
             snprintf(message, sizeof(message), "command 0x%02X at %u bytes", listed.command, (unsigned)len);
             TEST_ASSERT_FALSE_MESSAGE(radian_send_allowed(frame, len), message);
             TEST_ASSERT_FALSE_MESSAGE(allowed_on_air(frame, len, 3), message);
+            TEST_ASSERT_FALSE_MESSAGE(allowed_on_air(frame, len, 2), message);
         }
     }
 }

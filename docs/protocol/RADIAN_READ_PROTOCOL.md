@@ -526,7 +526,7 @@ Every predefined frame starts with the status byte at byte 16 (5.5). No real `0x
 | 9 | Irrigation volume FDR | 118 | 136 | |
 | 10 | Irrigation threshold FDR | 121 | 139 | |
 
-All but frames 0, 4, 5 and 6 are longer than the 124-byte `0x40` reply, the longest frame our receiver expects today.
+All but frames 0, 4, 5 and 6 are longer than the 124-byte `0x40` reply. Our firmware sends only `0x40` today; its receiver follows the length byte up to the longest reply expected for each request, 139 bytes for frame 8.
 
 ### 6.4 Field dictionary
 

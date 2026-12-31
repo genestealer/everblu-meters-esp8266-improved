@@ -76,8 +76,9 @@ static const uint8_t debug_out = (uint8_t)(DEBUG_CC1101);
 #define FALSE false
 #endif
 
-// Transmit loop limit: see cc1101_tx_loop_limit(). The request is 39 bytes with 3
-// stop bits and 36 with 2; the limit allows for the longer one.
+// Transmit loop limit: see cc1101_tx_loop_limit(). The 0x40 request is 39 bytes
+// with 3 stop bits and 36 with 2; the limit allows for the longer one. A 0x70 or
+// 0x6A request (up to 55 bytes) needs about 6 more passes, well within the spare.
 #define TX_REQUEST_MAX_BYTES 39
 #define TX_LOOP_SPARE_PASSES 81
 /*---------------------------[CC1100 - R/W offsets]------------------------------*/
