@@ -61,7 +61,7 @@ If you use git you can clone the repository instead: `git clone https://github.c
 
 1. In the VS Code file list, open the `include` folder.
 2. Copy `private.example.h` and paste it into the same folder. Rename the copy to `private.h`.
-3. Open `private.h` and fill in the settings at the top, in sections 1 to 4. Leave everything else as it is.
+3. Open `private.h` and fill in the settings at the top, in sections 1 to 4. Leave the rest as it is, apart from the time zone if you live outside the UK (see below).
 
 ```cpp
 // 1. Wi-Fi
@@ -85,6 +85,7 @@ If you use git you can clone the repository instead: `git clone https://github.c
 - The board only works with **2.4 GHz Wi-Fi**. Most home routers offer it alongside 5 GHz.
 - Keep the quotation marks around text.
 - **ESP32 DevKit:** change `GDO0` to `4` and `GDO2` to `27`. The file comes set up for the Wemos D1 Mini.
+- **Outside the UK:** also set `TIMEZONE_OFFSET_MINUTES` further down the file, your difference from UTC in minutes (for example `60` for Central Europe in winter or `-300` for New York in winter). Where 10:00 UTC falls outside the meter's working hours, you also need to set the read time: see [When you need to set the time yourself](wake-hours.md#when-you-need-to-set-the-time-yourself).
 
 `private.h` holds your passwords. It is never uploaded to GitHub.
 
@@ -144,7 +145,7 @@ Open **Settings > Devices & services > MQTT**. A device called **EverBlu Meter**
 
 If nothing arrives, look at **Last Error** on the device page and go to [Troubleshooting](../TROUBLESHOOTING.md). Failed attempts are retried on their own, 5 seconds apart.
 
-From now on the device reads the meter once a day by itself. [When the meter answers](wake-hours.md) explains when.
+From now on the device reads the meter by itself once a day, Monday to Friday. [When the meter answers](wake-hours.md) explains when and how to change it.
 
 ## 11. Add it to the Energy dashboard
 

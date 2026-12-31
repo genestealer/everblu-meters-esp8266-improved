@@ -10,18 +10,42 @@ The meter's radio runs on a battery that has to last many years. To save it, the
 
 After the first good reading, these sensors show your meter's hours:
 
-| Sensor | Shows |
-| --- | --- |
-| Wake Time (Local) | When the meter starts listening, in your local time |
-| Sleep Time (Local) | When it stops |
-| Next Wake | The next time it starts listening |
-| Next Sleep | The next time it stops |
+| Sensor | Shows | ESPHome key |
+| --- | --- | --- |
+| Wake Time (Local) | When the meter starts listening, in local time | `wake_time_local` |
+| Sleep Time (Local) | When it stops | `sleep_time_local` |
+| Next Wake | The next time it starts listening | `next_wake` |
+| Next Sleep | The next time it stops | `next_sleep` |
+
+The MQTT build always has these sensors. In ESPHome you add the ones you want under `everblu_meter:` in your YAML.
+
+"Local" means UTC plus the [time zone setting](#the-time-zone-setting). While that setting is still 0, these sensors show UTC.
 
 The meter does not say which days it listens, so the device cannot find that out for you.
 
+## The time zone setting
+
+The device gets UTC from the internet (MQTT) or from Home Assistant (ESPHome). **UTC** is the world reference time. The UK uses UTC in winter and UTC+1 in summer.
+
+The time zone setting tells the device how far your local time is from UTC, in **minutes**. It starts at 0.
+
+| Build | Setting | Examples |
+| --- | --- | --- |
+| MQTT | `TIMEZONE_OFFSET_MINUTES` | `0` UK in winter, `60` UK in summer or Central Europe in winter, `-300` New York in winter |
+| ESPHome | `timezone_offset` | the same numbers |
+
+It is used for two things:
+
+- the day of the week, so a "Monday" reading happens on your Monday;
+- the local times shown on the wake-hours sensors.
+
+It does **not** change for summer time. Pick one value and keep it. For half of the year the local times shown are then one hour out. ESPHome's own `timezone:` setting under `time:` is not used for any of this.
+
+Outside the UK, set it before your first reading.
+
 ## The daily reading
 
-Once set up, the device reads the meter by itself once a day.
+Once set up, the device reads the meter by itself once a day, on the days in its schedule.
 
 | Setting | Default | MQTT (`private.h`) | ESPHome (YAML) |
 | --- | --- | --- | --- |
@@ -31,7 +55,7 @@ Once set up, the device reads the meter by itself once a day.
 
 The days can be `Monday-Friday`, `Monday-Saturday`, `Monday-Sunday` or a single day such as `Wednesday`. Choose more days only if you know your meter answers on them.
 
-**UTC** is the world reference time. The UK uses UTC in winter and UTC+1 in summer, so a reading at 10:00 UTC happens at 10:00 in winter and 11:00 in summer there.
+The read time is in UTC and stays at the same UTC time all year, whatever the time zone setting. In the UK a reading at 10:00 UTC happens at 10:00 in winter and 11:00 in summer.
 
 ### The read time moves by itself
 
@@ -48,27 +72,12 @@ The first scheduled reading has to happen inside the wake hours for the time to 
 
 If so:
 
-1. Take one reading with the button during the day.
-2. Look at Wake Time (Local) and Sleep Time (Local).
-3. Pick a time between them, change it to UTC and set it as the read time.
+1. Set the [time zone setting](#the-time-zone-setting) first.
+2. Take one reading with the button during the day.
+3. Look at Wake Time (Local) and Sleep Time (Local). They are now in your local time.
+4. Pick a time between them, change it to UTC and set it as the read time.
 
 For example, a meter that listens from 08:00 to 16:00 local time, in a place at UTC-5: 10:00 local is 15:00 UTC, so set the hour to 15.
-
-## The time zone setting
-
-The device gets UTC from the internet (MQTT) or from Home Assistant (ESPHome). The time zone setting tells it how far your local time is from UTC, in **minutes**:
-
-| Build | Setting | Examples |
-| --- | --- | --- |
-| MQTT | `TIMEZONE_OFFSET_MINUTES` | `0` UK in winter, `60` UK in summer or Central Europe in winter, `-300` New York in winter |
-| ESPHome | `timezone_offset` | the same numbers |
-
-It is used for two things:
-
-- the day of the week, so a "Monday" reading happens on your Monday;
-- the local times shown on the wake-hours sensors.
-
-It does **not** change for summer time. Pick one value and keep it. For half of the year the local times shown are then one hour out. The daily reading still happens at the same UTC time all year. ESPHome's own `timezone:` setting under `time:` is not used for any of this.
 
 ## If a reading fails
 

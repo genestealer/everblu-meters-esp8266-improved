@@ -24,8 +24,8 @@ Read your Itron EverBlu Cyble water or gas meter by radio and see the readings i
 - [What you get](#what-you-get)
 - [Will it work with my meter?](#will-it-work-with-my-meter)
 - [Which build should I choose?](#which-build-should-i-choose)
-- [Get started](#get-started)
 - [Before you start](#before-you-start)
+- [Get started](#get-started)
 - [Help](#help)
 - [Documentation](#documentation)
 - [Contributing](#contributing)
@@ -52,7 +52,7 @@ Read your Itron EverBlu Cyble water or gas meter by radio and see the readings i
 
 ## Will it work with my meter?
 
-It works with the **Itron EverBlu Cyble Enhanced** radio module, on water and gas meters. Some related Itron modules probably work too. The AnyQuest Cyble Basic often does not answer. Cyble 5 and wireless M-Bus modules use a different radio system.
+It works with the **Itron EverBlu Cyble Enhanced** radio module, on water and gas meters. Some related Itron modules probably work too. The AnyQuest Cyble Basic often does not answer. Cyble 5 and wireless M-Bus modules use other radio systems.
 
 Check your meter's label before you buy anything: [Will it work with my meter?](docs/getting-started/meters.md)
 
@@ -65,6 +65,13 @@ There are two ways to build the device. Both use the same radio code and give th
 
 Side by side: [ESPHome or MQTT?](docs/getting-started/choose.md)
 
+## Before you start
+
+> [!IMPORTANT]
+> **The meter counts every reading.** Your water or gas company may compare that counter with its own records. Reading the meter daily pushes it higher. Most never notice. If yours asks, they can read the dial by eye instead, or you can make extra readings until the counter wraps from 255 to 0 and reaches the value they expect. Note the counter on the first day so you have it.
+
+**Legal.** Only use this on a meter you are responsible for, at your own risk. In the UK, section 48 of the Wireless Telegraphy Act 2006 can make it an offence to intercept radio transmissions not intended for you. The meter's replies are addressed to the utility. See [LEGAL_NOTICE.md](docs/LEGAL_NOTICE.md) before you start.
+
 ## Get started
 
 1. [Will it work with my meter?](docs/getting-started/meters.md) Check the module and write down its code.
@@ -76,13 +83,6 @@ Side by side: [ESPHome or MQTT?](docs/getting-started/choose.md)
 5. [When the meter answers](docs/getting-started/wake-hours.md): most meters only answer on weekdays during the day. Read this before your first test.
 
 Then add the reading to the Energy dashboard: [Using the readings in Home Assistant](docs/HOME_ASSISTANT.md).
-
-## Before you start
-
-> [!IMPORTANT]
-> **The meter counts every reading.** Your water or gas company may compare that counter with its own records. Reading the meter daily pushes it higher. Most never notice. If yours asks, they can read the dial by eye instead, or you can make extra readings until the counter wraps from 255 to 0 and reaches the value they expect. Note the counter on the first day so you have it.
-
-**Legal.** Only use this on a meter you are responsible for, at your own risk. In the UK, section 48 of the Wireless Telegraphy Act 2006 can make it an offence to intercept radio transmissions not intended for you. The meter's replies are addressed to the utility. See [LEGAL_NOTICE.md](docs/LEGAL_NOTICE.md) before you start.
 
 ## Help
 

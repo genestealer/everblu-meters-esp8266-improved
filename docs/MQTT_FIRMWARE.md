@@ -104,7 +104,7 @@ Three settings behave differently depending on where the value comes from. The e
 | Deep scan at boot when no offset is saved | `AUTO_SCAN_ENABLED 0` (off) | on | `auto_scan: false` (off) |
 | One scan after a read fails every retry | `AUTO_SCAN_ON_FAILURE_ENABLED 0` (off) | off | `auto_scan_on_failure: true` (on) |
 
-To make the MQTT build behave like ESPHome, set `AUTO_ALIGN_USE_MIDPOINT 1` and `AUTO_SCAN_ON_FAILURE_ENABLED 1`. The example file leaves the failure scan off because a scan can hold up Wi-Fi and MQTT for minutes.
+To make the MQTT build behave like ESPHome, set `AUTO_ALIGN_USE_MIDPOINT 1` and `AUTO_SCAN_ON_FAILURE_ENABLED 1`. The example file leaves the failure scan off because a scan keeps the radio busy for several minutes: reads and most buttons are refused until it ends.
 
 ### Network and MQTT
 

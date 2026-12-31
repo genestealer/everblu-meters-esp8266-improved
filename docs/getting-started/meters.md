@@ -17,7 +17,7 @@ This project reads Itron water and gas meters that have a Cyble radio module spe
 | Itron AnyQuest Cyble Enhanced | Probably | As above. |
 | Itron AnyQuest Cyble Basic | Mixed reports | One user read a v1.1 module in 2023 with the project this one grew from. Several others with v1.1 modules get no answer at all. See [#156](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/156) (AnyQuest Cyble Basic: no response). |
 | Any Cyble module made before 2011 | Not tested | Itron's own handheld reader sends these older modules one extra message that this firmware does not send. See the [protocol description](../protocol/RADIAN_READ_PROTOCOL.md#3-radio-layer-summary). |
-| Itron Cyble 5, or a module marked "wM-Bus" or "OMS" | No | These use wireless M-Bus, a different radio system. |
+| Itron Cyble 5, or a module marked "wM-Bus", "OMS" or "LPWAN" | No | These use other radio systems, such as wireless M-Bus or LoRaWAN, not RADIAN. |
 | Meters from other makers | No | This project only speaks Itron's RADIAN protocol. |
 
 If you try a module marked "probably" or "not tested", please tell us how it went in [Discussions](https://github.com/genestealer/everblu-meters-esp8266-improved/discussions), whether it worked or not.
@@ -30,7 +30,7 @@ Read the name on the module's label. The label should also say 433 MHz.
 
 - **"EverBlu Cyble Enhanced"**: supported.
 - **"AnyQuest Cyble Basic"**: may not answer. Read [#156](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/156) first.
-- **"Cyble 5", "wM-Bus" or "OMS"**: not supported.
+- **"Cyble 5", "wM-Bus", "OMS" or "LPWAN"**: not supported.
 - **No Itron name at all, or 868 MHz on the label**: not supported.
 
 <!-- Photo needed: close-up of an EverBlu Cyble Enhanced label. -->

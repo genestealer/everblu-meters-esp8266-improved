@@ -22,7 +22,7 @@ Each reading makes the meter's radio transmit, which uses some battery. The modu
 
 ## Why is my reading in litres, or in m³?
 
-Water meters report litres and gas meters report cubic metres (m³). The device works out the units from the meter's pulse value, which each reading carries. If a gas reading is out by a factor of 10 or 100, see [gas meter configuration](../GAS_METER_CONFIGURATION.md).
+The reading is in litres when you set the meter type to water and in cubic metres (m³) when you set it to gas. The device uses the pulse value in each reading (how many litres one count of the meter is) to scale the count. If a gas reading is out by a factor of 10 or 100, see [gas meter configuration](../GAS_METER_CONFIGURATION.md).
 
 ## Do I need to scan for the frequency?
 
