@@ -67,6 +67,8 @@ Side by side: [ESPHome or MQTT?](docs/getting-started/choose.md)
 
 ## Before you start
 
+**Check your meter first.** Make sure its radio module is supported before you buy anything: [Will it work with my meter?](docs/getting-started/meters.md)
+
 > [!IMPORTANT]
 > **The meter counts every reading.** Your water or gas company may compare that counter with its own records. Reading the meter daily pushes it higher. Most never notice. If yours asks, they can read the dial by eye instead, or you can make extra readings until the counter wraps from 255 to 0 and reaches the value they expect. Note the counter on the first day so you have it.
 
