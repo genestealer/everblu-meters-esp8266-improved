@@ -10,7 +10,7 @@ A published description of the RADIAN read protocol, a guard that lets the firmw
 - **14 optional new sensors** from the reply the meter already sends ([#197](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/197)): pulse value, leak and backflow figures and the meter's alarm flags.
 - **Frequency scans search ±200 kHz** ([#233](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/233)), the full range of offsets that can be saved, instead of ±150 kHz.
 - **Meter-code check digits** are checked ([#246](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/246)) and an unset meter clock or wake hours the wrong way round no longer move the schedule ([#247](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/247)).
-- **Beginner documentation** ([#263](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/263)): a short README and new pages in `docs/getting-started/` on checking your meter, choosing a build, parts, wiring, wake hours, frequency and a step-by-step MQTT guide.
+- **Beginner documentation** ([#263](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/263), [#264](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/264)): a short README, a step-by-step guide for each build and new pages in `docs/getting-started/` on checking your meter, choosing a build, parts, wiring, wake hours and frequency. The ESPHome guide starts from ready-made settings in `ESPHOME/packages/`.
 - **Documentation website** at <https://genestealer.github.io/everblu-meters-esp8266-improved/> ([#267](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/267)): the guides with search, dark mode and a blog of releases.
 
 ## The RADIAN protocol description
@@ -82,7 +82,7 @@ Two more came from the v3.8.0 release review:
   - move the CSN wire from GPIO 5 to GPIO 25, or
   - keep the wire and add `#define CC1101_CS 5` to `include/private.h`.
 
-  Without either, the radio is not found after the update. The boot log then says "ESP32: CC1101 CSN is on GPIO 25 since v3.8.0 (was GPIO 5)". So does the Last Error sensor until the next read attempt, and the Diagnostic Report gives the same hint. ESP8266 boards and the ESP32-C3 are not affected, nor is ESPHome.
+  Without either, the radio is not found after the update. The boot log then says "ESP32: CC1101 CSN is on GPIO 25 since v3.8.0 (was GPIO 5)". So does the Last Error sensor until the next read attempt. The Diagnostic Report gives the same hint. ESP8266 boards and the ESP32-C3 are not affected, nor is ESPHome.
 - **Otherwise no configuration change is needed.** The points below say what can look different in Home Assistant after the update.
 - **MQTT: no frequency scan at boot unless you ask for one** ([#266](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/266)). A `private.h` without an `AUTO_SCAN_ENABLED` line used to run a Deep Scan of several minutes at start-up whenever no frequency offset was saved. Now it does not, matching `private.example.h`. A saved offset is not affected. To keep the old behaviour, add `#define AUTO_SCAN_ENABLED 1`, or press **Deep Frequency Scan** when you need one.
 - **Gas meters: `gas_volume_divisor` no longer defaults to 100.** Without it the volume is worked out from the meter's pulse value. A gas meter at 10 L per pulse (the only kind we have a capture of) shows the same value as before. A gas meter at another pulse weight changes by a factor of 10 or more. Home Assistant treats a drop as a meter reset, so the Energy dashboard shows one large jump at that hour; correct it in Developer tools, Statistics. To keep the old value, set `gas_volume_divisor: 100` (ESPHome) or `#define GAS_VOLUME_DIVISOR 100` (MQTT). An MQTT `private.h` copied from an older example already has that line and keeps the old value. If the divisor differs from the meter's pulse value, a warning is logged once. The log summary shows the pulse value as `Pulse value (code)`.
@@ -90,6 +90,7 @@ Two more came from the v3.8.0 release review:
 - **Battery**: a meter whose battery has passed its expected life now shows 0 months (the MQTT `json` topic carries 0 instead of -1). A low-battery automation will fire. The new Battery Past Expected Life sensor shows the same state.
 - **Meter Type** changes once to the meter ID the right way round. It is the same entity with the same history; on MQTT its discovery name is now "Meter ID". Update any automation or template that matches the old text.
 - **History** lists only the months the meter recorded. On a module fitted less than 13 months ago, the MQTT `history` attribute has fewer than 13 entries, so a template reading `history[12]` should read `history[-1]`. The ESPHome History sensor's `months_available` counts the recorded months.
+- **ESPHome packages are optional.** Your existing YAML keeps working. Before moving to the packages, read the v3.8.0 section of `ESPHOME/docs/UPGRADING.md`: a sensor whose name changes becomes a new entity in Home Assistant. On an ESP8266 the board can also forget its saved frequency offset once.
 - **New sensors**: on ESPHome add the keys you want (see above). On MQTT the new entities appear through discovery on their own.
 - **A failed scan takes longer.** A Deep Scan that finds nothing now wakes the meter 211 times instead of 159 (a recovery scan 244 times instead of 192), about 3 minutes longer. A scan that finds the meter costs about 5 more wake-ups.
 - **Check-digit warning**: if the boot log says the check digits do not match, check the meter code against the label. The meter is still read, so nothing breaks while you do.
@@ -112,7 +113,7 @@ Two more came from the v3.8.0 release review:
 - Docs: MQTT Get Started, shared beginner pages and a short README by @genestealer in [#263](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/263)
 - Docs: ESPHome Get Started, beginner packages and checked examples by @genestealer in [#264](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/264)
 - Docs: Get started with ESPHome, fixes from the device test by @genestealer in [#265](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/265)
-- MQTT: ESP32 chip select on GPIO 25 like ESPHome, and no boot scan when AUTO_SCAN_ENABLED is missing from private.h by @genestealer in [#266](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/266)
+- MQTT: ESP32 chip select on GPIO 25 like ESPHome, and no boot scan when AUTO_SCAN_ENABLED is missing by @genestealer in [#266](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/266)
 - Docs: a Docusaurus documentation website by @genestealer in [#267](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/267)
 
 ## Issues closed

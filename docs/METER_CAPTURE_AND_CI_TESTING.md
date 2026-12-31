@@ -16,7 +16,7 @@ Enable CC1101 debug logs in your local firmware config.
 
 ```yaml
 everblu_meter:
-  - id: water_meter
+  - id: !extend water_meter   # your meter's id; in your own YAML, add the key to that meter
     debug_cc1101: true
 ```
 
