@@ -17,7 +17,7 @@ After the first good reading, these sensors show your meter's hours:
 | Next Wake | The next time it starts listening | `next_wake_time` |
 | Next Sleep | The next time it stops | `next_sleep_time` |
 
-The MQTT build always has these sensors. In ESPHome you add the ones you want under `everblu_meter:` in your YAML.
+The MQTT build always has these sensors. In ESPHome the packages include all four. In a configuration you wrote yourself, add the ones you want under `everblu_meter:`.
 
 "Local" means UTC plus the [time zone setting](#the-time-zone-setting). While that setting is still 0, these sensors show UTC.
 
@@ -39,7 +39,7 @@ It is used for two things:
 - the day of the week, so a "Monday" reading happens on your Monday;
 - the local times shown on the wake-hours sensors.
 
-It does **not** change for summer time. Pick one value and keep it. For half of the year the local times shown are then one hour out. ESPHome's own `timezone:` setting under `time:` is not used for any of this.
+It does **not** change for summer time. Either change it when the clocks change, or pick one value and keep it; for half of the year the local times shown are then one hour out. ESPHome's own `timezone:` setting under `time:` is not used for any of this.
 
 Outside the UK, set it before your first reading.
 

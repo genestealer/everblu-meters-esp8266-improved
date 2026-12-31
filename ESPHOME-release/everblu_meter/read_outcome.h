@@ -107,7 +107,9 @@ READ_OUTCOME_ALWAYS_INLINE void finishSuccessfulRead(const ReadState &state)
  * single attempt and skips the cooldown. A miss must not start another sweep
  * straight away. A scheduled read the scan held up stays owed: onScheduled()
  * defers it while this read is queued and onUpdateData() marks it served only
- * if the read succeeds.
+ * if the read succeeds. After a manual scan the read is the scheduled read only
+ * if one is owed: a scheduled read that failed or was stopped leaves the flag
+ * set (#261). A recovery scan's read keeps the flag of the read that failed.
  */
 READ_OUTCOME_ALWAYS_INLINE void queueConfirmationRead(const ReadState &state, bool scanRetryRead, int pendingDateKey, int maxRetries)
 {
@@ -115,7 +117,10 @@ READ_OUTCOME_ALWAYS_INLINE void queueConfirmationRead(const ReadState &state, bo
     state.confirmingRecovery = scanRetryRead;
     state.autoScanAfterFailureDone = true;
     clearCooldown(state);
-    if (pendingDateKey != -1) state.isScheduledRead = true;
+    if (pendingDateKey != -1)
+        state.isScheduledRead = true;
+    else if (!scanRetryRead)
+        state.isScheduledRead = false;
     state.confirmationQueued = true;
     state.retry = maxRetries - 1;
 }

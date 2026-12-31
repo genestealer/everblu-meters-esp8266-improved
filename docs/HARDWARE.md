@@ -92,7 +92,7 @@ GDO2   → GPIO 27
 
 - SCK, MISO and MOSI are the Arduino core's default hardware SPI pins and are used automatically by the MQTT firmware. In ESPHome, set them in the `spi:` block (the ESP8266 examples use GPIO 14/13/12, so change them).
 - Both builds use GPIO 25 for chip select. GPIO 5, the Arduino core's `SS` pin, is a strapping pin: ESPHome warns about it when it validates the configuration.
-- MQTT devices built for v3.7.0 or earlier have CSN on GPIO 5, because the MQTT firmware then used the core's `SS` pin. Since v3.8.0 it uses GPIO 25. Move the wire, or keep it and add `#define CC1101_CS 5` to `private.h` (ESP32 only). When the radio does not start on an ESP32 without `CC1101_CS`, the boot log and the Diagnostic Report say where CSN moved, and so does the Last Error sensor until the next read attempt.
+- MQTT devices built for v3.7.0 or earlier have CSN on GPIO 5, because the MQTT firmware then used the core's `SS` pin. Since v3.8.0 it uses GPIO 25. Move the wire, or keep it and add `#define CC1101_CS 5` to `private.h` (ESP32 only). When the radio does not start on an ESP32 without `CC1101_CS`, the boot log and the Diagnostic Report say where CSN moved. So does the Last Error sensor until the next read attempt.
 - In the MQTT firmware set `#define GDO0 4` and `#define GDO2 27` in `private.h`. The example file's values (5 and 4) are for ESP8266 boards.
 
 ### ESP32-C3 DevKitM-1 (esp32-c3-ard, MQTT)

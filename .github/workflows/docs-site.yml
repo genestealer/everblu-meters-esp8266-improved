@@ -43,6 +43,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Test the site plugins
+        run: npm test
+
       - name: Build the site
         run: npm run build
 

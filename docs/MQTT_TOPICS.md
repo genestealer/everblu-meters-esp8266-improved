@@ -84,7 +84,7 @@ The device also publishes `status` (availability and last will: `online` or `off
 
 ### Meter clock and the local wake window
 
-`Wake Time` and `Sleep Time` (topics `time_start` and `time_end`) are whole hours on the meter's own clock, which is often wrong: it drifts, does not change for summer time, or was set to another time zone. At each read the firmware compares the meter clock (`meter_time`) with its own NTP time plus `TIMEZONE_OFFSET_MINUTES`, publishes the difference as `meter_clock_offset`, and shifts the window by it to give `wake_time_local` and `sleep_time_local`. Auto-align uses this corrected window.
+`Wake Time` and `Sleep Time` (topics `time_start` and `time_end`) are whole hours on the meter's own clock, which is often wrong: it drifts, does not change for summer time or was set to another time zone. At each read the firmware compares the meter clock (`meter_time`) with its own NTP time plus `TIMEZONE_OFFSET_MINUTES`, publishes the difference as `meter_clock_offset` and shifts the window by it to give `wake_time_local` and `sleep_time_local`. Auto-align uses this corrected window.
 
 - If the frame carries no meter clock, the meter's hours are used as they are and `meter_clock_offset` is not published.
 - If the device has no valid time yet (for example a manual read before NTP sync), `wake_time_local` and `sleep_time_local` are published from the meter's hours as they are. `next_wake`, `next_sleep` and `meter_clock_offset` keep their previous retained values until a read is made with valid time.

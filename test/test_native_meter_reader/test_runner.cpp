@@ -121,6 +121,8 @@ void test_stop_during_another_meters_scan_still_cancels_this_meters_retries(void
 void test_a_confirmation_read_stands_in_for_the_scheduled_read_it_held_up(void);
 void test_a_confirmation_read_after_a_manual_scan_is_not_the_scheduled_read(void);
 void test_a_confirmation_read_after_a_failed_scheduled_read_still_aligns(void);
+void test_a_manual_scan_after_a_failed_scheduled_read_does_not_align(void);
+void test_a_manual_scan_after_a_stopped_scheduled_read_does_not_align(void);
 void test_manual_reads_rearm_the_recovery_scan_when_scheduled_readings_are_off(void);
 void test_initial_read_waits_while_another_meters_scan_holds_the_radio(void);
 void test_initial_read_waits_for_the_clock(void);
@@ -262,6 +264,8 @@ int main(int, char **)
     RUN_TEST(test_a_confirmation_read_stands_in_for_the_scheduled_read_it_held_up);
     RUN_TEST(test_a_confirmation_read_after_a_manual_scan_is_not_the_scheduled_read);
     RUN_TEST(test_a_confirmation_read_after_a_failed_scheduled_read_still_aligns);
+    RUN_TEST(test_a_manual_scan_after_a_failed_scheduled_read_does_not_align);
+    RUN_TEST(test_a_manual_scan_after_a_stopped_scheduled_read_does_not_align);
     RUN_TEST(test_manual_reads_rearm_the_recovery_scan_when_scheduled_readings_are_off);
     RUN_TEST(test_initial_read_waits_while_another_meters_scan_holds_the_radio);
     RUN_TEST(test_initial_read_waits_for_the_clock);

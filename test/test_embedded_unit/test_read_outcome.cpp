@@ -379,6 +379,22 @@ void test_read_outcome_confirmation_read_after_a_manual_scan(void)
     TEST_ASSERT_EQUAL_INT(0, globals.retry);
 }
 
+void test_read_outcome_manual_scan_after_a_failed_scheduled_read_is_not_scheduled(void)
+{
+    // #261: a scheduled read that failed or was stopped leaves the flag set with
+    // nothing owed. A later manual scan's confirmation read is not that scheduled
+    // read, so it must not auto-align the read time.
+    MqttGlobals globals;
+    globals.isScheduledRead = true;
+    ReadOutcome::queueConfirmationRead(globals.state(), false, -1, 1);
+    TEST_ASSERT_FALSE(globals.isScheduledRead);
+
+    // A scheduled read the manual scan held up is still owed: the confirmation read serves it.
+    MqttGlobals owed;
+    ReadOutcome::queueConfirmationRead(owed.state(), false, 20261230, 1);
+    TEST_ASSERT_TRUE(owed.isScheduledRead);
+}
+
 void test_read_outcome_stale_pending_date_key_is_dropped(void)
 {
     TEST_ASSERT_EQUAL_INT(20261230, ReadOutcome::livePendingDateKey(20261230, 20261230));

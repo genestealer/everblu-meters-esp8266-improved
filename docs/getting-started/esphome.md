@@ -230,7 +230,7 @@ The device page now lists the meter's sensors and buttons. Most stay empty until
 3. To watch what happens, press **Logs** on the device's card in the Device Builder and choose **Wirelessly**.
 4. On the device page in Home Assistant, press **Read Meter Now**.
 
-A reading takes a few seconds. If the meter does not answer, the board tries again every 5 seconds, five times in all.
+A reading takes a few seconds. If the meter does not answer, the board tries again every 5 seconds, five times in all. The first time all five fail, it then runs a frequency scan, which can take several minutes. While it runs, **CC1101 State** shows `Frequency Scanning` and **Read Meter Now** does nothing. **Stop Reading** ends the scan.
 
 **What success looks like:**
 
@@ -265,7 +265,7 @@ everblu_meter:
       name: "Leak"
 ```
 
-`!extend water_meter` means "add these settings to the water meter from the package". `timezone_offset` is in minutes and does not follow summer time, so change it when the clocks change. Every setting and sensor is listed in the [ESPHome reference](../../ESPHOME/README.md#configuration-reference).
+`!extend water_meter` means "add these settings to the water meter from the package". `timezone_offset` is in minutes and does not follow summer time: change it when the clocks change, or pick one value and accept local times one hour out for half the year. Every setting and sensor is listed in the [ESPHome reference](../../ESPHOME/README.md#configuration-reference).
 
 To read two meters with one board, or to write the whole file yourself, start from one of the [complete examples](../../ESPHOME/README.md#example-configurations) instead.
 

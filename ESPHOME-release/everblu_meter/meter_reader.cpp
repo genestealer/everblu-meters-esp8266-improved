@@ -853,6 +853,9 @@ void MeterReader::performFrequencyScan(bool deep)
     // Non-blocking: loop() steps the scan and publishes the result when it ends.
     m_offsetBeforeScan = FrequencyManager::getOffset();
     m_scanIsRecovery = false; // Asked for by the user, not owed a reading
+    // A scheduled read that failed or was stopped left the flag set. The confirmation
+    // read after this scan is the scheduled read only if one is owed (#261).
+    m_isScheduledRead = false;
     if (deep)
         FrequencyManager::beginDeepFrequencyScan(FrequencyManager::WIDE_SCAN_RANGE_MHZ,
                                                  FrequencyManager::WIDE_SCAN_STEP_MHZ, scanStatusCallback);
