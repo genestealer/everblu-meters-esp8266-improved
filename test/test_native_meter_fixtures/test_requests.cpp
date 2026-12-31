@@ -142,6 +142,9 @@ void test_longer_requests_need_more_than_the_room_left_for_0x40(void)
     uint8_t encoded[100];
     TEST_ASSERT_EQUAL_INT(39, Make_Radian_Request(encoded, RadianRequest::Read40, 99, 1234567, 3));
     TEST_ASSERT_EQUAL_INT(36, Make_Radian_Request(encoded, RadianRequest::Read40, 99, 1234567, 2));
-    TEST_ASSERT_GREATER_THAN_INT(39, Make_Radian_Request(encoded, RadianRequest::Frame1, 99, 1234567, 2));
-    TEST_ASSERT_GREATER_THAN_INT(39, Make_Radian_Request(encoded, RadianRequest::WakeProfile, 99, 1234567, 3));
+    // 9 sync bytes, then 9 bits a byte and the stop bits between bytes, then a 0xFF.
+    TEST_ASSERT_EQUAL_INT(50, Make_Radian_Request(encoded, RadianRequest::Frame1, 99, 1234567, 2));
+    TEST_ASSERT_EQUAL_INT(54, Make_Radian_Request(encoded, RadianRequest::Frame8, 99, 1234567, 3));
+    TEST_ASSERT_EQUAL_INT(51, Make_Radian_Request(encoded, RadianRequest::CurrentFlow, 99, 1234567, 2));
+    TEST_ASSERT_EQUAL_INT(55, Make_Radian_Request(encoded, RadianRequest::WakeProfile, 99, 1234567, 3));
 }
