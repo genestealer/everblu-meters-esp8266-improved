@@ -157,6 +157,24 @@ void test_decode_to_end_needs_both_stop_bits(void)
 
     TEST_ASSERT_EQUAL_UINT8(2, radian_decode_4bitpbit_to_end(stream.data(), 120 / 8, decoded, sizeof(decoded)));
     TEST_ASSERT_EQUAL_UINT8(3, radian_decode_4bitpbit_to_end(stream.data(), (int)stream.size(), decoded, sizeof(decoded)));
+
+    // Five bytes: the last one's data bits start at sample 180. Cut at 216
+    // samples it has 8 data bits and one stop bit: still not a whole byte.
+    const std::vector<uint8_t> five = meterStream({0x55, 0xAA, 0x55, 0xAA, 0xFF}, 0);
+    TEST_ASSERT_EQUAL_UINT8(4, radian_decode_4bitpbit_to_end(five.data(), 216 / 8, decoded, sizeof(decoded)));
+    TEST_ASSERT_EQUAL_UINT8(5, radian_decode_4bitpbit_to_end(five.data(), (int)five.size(), decoded, sizeof(decoded)));
+}
+
+void test_decode_to_end_closes_only_a_run_of_mark(void)
+{
+    // The capture ends in the start bit and zero data bits of a second byte:
+    // nothing is added to what the plain decoder gives.
+    const std::vector<uint8_t> stream = meterStream({0x55, 0x00}, 0);
+    uint8_t plain[8];
+    uint8_t to_end[8];
+
+    TEST_ASSERT_EQUAL_UINT8(radian_decode_4bitpbit(stream.data(), 72 / 8, plain, sizeof(plain)),
+                            radian_decode_4bitpbit_to_end(stream.data(), 72 / 8, to_end, sizeof(to_end)));
 }
 
 void test_decode_to_end_matches_the_plain_decode_on_every_capture(void)

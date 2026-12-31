@@ -379,7 +379,7 @@ struct radian_reply_status
  * the meter ID needs bytes 32 to 41 and the backflow index and leak days need
  * the optional tail up to byte 69. Bytes from the CRC on are never read: when
  * the length byte is set, @p size is cut to the bytes before the CRC it places,
- * so a reply without the tail inside a full 124-byte capture has no tail. Only
+ * so a reply without the tail has no tail even when the capture runs on. Only
  * the meter ID is checked (no bytes above 0x7E and no control characters other
  * than NUL padding); the other values are not range-checked.
  *

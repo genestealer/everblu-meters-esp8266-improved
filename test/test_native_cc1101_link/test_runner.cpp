@@ -86,9 +86,12 @@ void test_receive_gives_up_on_a_radio_that_never_enters_rx(void);
 void test_read_captures_a_full_reply_as_before(void);
 void test_read_stops_a_short_reply_at_its_length_byte(void);
 void test_read_parses_only_up_to_the_length_byte(void);
+void test_read_keeps_the_full_capture_for_a_length_byte_below_an_acknowledgement(void);
 void test_read_reports_a_one_byte_reply_as_no_reading(void);
 void test_read_takes_the_acknowledgement_then_the_data_frame(void);
 void test_read_listens_again_after_an_acknowledgement_in_the_data_window(void);
+void test_read_does_not_listen_again_for_a_damaged_acknowledgement(void);
+void test_read_does_not_listen_again_for_another_meters_acknowledgement(void);
 void test_read_listens_again_only_once(void);
 
 void setUp(void)
@@ -185,9 +188,12 @@ int main(int, char **)
     RUN_TEST(test_read_captures_a_full_reply_as_before);
     RUN_TEST(test_read_stops_a_short_reply_at_its_length_byte);
     RUN_TEST(test_read_parses_only_up_to_the_length_byte);
+    RUN_TEST(test_read_keeps_the_full_capture_for_a_length_byte_below_an_acknowledgement);
     RUN_TEST(test_read_reports_a_one_byte_reply_as_no_reading);
     RUN_TEST(test_read_takes_the_acknowledgement_then_the_data_frame);
     RUN_TEST(test_read_listens_again_after_an_acknowledgement_in_the_data_window);
+    RUN_TEST(test_read_does_not_listen_again_for_a_damaged_acknowledgement);
+    RUN_TEST(test_read_does_not_listen_again_for_another_meters_acknowledgement);
     RUN_TEST(test_read_listens_again_only_once);
 
     return UNITY_END();

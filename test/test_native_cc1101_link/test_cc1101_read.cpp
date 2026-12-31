@@ -961,11 +961,12 @@ namespace
     }
 
     /// Envelope of a frame from the fixture meter to our reader (section 4.1).
-    std::vector<uint8_t> replyFrame(uint8_t control, const std::vector<uint8_t> &payload)
+    std::vector<uint8_t> replyFrame(uint8_t control, const std::vector<uint8_t> &payload,
+                                    uint32_t serial = kFixtureMeterSerial)
     {
         std::vector<uint8_t> frame = {0, control, 0x00, 0x45, 0x20, 0x0A, 0x50, 0x14,
-                                      0x00, 0x45, kFixtureMeterYear, (uint8_t)(kFixtureMeterSerial >> 16),
-                                      (uint8_t)(kFixtureMeterSerial >> 8), (uint8_t)kFixtureMeterSerial,
+                                      0x00, 0x45, kFixtureMeterYear, (uint8_t)(serial >> 16),
+                                      (uint8_t)(serial >> 8), (uint8_t)serial,
                                       0x00, (uint8_t)(control == 0x06 ? 0x06 : 0x01)};
         frame.insert(frame.end(), payload.begin(), payload.end());
         frame[0] = (uint8_t)(frame.size() + 2);
@@ -976,9 +977,9 @@ namespace
     }
 
     /// The meter's acknowledgement: control 0x06, no payload (section 3).
-    std::vector<uint8_t> ackFrame()
+    std::vector<uint8_t> ackFrame(uint32_t serial = kFixtureMeterSerial)
     {
-        return replyFrame(0x06, {});
+        return replyFrame(0x06, {}, serial);
     }
 
     /// A 0x40 reply without its optional tail (L = 52, section 6.1): index
@@ -1088,6 +1089,21 @@ void test_read_parses_only_up_to_the_length_byte(void)
     TEST_ASSERT_EQUAL_UINT32(0, data.history[12]);
 }
 
+void test_read_keeps_the_full_capture_for_a_length_byte_below_an_acknowledgement(void)
+{
+    // No frame is shorter than the acknowledgement: a length byte of 5 is noise.
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    std::vector<uint8_t> frame = shortReadingFrame();
+    frame[0] = 5;
+    nativeCC1101ArmReply(meterStream(frame, AfterFrame::Noise));
+
+    const tmeter_data data = readFixtureMeter();
+
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::CrcFailed);
+    TEST_ASSERT_EQUAL_UINT32(748, (uint32_t)drainedInWindowFromEnd(0));
+}
+
 void test_read_reports_a_one_byte_reply_as_no_reading(void)
 {
     // An error-code reply (L = 19, section 5.5). 0x40 has no error replies, so
@@ -1140,6 +1156,43 @@ void test_read_listens_again_after_an_acknowledgement_in_the_data_window(void)
     TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
     TEST_ASSERT_EQUAL_UINT32(capture.volume, (uint32_t)data.volume);
     TEST_ASSERT_EQUAL_UINT32(112, (uint32_t)drainedInWindowFromEnd(1));
+}
+
+void test_read_does_not_listen_again_for_a_damaged_acknowledgement(void)
+{
+    // Only a checked acknowledgement is worth waiting another second for.
+    RawCapture capture;
+    if (!loadRawCapture("raw_257750_a", capture))
+    {
+        TEST_IGNORE_MESSAGE("raw_frames.lst not found; skipping radio replay");
+    }
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    std::vector<uint8_t> ack = ackFrame();
+    ack.back() ^= 0x01;
+    nativeCC1101ArmWindows({{}, meterStream(ack, AfterFrame::Mark), capture.oversampled});
+
+    const tmeter_data data = readFixtureMeter();
+
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::CrcFailed);
+    TEST_ASSERT_EQUAL_UINT32(2, (uint32_t)nativeCC1101().rxWindowIndex);
+}
+
+void test_read_does_not_listen_again_for_another_meters_acknowledgement(void)
+{
+    RawCapture capture;
+    if (!loadRawCapture("raw_257750_a", capture))
+    {
+        TEST_IGNORE_MESSAGE("raw_frames.lst not found; skipping radio replay");
+    }
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    nativeCC1101ArmWindows({{}, meterStream(ackFrame(kFixtureMeterSerial + 1), AfterFrame::Mark), capture.oversampled});
+
+    const tmeter_data data = readFixtureMeter();
+
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::ParseRejected);
+    TEST_ASSERT_EQUAL_UINT32(2, (uint32_t)nativeCC1101().rxWindowIndex);
 }
 
 void test_read_listens_again_only_once(void)

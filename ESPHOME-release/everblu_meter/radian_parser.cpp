@@ -379,8 +379,8 @@ bool radian_parse_reply_status(const uint8_t *decoded_buffer, size_t size, struc
         return false;
     }
 
-    // The receiver always captures the full 124 bytes, so a shorter reply (L = 52,
-    // no tail) is followed by its CRC and then by whatever came after it. Read
+    // A capture runs on past the frame, so a shorter reply (L = 52, no tail) is
+    // followed by its CRC and then by whatever came after it. Read
     // only up to the CRC that the length byte places (4.1, 6.1).
     const uint8_t length = decoded_buffer[0];
     if (length != 0)

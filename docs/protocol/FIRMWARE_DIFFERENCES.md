@@ -23,7 +23,7 @@ None of these needs a new transmission to confirm. Some are planned as part of t
 
 | Item | Protocol | Our firmware | Effect | Planned |
 | --- | --- | --- | --- | --- |
-| Meter acknowledgement | An 18-byte frame with control byte `0x06` (section 3) | Waits for it but does not check it. With `debug_cc1101` on it decodes it and logs its bytes after the data frame. An acknowledgement that arrives in the data window is recognised and the firmware listens once more for the data frame | Harmless | Not tracked |
+| Meter acknowledgement | An 18-byte frame with control byte `0x06` (section 3) | Waits for it. Checks it (CRC, length, control byte and addresses) only when it arrives late, in the window meant for the data frame, and then listens once more for the data frame. With `debug_cc1101` on it also decodes the acknowledgement in its own window and logs its bytes after the data frame | Harmless | Not tracked |
 
 ## Fields of the `0x40` reply
 
