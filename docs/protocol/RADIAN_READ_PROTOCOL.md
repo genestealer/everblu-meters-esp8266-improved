@@ -478,7 +478,7 @@ Every predefined frame starts with the status byte at byte 16 (5.5). No real `0x
 | 38 | 10 | Five peak values, uint16 LE each |
 | 48 | 15 | Five peak dates, 3 bytes each |
 
-**Frame 7, full FDR first part.** The apps define L = 135. The PR #165 author reports L = 137 (`0x89`) from his meter and the synthetic frames in the PR also carry two extra bytes before the CRC [community claim]. One EverBlu Cyble water meter returned L = 137 and status 0 [observed: 2027-01-01]. The last two bytes before the CRC have no confirmed meaning. The test stopped at this point without sending frame 8.
+**Frame 7, full FDR first part.** The apps define L = 135. The PR #165 author reports L = 137 (`0x89`) from his meter and the synthetic frames in the PR also carry two extra bytes before the CRC [community claim]. One EverBlu Cyble water meter returned L = 137 and status 0 [observed: 2027-01-01]. Its last two bytes before the CRC were `13 00`. Their meaning is unconfirmed. The parser does not use them as data but the receiver still checks the CRC over the whole reply.
 
 | Bytes | Size | Field |
 | --- | --- | --- |
@@ -492,7 +492,7 @@ Every predefined frame starts with the status byte at byte 16 (5.5). No real `0x
 | 127 | 6 | Water-intelligence flags |
 | 133 | 2 | Extra bytes in the 137-byte variant, meaning [unconfirmed] |
 
-**Frame 8, full FDR second part.** L = 139 (`0x8B`). The PR #165 author reports the same length [community claim].
+**Frame 8, full FDR second part.** L = 139 (`0x8B`). The PR #165 author reports the same length [community claim]. In a separate test on the same EverBlu Cyble water meter, frame 8 returned L = 139 and status 0. Its battery and read counter were consistent with the surrounding `0x40` reads [observed: 2027-01-01]. Frames 7 and 8 were tested individually, not as a paired archive read.
 
 | Bytes | Size | Field |
 | --- | --- | --- |
