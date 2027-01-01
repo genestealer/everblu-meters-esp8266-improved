@@ -1461,6 +1461,26 @@ void test_extra_read_wake_profile_rejects_unknown_hours(void)
     TEST_ASSERT_FALSE(result.ok());
     TEST_ASSERT_TRUE(result.issue == MeterExtraReads::ReplyIssue::InvalidWakeHours);
     TEST_ASSERT_EQUAL_UINT8(17, profile.closing_hour);
+    char status[96];
+    MeterExtraReads::formatResult(result, status, sizeof(status));
+    TEST_ASSERT_EQUAL_STRING("Invalid meter wake hours", status);
+}
+
+void test_extra_read_wake_profile_can_report_no_listening_days(void)
+{
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    nativeCC1101ArmWindows({{}, meterStream(replyFrame(0x11, {0, 6, 18, 0x80}), AfterFrame::Noise)});
+    MeterExtraReads::FormattedReading reading{};
+
+    const auto result = MeterExtraReads::readAndFormat(MeterExtraReads::Kind::WakeProfile, kFixtureMeterYear,
+                                                      kFixtureMeterSerial, reading);
+
+    TEST_ASSERT_TRUE(result.ok());
+    TEST_ASSERT_EQUAL_STRING("{\"opening_hour\":6,\"closing_hour\":18,\"weekday_mask\":0,\"weekdays\":\"None\"}",
+                             reading.value);
+    char status[96];
+    MeterExtraReads::formatResult(result, status, sizeof(status));
+    TEST_ASSERT_EQUAL_STRING("OK", status);
 }
 
 void test_extra_read_preserves_the_raw_flow_uint32(void)
@@ -1490,7 +1510,45 @@ void test_extra_read_rejects_another_blocks_layout(void)
     TEST_ASSERT_FALSE(result.ok());
     TEST_ASSERT_TRUE(result.issue == MeterExtraReads::ReplyIssue::UnexpectedLayout);
     TEST_ASSERT_EQUAL_STRING("last good value", reading.value);
+    char status[96];
+    MeterExtraReads::formatResult(result, status, sizeof(status));
+    TEST_ASSERT_EQUAL_STRING("Unexpected reply length or layout", status);
     assertTransmitted(expectedRequestTransmission(RadianRequest::CurrentFlow, 3));
+}
+
+void test_extra_read_reports_short_status_codes_without_returning_data(void)
+{
+    static const char *const expected[] = {
+        "Meter sent no data (code 0: no data returned)",
+        "Meter refused the read (code 1: wrong request length)",
+        "Meter refused the read (code 2: unsupported block)",
+        "Meter refused the read (code 3: unspecified error)",
+        "Meter refused the read (code 4: unsupported frame)",
+        "Meter refused the read (code 5: unsupported product)",
+        "Meter refused the read (code 6: wrong meter state)",
+        "Meter refused the read (code 7: access field missing)",
+        "Meter refused the read (code 8: access field wrong)",
+        "Meter refused the read (code 9: nothing to return)",
+        "Meter refused the read (code 10: unknown error)",
+    };
+    for (uint8_t code = 0; code < sizeof(expected) / sizeof(expected[0]); code++)
+    {
+        nativeCC1101Install();
+        TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+        nativeCC1101ArmWindows({{}, meterStream(replyFrame(0x11, {code}), AfterFrame::Noise)});
+        MeterExtraReads::FormattedReading reading{};
+        strcpy(reading.value, "last good value");
+
+        const auto result = MeterExtraReads::readAndFormat(MeterExtraReads::Kind::WakeProfile, kFixtureMeterYear,
+                                                          kFixtureMeterSerial, reading);
+
+        TEST_ASSERT_FALSE(result.ok());
+        TEST_ASSERT_EQUAL_STRING("last good value", reading.value);
+        char status[96];
+        MeterExtraReads::formatResult(result, status, sizeof(status));
+        TEST_ASSERT_EQUAL_STRING(expected[code], status);
+        assertTransmitted(expectedRequestTransmission(RadianRequest::WakeProfile, 3));
+    }
 }
 
 void test_extra_read_keeps_short_refusal_distinct_from_unknown_data_status(void)
@@ -1524,7 +1582,7 @@ void test_extra_read_keeps_short_refusal_distinct_from_unknown_data_status(void)
 void test_extra_read_full_fdr_joins_both_frames_in_storage_order(void)
 {
     TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
-    std::vector<uint8_t> payload7(RADIAN_FRAME7_LEN - 18, 0);
+    std::vector<uint8_t> payload7(RADIAN_FRAME7_LEN_REPORTED - 18, 0);
     payload7[6] = 5;     // pulse value
     payload7[7] = 10;    // start hour
     payload7[8] = 0x41;  // daily, start day 1
@@ -1533,6 +1591,7 @@ void test_extra_read_full_fdr_joins_both_frames_in_storage_order(void)
     payload7[20] = 0x34;
     for (uint8_t i = 0; i < 88; i++)
         payload7[23 + i] = 92 + i;
+    payload7[117] = 0x13; // Observed extra bytes are outside the archive.
     std::vector<uint8_t> payload8(RADIAN_FRAME8_LEN - 18, 0);
     payload8[7] = 0x80; // stored flag of the current month
     for (uint8_t i = 0; i < 92; i++)
@@ -1621,5 +1680,26 @@ void test_extra_read_frame1_has_no_fallback_when_the_meter_is_silent(void)
 
     TEST_ASSERT_TRUE(result.failure == ReadFailure::NoReply);
     TEST_ASSERT_EQUAL_STRING("", reading.value);
+    char status[96];
+    MeterExtraReads::formatResult(result, status, sizeof(status));
+    TEST_ASSERT_EQUAL_STRING(read_failure_message(ReadFailure::NoReply, true), status);
     assertTransmitted(expectedRequestTransmission(RadianRequest::Frame1, 3));
+}
+
+void test_extra_read_rejects_unknown_kind_without_transmitting(void)
+{
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    nativeCC1101().txLog.clear(); // Ignore the radio self-test during initialisation.
+    MeterExtraReads::FormattedReading reading{};
+    strcpy(reading.value, "last good value");
+
+    const auto result = MeterExtraReads::readAndFormat(MeterExtraReads::Kind::Count, kFixtureMeterYear,
+                                                      kFixtureMeterSerial, reading);
+
+    TEST_ASSERT_TRUE(result.failure == ReadFailure::NotAttempted);
+    TEST_ASSERT_EQUAL_STRING("last good value", reading.value);
+    char status[96];
+    MeterExtraReads::formatResult(result, status, sizeof(status));
+    TEST_ASSERT_EQUAL_STRING("Unknown optional read", status);
+    TEST_ASSERT_TRUE(nativeCC1101().txLog.empty());
 }

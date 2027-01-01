@@ -8,23 +8,35 @@ namespace MeterExtraReads
 namespace
 {
 
+Result checkTransport(const radian_read_result &result)
+{
+    if (result.error_reply)
+        return {ReadFailure::ParseRejected, ReplyIssue::ShortReply, result.error_code};
+    return {result.failure};
+}
+
+Result checkPayload(bool parsed, uint8_t status)
+{
+    if (!parsed)
+        return {ReadFailure::ParseRejected, ReplyIssue::UnexpectedLayout};
+    // The meaning of a non-zero status in a full reply is not verified. It
+    // must not be interpreted as a one-byte error code or published as data.
+    if (status != 0)
+        return {ReadFailure::ParseRejected, ReplyIssue::UnexpectedStatus, status};
+    return {ReadFailure::None};
+}
+
 template<RadianRequest Request, size_t Size, typename Reply>
 Result readReply(uint8_t year, uint32_t serial, Reply &reply,
                  bool (*parse)(const uint8_t *, size_t, Reply *))
 {
     uint8_t frame[Size];
     const auto result = cc1101_read_request(year, serial, Request, frame, sizeof(frame));
-    if (result.error_reply)
-        return {ReadFailure::ParseRejected, ReplyIssue::ShortReply, result.error_code};
-    if (result.failure != ReadFailure::None)
-        return {result.failure};
-    if (!parse(frame, result.length, &reply))
-        return {ReadFailure::ParseRejected, ReplyIssue::UnexpectedLayout};
-    // The meaning of a non-zero status in a full reply is not verified. It
-    // must not be interpreted as a one-byte error code or published as data.
-    if (reply.status != 0)
-        return {ReadFailure::ParseRejected, ReplyIssue::UnexpectedStatus, reply.status};
-    return {ReadFailure::None};
+    const auto transport = checkTransport(result);
+    if (!transport.ok())
+        return transport;
+    const bool parsed = parse(frame, result.length, &reply);
+    return checkPayload(parsed, parsed ? reply.status : 0);
 }
 
 const char *shortReplyMeaning(uint8_t code)
@@ -62,12 +74,12 @@ void formatFdr(const FdrArchive &archive, FormattedReading &out)
     }
     *encoded = '\0';
 
-    constexpr char HEX[] = "0123456789abcdef";
+    constexpr char HEX_DIGITS[] = "0123456789abcdef";
     char stored[2 * sizeof(archive.leak_days) + 1];
     for (size_t i = 0; i < sizeof(archive.leak_days); i++)
     {
-        stored[2 * i] = HEX[archive.leak_days[i] >> 4];
-        stored[2 * i + 1] = HEX[archive.leak_days[i] & 15];
+        stored[2 * i] = HEX_DIGITS[archive.leak_days[i] >> 4];
+        stored[2 * i + 1] = HEX_DIGITS[archive.leak_days[i] & 15];
     }
     stored[sizeof(stored) - 1] = '\0';
     snprintf(out.metadata, sizeof(out.metadata),

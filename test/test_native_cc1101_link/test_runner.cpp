@@ -105,14 +105,17 @@ void test_read_request_of_an_unknown_kind_sends_nothing(void);
 void test_read_request_reports_the_link_quality(void);
 void test_extra_read_wake_profile_keeps_meter_hours_and_weekdays(void);
 void test_extra_read_wake_profile_rejects_unknown_hours(void);
+void test_extra_read_wake_profile_can_report_no_listening_days(void);
 void test_extra_read_preserves_the_raw_flow_uint32(void);
 void test_extra_read_rejects_another_blocks_layout(void);
+void test_extra_read_reports_short_status_codes_without_returning_data(void);
 void test_extra_read_keeps_short_refusal_distinct_from_unknown_data_status(void);
 void test_extra_read_full_fdr_joins_both_frames_in_storage_order(void);
 void test_extra_read_full_fdr_does_not_send_frame8_after_refusal(void);
 void test_extra_read_full_fdr_does_not_replace_an_archive_with_one_part(void);
 void test_extra_read_frame1_is_one_attempt_without_a_0x40_read(void);
 void test_extra_read_frame1_has_no_fallback_when_the_meter_is_silent(void);
+void test_extra_read_rejects_unknown_kind_without_transmitting(void);
 
 void setUp(void)
 {
@@ -227,14 +230,17 @@ int main(int, char **)
     RUN_TEST(test_read_request_reports_the_link_quality);
     RUN_TEST(test_extra_read_wake_profile_keeps_meter_hours_and_weekdays);
     RUN_TEST(test_extra_read_wake_profile_rejects_unknown_hours);
+    RUN_TEST(test_extra_read_wake_profile_can_report_no_listening_days);
     RUN_TEST(test_extra_read_preserves_the_raw_flow_uint32);
     RUN_TEST(test_extra_read_rejects_another_blocks_layout);
+    RUN_TEST(test_extra_read_reports_short_status_codes_without_returning_data);
     RUN_TEST(test_extra_read_keeps_short_refusal_distinct_from_unknown_data_status);
     RUN_TEST(test_extra_read_full_fdr_joins_both_frames_in_storage_order);
     RUN_TEST(test_extra_read_full_fdr_does_not_send_frame8_after_refusal);
     RUN_TEST(test_extra_read_full_fdr_does_not_replace_an_archive_with_one_part);
     RUN_TEST(test_extra_read_frame1_is_one_attempt_without_a_0x40_read);
     RUN_TEST(test_extra_read_frame1_has_no_fallback_when_the_meter_is_silent);
+    RUN_TEST(test_extra_read_rejects_unknown_kind_without_transmitting);
 
     return UNITY_END();
 }
