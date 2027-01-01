@@ -237,7 +237,7 @@ Status of all three layouts: app-only. The bare 1-byte `0x40` form is verified: 
 
 **Time field.** Seven bytes. All zero means "do not set the clock" [app-only]. Any non-zero byte asks the meter to set its clock. A reader must therefore always send seven zero bytes in `0x70` and `0x6A`. In `0x40`, `0x41` and `0x43` it must either leave the field out or send it as zeros. How a meter treats a partly non-zero field has not been tested [unconfirmed]: treat any non-zero byte as a clock change.
 
-**Access field.** Two bytes. The Itron apps do not normally send zero here: they fill in a value of their own. A meter can refuse a request with error code 7 or 8 (5.5) [app-only]. This project has never sent `0x70` or `0x6A`. That zero is accepted rests only on the PR #165 author's report [community claim]. Whether meters check the field is [unconfirmed]. The field is not described further here.
+**Access field.** Two bytes. The Itron apps do not normally send zero here: they fill in a value of their own. A meter can refuse a request with error code 7 or 8 (5.5) [app-only]. One EverBlu Cyble water meter accepted zero for individual reads of `0x6A` blocks 3 and 36 and `0x70` frames 1, 7 and 8 [observed: 2027-01-01]. The PR #165 author also reports successful FDR reads [community claim]. Whether other meters require access values is [unconfirmed]. The field is not described further here.
 
 ### 5.3 Short replies (`0x41`, `0x43`)
 

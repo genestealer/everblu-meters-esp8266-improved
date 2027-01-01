@@ -1371,6 +1371,8 @@ static void publishDiscoveryMessage(const char *domain, const char *entity, cons
 #if ENABLE_HA_DISCOVERY
 static void publishExtraReadDiscovery()
 {
+  // Pre-release builds advertised metadata as a separate sensor.
+  publishDiscoveryMessage("sensor", "everblu_meter_fdr_archive_metadata", "");
   for (const auto &entry : kExtraReadTopics)
   {
     const String buttonId = String("everblu_meter_read_") + entry.command;

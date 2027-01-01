@@ -28,9 +28,12 @@ import esphome.config_validation as cv
 from esphome.const import (
     CONF_FREQUENCY,
     CONF_ID,
+    CONF_INCLUDE_INTERNAL,
+    CONF_INTERNAL,
     CONF_MQTT_ID,
     CONF_NUMBER,
     CONF_TIME_ID,
+    CONF_WEB_SERVER,
     DEVICE_CLASS_BATTERY,
     DEVICE_CLASS_CONNECTIVITY,
     DEVICE_CLASS_PROBLEM,
@@ -46,6 +49,7 @@ from esphome.const import (
     Framework,
 )
 from esphome.core import CORE
+import esphome.final_validate as fv
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -746,6 +750,25 @@ def validate_extra_reads(config):
             path=[CONF_EXTRA_READ_STATUS],
         )
     return config
+
+
+def validate_extra_read_transport(config):
+    web_server = fv.full_config.get().get(CONF_WEB_SERVER)
+    if web_server is not None:
+        for key in EXTRA_READ_ENTITIES:
+            if key in config and (
+                web_server.get(CONF_INCLUDE_INTERNAL, False)
+                or not config[key].get(CONF_INTERNAL, False)
+            ):
+                raise cv.Invalid(
+                    "'web_server' would expose this optional read button. Disable it "
+                    "or use an internal button and leave 'include_internal' off.",
+                    path=[key],
+                )
+    return config
+
+
+FINAL_VALIDATE_SCHEMA = validate_extra_read_transport
 
 
 CONFIG_SCHEMA = cv.All(

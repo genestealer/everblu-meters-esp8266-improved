@@ -58,6 +58,31 @@ def test_optional_read_status_without_a_button_is_rejected():
         comp.validate_extra_reads({"extra_read_status": {}})
 
 
+@pytest.mark.parametrize(
+    ("button", "web_server", "exposed"),
+    [
+        ({}, {}, True),
+        ({"internal": True}, {}, False),
+        ({"internal": True}, {"include_internal": True}, True),
+    ],
+)
+def test_optional_read_button_cannot_be_exposed_by_web_server(
+    button, web_server, exposed
+):
+    token = comp.fv.full_config.set({"web_server": web_server})
+    config = {"read_wake_profile_button": button}
+    try:
+        if exposed:
+            with pytest.raises(
+                cv.Invalid, match="would expose this optional read button"
+            ):
+                comp.validate_extra_read_transport(config)
+        else:
+            assert comp.validate_extra_read_transport(config) == config
+    finally:
+        comp.fv.full_config.reset(token)
+
+
 @pytest.fixture(autouse=True)
 def _reset_core():
     """Give each test a clean CORE with no platform/framework set."""
