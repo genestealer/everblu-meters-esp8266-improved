@@ -542,6 +542,13 @@ void EverbluMeterComponent::request_diagnostic_report() {
   ctx.gdo0_pin_text = pin_summary(this->gdo0_pin_, gdo0_text, sizeof(gdo0_text), "NOT configured");
   ctx.gdo2_pin_text = pin_summary(this->gdo2_pin_, gdo2_text, sizeof(gdo2_text), "disabled");
   ctx.meter_initialised = this->meter_initialized_;
+  // Without a reader this meter has never scanned, and the report then says "unknown".
+  char last_scan[96];
+  ctx.last_scan_text = nullptr;
+  if (this->meter_reader_ != nullptr) {
+    this->meter_reader_->describeLastScan(last_scan, sizeof(last_scan));
+    ctx.last_scan_text = last_scan;
+  }
 
   cc1101_print_diagnostic_report(&ctx);
 }

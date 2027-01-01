@@ -652,6 +652,34 @@ void test_freq_scan_wake_up_count_is_per_scan(void)
     TEST_ASSERT_EQUAL(2, (int)FrequencyManager::scanWakeUps());
 }
 
+// The Diagnostic Report shows each meter's own last scan, as the scan reported it (#249).
+void test_freq_last_scan_is_described_per_meter(void)
+{
+    beginManager();
+    fakeRadio().carrierFrequency = 0.0f;
+    FrequencyManager::Calibration first;
+    FrequencyManager::Calibration second;
+    FrequencyManager::initialiseCalibration(first, BASE_FREQ, "meter_first");
+    FrequencyManager::initialiseCalibration(second, BASE_FREQ, "meter_second");
+    char text[96];
+    FrequencyManager::describeLastScan(first, text, sizeof(text));
+    TEST_ASSERT_EQUAL_STRING("none since start-up", text);
+
+    TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(first));
+    FrequencyManager::performDeepFrequencyScan(0.020f, 0.0025f, recordScanStatus);
+    FrequencyManager::describeLastScan(first, text, sizeof(text));
+    TEST_ASSERT_EQUAL_STRING(g_scanMessages.back().c_str(), text);
+    FrequencyManager::describeLastScan(second, text, sizeof(text));
+    TEST_ASSERT_EQUAL_STRING("none since start-up", text);
+
+    // The MQTT build asks about the active calibration, its only meter.
+    FrequencyManager::describeLastScan(text, sizeof(text));
+    TEST_ASSERT_EQUAL_STRING(g_scanMessages.back().c_str(), text);
+    TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(second));
+    FrequencyManager::describeLastScan(text, sizeof(text));
+    TEST_ASSERT_EQUAL_STRING("none since start-up", text);
+}
+
 void test_freq_scan_keeps_the_stored_offset_when_the_candidate_stops_answering(void)
 {
     // The meter drops out between the coarse sweep and the refinement, so neither the

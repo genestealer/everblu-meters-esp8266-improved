@@ -236,6 +236,7 @@ typedef struct
   const char *gdo0_pin_text;      /**< GDO0 pin description; NULL to derive one. */
   const char *gdo2_pin_text;      /**< GDO2 pin description; NULL to derive one. */
   bool meter_initialised;         /**< Whether the meter reader finished setting up. */
+  const char *last_scan_text;     /**< This meter's last frequency scan result (#249); NULL prints "unknown". */
 } cc1101_report_context_t;
 
 /**

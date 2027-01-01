@@ -17,7 +17,7 @@ None of these needs a new transmission to confirm. Some are planned as part of t
 | Gap before the request | The handheld leaves about 30 ms between the wake-up and the request (section 3) | Sends its sync sequence straight after the wake-up | None seen: our meters answer. Whether the gap matters elsewhere is unknown | Not tracked |
 | Product code | `0x45` for Cyble, `0x4A` for Pulse modules (2.2) | Always sends `0x45` | A Pulse module is addressed with the wrong product code; whether it would answer is unknown | Not tracked |
 | Meter-code check value | The 3-digit suffix of the printed meter code is a check value over the year and serial (2.1) | Compares the suffix, when given, with the check value. A mismatch logs a warning at boot (and at ESPHome config validation) but does not stop the meter being read | A mistyped meter code is reported, not refused | [#246](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/246) (Check the meter-code check digits) |
-| Frequency scans | Each read costs one wake-up and advances the meter's read counter (6.1) | Each scan step is a full wake-up and `0x40` read | A scan advances the read counter once per step and uses some of the meter's battery | Not tracked |
+| Frequency scans | Each read costs one wake-up and advances the meter's read counter (6.1) | Each scan step is a full wake-up and `0x40` read | A scan advances the read counter once for each step the meter hears. Each scan reports the wake-ups it sent (#249) | [#249](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/249) (Frequency scans use the meter's read counter and battery) |
 
 ## Reply checks
 

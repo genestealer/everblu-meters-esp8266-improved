@@ -78,7 +78,7 @@ These come from the same reply as the reading. Each topic is retained and update
 | `Next Sleep`            | `next_sleep`              | Next time the meter stops answering, ISO 8601 UTC.          |
 | `Meter Clock Offset`    | `meter_clock_offset`      | Minutes the meter's clock is ahead (+) or behind (-).       |
 
-`status_message` is published and retained, but has no Home Assistant entity in the MQTT build. Read it with an MQTT client (in Home Assistant: **Settings > Devices & services > MQTT > Configure > Listen to a topic**). Examples: `Retry 2/5 - ...` with the reason, `Failed after max retries, cooling down for 1 hour`, `Cooldown active, 1234s remaining` and the progress of a frequency scan. The ESPHome build shows similar text in its optional `status` sensor.
+`status_message` is published and retained, but has no Home Assistant entity in the MQTT build. Read it with an MQTT client (in Home Assistant: **Settings > Devices & services > MQTT > Configure > Listen to a topic**). Examples: `Retry 2/5 - ...` with the reason, `Failed after max retries, cooling down for 1 hour`, `Cooldown active, 1234s remaining`, the progress of a frequency scan and the result of a frequency scan with the number of wake-ups it sent, such as `Deep scan failed - no meter response (211 wake-ups sent)`. The ESPHome build shows similar text in its optional `status` sensor.
 
 The device also publishes `status` (availability and last will: `online` or `offline`) and `cc1101_availability`, which enables or disables the buttons when the radio fails to start.
 
