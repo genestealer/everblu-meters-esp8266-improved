@@ -83,7 +83,9 @@ unchanged. At 433.82 MHz a Deep Scan that finds nothing sends 211 requests and a
 recovery scan 244 (33 local, then the full Deep Scan). A scan that finds the meter
 sends the acquisition steps up to the first response plus usually 15 to 18 more: up to
 12 refinement reads, three candidate reads and, when a calibration is already saved,
-three at that. Clipped windows and fewer decoded samples reduce the refinement count.
+three at that. If the candidate fails verification and differs from the last refinement
+answer, three more reads check that last answer before resuming acquisition. Clipped
+windows and fewer decoded samples reduce the refinement count.
 Each false start adds another refinement and the acquisition steps to the
 next response, plus three candidate reads if that refinement decoded anything.
 The final log line and status message give the number sent (#249). A subsequent
@@ -112,6 +114,7 @@ walk the repeated settings upwards so the last answer remains close to verificat
 rank successful decodes, then average absolute FREQEST
 break ties towards the latest sample, nearest where the meter last answered (#179)
 require at least two successes in three candidate verification reads
+if that fails, verify the last refinement answer if it was not already the candidate
 compare with three reads at an existing calibration before replacing it
 resume the sweep if nothing here can be reproduced, at most twice per scan
 ```

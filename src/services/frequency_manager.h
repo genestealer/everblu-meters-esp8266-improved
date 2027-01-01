@@ -290,6 +290,7 @@ private:
         Idle,
         Acquire,
         Refine,
+        RepeatCandidates,
         VerifyCandidate,
         VerifyStored,
         Finalise
@@ -351,7 +352,7 @@ private:
         RefinementCandidate repeatCandidates[REFINE_REPEATS];
         RefinementCandidate lastRefinement;
         uint8_t repeatCount = 0;
-        int8_t repeatIndex = -1;
+        uint8_t repeatIndex = 0;
     };
 
     // Fallback calibration used by begin(); multi-meter hosts supply their own.
@@ -400,6 +401,7 @@ private:
     static void stepAcquire();
     static void advanceOutward();
     static void stepRefine();
+    static void stepRepeatCandidates();
     static bool resumeAcquisition();
     static void stepVerify();
 

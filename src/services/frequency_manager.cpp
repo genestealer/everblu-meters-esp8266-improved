@@ -420,7 +420,7 @@ void FrequencyManager::stepAcquire()
 // the frequency that was known to work.
 void FrequencyManager::stepRefine()
 {
-    if (s_scan.repeatIndex < 0 && s_scan.current > s_scan.refineEnd)
+    if (s_scan.current > s_scan.refineEnd)
     {
         if (s_scan.repeatCount == 0)
         {
@@ -449,32 +449,35 @@ void FrequencyManager::stepRefine()
         }
         s_scan.repeatIndex = 0;
         s_scan.current = s_scan.repeatCandidates[0].word;
+        s_scan.phase = ScanPhase::RepeatCandidates;
+        reportPhase("Repeating refinement candidates");
         return;
     }
     tmeter_data data{};
     if (!readAt(s_scan.current * CC1101_MIN_STEP_MHZ, data)) return;
-    if (s_scan.repeatIndex < 0)
+    if (data.failure == ReadFailure::None)
     {
-        if (data.failure == ReadFailure::None)
+        const int error = abs((int)data.freqest);
+        s_scan.lastRefinement.word = s_scan.current;
+        s_scan.lastRefinement.error = error;
+        int position = 0;
+        while (position < s_scan.repeatCount && s_scan.repeatCandidates[position].error < error) position++;
+        if (position < REFINE_REPEATS)
         {
-            const int error = abs((int)data.freqest);
-            s_scan.lastRefinement.word = s_scan.current;
-            s_scan.lastRefinement.error = error;
-            int position = 0;
-            while (position < s_scan.repeatCount && s_scan.repeatCandidates[position].error < error) position++;
-            if (position < REFINE_REPEATS)
-            {
-                int last = s_scan.repeatCount < REFINE_REPEATS ? s_scan.repeatCount++ : REFINE_REPEATS - 1;
-                for (int i = last; i > position; i--)
-                    s_scan.repeatCandidates[i] = s_scan.repeatCandidates[i - 1];
-                s_scan.repeatCandidates[position].word = s_scan.current;
-                s_scan.repeatCandidates[position].error = error;
-            }
+            int last = s_scan.repeatCount < REFINE_REPEATS ? s_scan.repeatCount++ : REFINE_REPEATS - 1;
+            for (int i = last; i > position; i--)
+                s_scan.repeatCandidates[i] = s_scan.repeatCandidates[i - 1];
+            s_scan.repeatCandidates[position].word = s_scan.current;
+            s_scan.repeatCandidates[position].error = error;
         }
-        s_scan.current += MAP_STEP;
-        return;
     }
+    s_scan.current += MAP_STEP;
+}
 
+void FrequencyManager::stepRepeatCandidates()
+{
+    tmeter_data data{};
+    if (!readAt(s_scan.current * CC1101_MIN_STEP_MHZ, data)) return;
     s_scan.sample.attempts = 1;
     s_scan.sample.successes = 1;
     s_scan.sample.error = s_scan.repeatCandidates[s_scan.repeatIndex].error;
@@ -509,7 +512,7 @@ bool FrequencyManager::resumeAcquisition()
     s_scan.bestQuality = Quality{};
     s_scan.candidateQuality = Quality{};
     s_scan.repeatCount = 0;
-    s_scan.repeatIndex = -1;
+    s_scan.repeatIndex = 0;
     s_scan.phase = ScanPhase::Acquire;
     reportPhase("Resuming acquisition");
     return true;
@@ -533,6 +536,13 @@ void FrequencyManager::stepVerify()
     {
         if (quality.successes < 2)
         {
+            if (s_scan.best != s_scan.lastRefinement.word)
+            {
+                s_scan.best = s_scan.lastRefinement.word;
+                s_scan.candidateQuality = Quality{};
+                reportPhase("Verifying last refinement answer");
+                return;
+            }
             if (!resumeAcquisition())
                 finishScan(ScanOutcome::NotFound, "Candidate verification failed - restoring tuning");
             return;
@@ -564,6 +574,7 @@ void FrequencyManager::loopScan()
     {
     case ScanPhase::Acquire: stepAcquire(); break;
     case ScanPhase::Refine: stepRefine(); break;
+    case ScanPhase::RepeatCandidates: stepRepeatCandidates(); break;
     case ScanPhase::VerifyCandidate:
     case ScanPhase::VerifyStored: stepVerify(); break;
     case ScanPhase::Finalise:

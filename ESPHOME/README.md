@@ -550,7 +550,8 @@ Deep Scan follows the same policy in ESPHome and standalone MQTT:
   the last to answer and the two best remaining by absolute FREQEST.
 4. Rank by successful decodes, then average absolute FREQEST. Break ties towards the
   latest sample. Require at least two of three confirmation reads before saving;
-  compare against three reads at an existing calibration before replacing it.
+  if confirmation fails, check the last refinement answer if it is different.
+  Compare against three reads at an existing calibration before replacing it.
 
 The scan deliberately does not map the edges of the band the meter answers over. Field
 logs show the meter decoding across a span far wider than the tuning resolution, and a
@@ -564,8 +565,9 @@ coarse acquisition and 2.380 kHz for the fallback pass and refinement.
 These are tuning resolutions, not guarantees of carrier-estimation accuracy.
 Each read takes several seconds, so a scan that has to search the full range still
 takes minutes. After the first answer, the scan usually sends 15 to 18 more
-`0x40` requests for refinement and verification, excluding false starts and any
-later confirmation reading. The meter may hear a different number. Stop is handled
+`0x40` requests for refinement and verification. A failed candidate can add three
+requests to check the last refinement answer; false starts and a later confirmation
+reading add more. The meter may hear a different number. Stop is handled
 between complete radio transactions. The phase and meter identity appear in the log.
 
 `auto_scan_on_failure` uses the Scan policy at most once per failure streak, re-armed by

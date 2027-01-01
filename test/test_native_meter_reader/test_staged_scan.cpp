@@ -16,12 +16,22 @@ namespace
     bool refining = false;
     size_t refineStart = 0;
     size_t verifyStart = 0;
+    int acquisitionResumes = 0;
+    bool verifyingLast = false;
+    bool inRefinement = false;
+    int lastVerificationReads = 0;
     int carrierReads = 0;
     void scanProgress(const char *, const char *message)
     {
         refining |= strcmp(message, REFINE_PHASE) == 0;
         if (strcmp(message, REFINE_PHASE) == 0) refineStart = fakeRadio().calls.size();
+        if (strcmp(message, REFINE_PHASE) == 0) inRefinement = true;
         if (strcmp(message, "Verifying candidate") == 0) verifyStart = fakeRadio().calls.size();
+        if (strcmp(message, "Resuming acquisition") == 0) acquisitionResumes++;
+        if (strcmp(message, "Verifying last refinement answer") == 0) verifyingLast = true;
+        if (strcmp(message, "Resuming acquisition") == 0) verifyingLast = false;
+        if (strcmp(message, "Resuming acquisition") == 0) inRefinement = false;
+        if (strcmp(message, "Verifying stored calibration") == 0) verifyingLast = false;
         if (targetPhase == nullptr || strcmp(message, targetPhase) != 0) return;
         targetVisited = true;
         if (phaseAction == 1) FrequencyManager::requestScanCancel();
@@ -29,6 +39,11 @@ namespace
         if (phaseAction == 3) fakeRadio().carrierFrequency = 0;
     }
     tmeter_data readScanMeter() { return get_meter_data_for_meter(21, 1234567); }
+    tmeter_data readOnlyDuringAcquisition()
+    {
+        readScanMeter();
+        return inRefinement ? FakeRadio::failure(ReadFailure::NoReply) : FakeRadio::success();
+    }
 
     tmeter_data readWithRankedSamples()
     {
@@ -43,12 +58,22 @@ namespace
     }
 
     bool asymmetricAcquired = false;
+    bool missLastRepeat = false;
+    bool lastRepeatMissed = false;
+    bool failLastVerification = false;
+    bool missFirstLastVerification = false;
     float asymmetricLast = NAN;
     std::set<int> asymmetricSeen;
     tmeter_data readWithAsymmetricDropouts()
     {
         tmeter_data data = readScanMeter();
         const float frequency = fakeRadio().lastInitFrequency();
+        if (verifyingLast)
+        {
+            lastVerificationReads++;
+            if (failLastVerification || (missFirstLastVerification && lastVerificationReads == 1))
+                return FakeRadio::failure(ReadFailure::NoReply);
+        }
         if (!refining)
         {
             if (asymmetricAcquired || fabsf(frequency - BASE) > 0.005f)
@@ -60,6 +85,12 @@ namespace
         if (frequency < asymmetricLast - 0.008f)
             return FakeRadio::failure(ReadFailure::NoReply);
         const float seed = fakeRadio().calls[refineStart - 1].frequency;
+        if (missLastRepeat && !lastRepeatMissed && fakeRadio().calls.size() > refineStart + 9 &&
+            fabsf(frequency - (seed + 4 * 6 * STEP)) < STEP * 0.1f)
+        {
+            lastRepeatMissed = true;
+            return FakeRadio::failure(ReadFailure::NoReply);
+        }
         if (frequency < seed)
         {
             const int word = (int)lroundf(frequency / STEP);
@@ -127,11 +158,18 @@ namespace
         targetPhase = nullptr;
         targetVisited = refining = false;
         refineStart = verifyStart = 0;
+        acquisitionResumes = 0;
+        verifyingLast = false;
+        inRefinement = false;
+        lastVerificationReads = 0;
         carrierReads = 0;
         refineReads = quietUntil = 0;
         quietSpellUsed = false;
         frequenciesTried.clear();
         asymmetricAcquired = false;
+        missLastRepeat = lastRepeatMissed = false;
+        failLastVerification = false;
+        missFirstLastVerification = false;
         asymmetricLast = NAN;
         asymmetricSeen.clear();
     }
@@ -146,8 +184,82 @@ void test_staged_scan_recovers_when_early_best_samples_go_silent_after_a_jump()
     FrequencyManager::performDeepFrequencyScan(0.150f, 0.010f, scanProgress);
 
     TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found);
-    TEST_ASSERT_GREATER_OR_EQUAL(fakeRadio().calls[refineStart - 1].frequency,
-                                 FrequencyManager::getTunedFrequency());
+    TEST_ASSERT_TRUE(FrequencyManager::getTunedFrequency() >= fakeRadio().calls[refineStart - 1].frequency);
+}
+
+void test_staged_scan_verifies_last_answer_when_its_repeat_misses()
+{
+    for (bool stored : {false, true})
+    {
+        resetAllFakes();
+        startManager();
+        if (stored) FrequencyManager::saveFrequencyOffset(-0.020f);
+        fakeRadio().carrierFrequency = BASE;
+        fakeRadio().carrierWidthMHz = 0.100f;
+        missLastRepeat = true;
+        missFirstLastVerification = true;
+        FrequencyManager::setMeterReadCallback(readWithAsymmetricDropouts);
+        FrequencyManager::performDeepFrequencyScan(0.150f, 0.010f, scanProgress);
+
+        TEST_ASSERT_TRUE(lastRepeatMissed);
+        TEST_ASSERT_EQUAL(0, acquisitionResumes);
+        TEST_ASSERT_EQUAL(3, lastVerificationReads);
+        TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found);
+        const float last = fakeRadio().calls[refineStart - 1].frequency + 4 * 6 * STEP;
+        TEST_ASSERT_FLOAT_WITHIN(STEP * 0.1f, last, FrequencyManager::getTunedFrequency());
+        TEST_ASSERT_EQUAL(fakeRadio().calls.size(), FrequencyManager::scanWakeUps());
+    }
+}
+
+void test_staged_scan_resumes_if_last_answer_verification_fails()
+{
+    startManager();
+    fakeRadio().carrierFrequency = BASE;
+    fakeRadio().carrierWidthMHz = 0.100f;
+    missLastRepeat = true;
+    failLastVerification = true;
+    FrequencyManager::setMeterReadCallback(readWithAsymmetricDropouts);
+    FrequencyManager::performDeepFrequencyScan(0.150f, 0.010f, scanProgress);
+
+    TEST_ASSERT_TRUE(lastRepeatMissed);
+    TEST_ASSERT_EQUAL(3, lastVerificationReads);
+    TEST_ASSERT_GREATER_THAN(0, acquisitionResumes);
+    TEST_ASSERT_EQUAL(fakeRadio().calls.size(), FrequencyManager::scanWakeUps());
+}
+
+void test_staged_scan_stops_after_three_empty_refinements()
+{
+    startManager();
+    FrequencyManager::setMeterReadCallback(readOnlyDuringAcquisition);
+    FrequencyManager::performDeepFrequencyScan(0.150f, 0.010f, scanProgress);
+
+    TEST_ASSERT_EQUAL(2, acquisitionResumes);
+    TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::NotFound);
+    TEST_ASSERT_EQUAL(0, fakeStorage().saveCalls);
+    TEST_ASSERT_EQUAL(fakeRadio().calls.size(), FrequencyManager::scanWakeUps());
+}
+
+void test_staged_scan_stops_or_reports_fault_in_repeat_and_last_verification()
+{
+    const char *phases[] = {"Repeating refinement candidates", "Verifying last refinement answer"};
+    for (const char *phase : phases)
+    {
+        for (int action : {1, 2})
+        {
+            resetAllFakes();
+            startManager();
+            fakeRadio().carrierFrequency = BASE;
+            fakeRadio().carrierWidthMHz = 0.100f;
+            missLastRepeat = true;
+            targetPhase = phase;
+            phaseAction = action;
+            FrequencyManager::setMeterReadCallback(readWithAsymmetricDropouts);
+            FrequencyManager::performDeepFrequencyScan(0.150f, 0.010f, scanProgress);
+            TEST_ASSERT_TRUE_MESSAGE(targetVisited, phase);
+            TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Aborted);
+            TEST_ASSERT_EQUAL(0, fakeStorage().saveCalls);
+        }
+    }
 }
 
 void test_staged_scan_repeats_the_best_samples_and_last_answer()
