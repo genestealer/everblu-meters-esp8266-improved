@@ -14,10 +14,14 @@ namespace
     int phaseAction = 0;
     bool targetVisited = false;
     bool refining = false;
+    size_t refineStart = 0;
+    size_t verifyStart = 0;
     int carrierReads = 0;
     void scanProgress(const char *, const char *message)
     {
         refining |= strcmp(message, REFINE_PHASE) == 0;
+        if (strcmp(message, REFINE_PHASE) == 0) refineStart = fakeRadio().calls.size();
+        if (strcmp(message, "Verifying candidate") == 0) verifyStart = fakeRadio().calls.size();
         if (targetPhase == nullptr || strcmp(message, targetPhase) != 0) return;
         targetVisited = true;
         if (phaseAction == 1) FrequencyManager::requestScanCancel();
@@ -25,6 +29,49 @@ namespace
         if (phaseAction == 3) fakeRadio().carrierFrequency = 0;
     }
     tmeter_data readScanMeter() { return get_meter_data_for_meter(21, 1234567); }
+
+    tmeter_data readWithRankedSamples()
+    {
+        tmeter_data data = readScanMeter();
+        if (refining)
+        {
+            const float seed = fakeRadio().calls[refineStart - 1].frequency;
+            const int index = (int)lroundf((fakeRadio().lastInitFrequency() - seed) / (6 * STEP)) + 4;
+            data.freqest = (index == 1 || index == 4 || index == 7) ? 0 : 10;
+        }
+        return data;
+    }
+
+    bool asymmetricAcquired = false;
+    float asymmetricLast = NAN;
+    std::set<int> asymmetricSeen;
+    tmeter_data readWithAsymmetricDropouts()
+    {
+        tmeter_data data = readScanMeter();
+        const float frequency = fakeRadio().lastInitFrequency();
+        if (!refining)
+        {
+            if (asymmetricAcquired || fabsf(frequency - BASE) > 0.005f)
+                return FakeRadio::failure(ReadFailure::NoReply);
+            asymmetricAcquired = true;
+            asymmetricLast = frequency;
+            return data;
+        }
+        if (frequency < asymmetricLast - 0.008f)
+            return FakeRadio::failure(ReadFailure::NoReply);
+        const float seed = fakeRadio().calls[refineStart - 1].frequency;
+        if (frequency < seed)
+        {
+            const int word = (int)lroundf(frequency / STEP);
+            if (!asymmetricSeen.insert(word).second)
+                return FakeRadio::failure(ReadFailure::NoReply);
+            data.freqest = 0;
+        }
+        else
+            data.freqest = 10;
+        asymmetricLast = frequency;
+        return data;
+    }
 
     // Answer only once in two at the exact carrier, and both times everywhere else, so
     // the frequency with the lowest |FREQEST| is not the one that decodes reliably.
@@ -79,11 +126,88 @@ namespace
         FrequencyManager::begin(BASE);
         targetPhase = nullptr;
         targetVisited = refining = false;
+        refineStart = verifyStart = 0;
         carrierReads = 0;
         refineReads = quietUntil = 0;
         quietSpellUsed = false;
         frequenciesTried.clear();
+        asymmetricAcquired = false;
+        asymmetricLast = NAN;
+        asymmetricSeen.clear();
     }
+}
+
+void test_staged_scan_recovers_when_early_best_samples_go_silent_after_a_jump()
+{
+    startManager();
+    fakeRadio().carrierFrequency = BASE;
+    fakeRadio().carrierWidthMHz = 0.100f;
+    FrequencyManager::setMeterReadCallback(readWithAsymmetricDropouts);
+    FrequencyManager::performDeepFrequencyScan(0.150f, 0.010f, scanProgress);
+
+    TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found);
+    TEST_ASSERT_GREATER_OR_EQUAL(fakeRadio().calls[refineStart - 1].frequency,
+                                 FrequencyManager::getTunedFrequency());
+}
+
+void test_staged_scan_repeats_the_best_samples_and_last_answer()
+{
+    startManager();
+    fakeRadio().carrierFrequency = BASE + 0.020f;
+    fakeRadio().carrierWidthMHz = 0.090f;
+    FrequencyManager::setMeterReadCallback(readWithRankedSamples);
+    FrequencyManager::performDeepFrequencyScan(0.150f, 0.010f, scanProgress);
+
+    TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found);
+    TEST_ASSERT_GREATER_THAN(0, refineStart);
+    TEST_ASSERT_EQUAL(12, verifyStart - refineStart);
+    const float seed = fakeRadio().calls[refineStart - 1].frequency;
+    for (int i = 0; i < 9; i++)
+        TEST_ASSERT_FLOAT_WITHIN(0.0001f, seed + (i - 4) * 6 * STEP, fakeRadio().calls[refineStart + i].frequency);
+    const int best[] = {4, 7, 8};
+    for (int i = 0; i < 3; i++)
+        TEST_ASSERT_FLOAT_WITHIN(0.0001f, fakeRadio().calls[refineStart + best[i]].frequency,
+                                 fakeRadio().calls[refineStart + 9 + i].frequency);
+}
+
+void test_staged_scan_limits_refinement_and_counts_all_wakeups()
+{
+    for (bool stored : {false, true})
+    {
+        resetAllFakes();
+        startManager();
+        fakeRadio().carrierFrequency = BASE + 0.020f;
+        fakeRadio().carrierWidthMHz = 0.090f;
+        if (stored) FrequencyManager::saveFrequencyOffset(0.010f);
+
+        FrequencyManager::performDeepFrequencyScan(0.150f, 0.010f, scanProgress);
+
+        TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found);
+        TEST_ASSERT_GREATER_THAN(0, refineStart);
+        TEST_ASSERT_GREATER_THAN(refineStart, verifyStart);
+        TEST_ASSERT_EQUAL(12, verifyStart - refineStart);
+        TEST_ASSERT_EQUAL(stored ? 6 : 3, fakeRadio().calls.size() - verifyStart);
+        TEST_ASSERT_EQUAL(fakeRadio().calls.size(), FrequencyManager::scanWakeUps());
+        char report[128];
+        FrequencyManager::describeLastScan(report, sizeof(report));
+        char expected[32];
+        snprintf(expected, sizeof(expected), "%u wake-ups sent", (unsigned)fakeRadio().calls.size());
+        TEST_ASSERT_NOT_NULL(strstr(report, expected));
+    }
+}
+
+void test_staged_scan_repeats_a_single_decoded_sample()
+{
+    startManager();
+    const int32_t start = (int32_t)ceilf((BASE - FrequencyManager::WIDE_SCAN_RANGE_MHZ) / STEP);
+    fakeRadio().carrierFrequency = (start + 50) * STEP;
+    fakeRadio().carrierWidthMHz = STEP * 0.4f;
+    FrequencyManager::performDeepFrequencyScan(FrequencyManager::WIDE_SCAN_RANGE_MHZ,
+                                               FrequencyManager::WIDE_SCAN_STEP_MHZ, scanProgress);
+
+    TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found);
+    TEST_ASSERT_EQUAL(10, verifyStart - refineStart);
+    TEST_ASSERT_FLOAT_WITHIN(STEP * 0.1f, fakeRadio().carrierFrequency, fakeRadio().calls[verifyStart - 1].frequency);
 }
 
 void test_staged_scan_falls_back_and_finds_a_narrow_carrier()
@@ -140,21 +264,25 @@ void test_staged_scan_refines_on_both_sides_of_the_first_response()
     startManager();
     fakeRadio().carrierFrequency = BASE + 0.060f;
     fakeRadio().carrierWidthMHz = 0.0075f;
-    FrequencyManager::performDeepFrequencyScan();
+    FrequencyManager::performDeepFrequencyScan(FrequencyManager::WIDE_SCAN_RANGE_MHZ,
+                                               FrequencyManager::WIDE_SCAN_STEP_MHZ, scanProgress);
     TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Found);
     TEST_ASSERT_FLOAT_WITHIN(0.0075f, fakeRadio().carrierFrequency, FrequencyManager::getTunedFrequency());
-    // Refinement reads each frequency twice, so a repeated frequency marks a sample.
-    float lowest = 0.0f;
-    float highest = 0.0f;
-    for (size_t index = 1; index < fakeRadio().calls.size(); index++)
+    TEST_ASSERT_GREATER_THAN(0, refineStart);
+    TEST_ASSERT_GREATER_THAN(refineStart, verifyStart);
+    const float seed = fakeRadio().calls[refineStart - 1].frequency;
+    float lowest = fakeRadio().calls[refineStart].frequency;
+    float highest = lowest;
+    for (size_t index = refineStart; index < verifyStart; index++)
     {
-        float frequency = fakeRadio().calls[index].frequency;
-        if (frequency != fakeRadio().calls[index - 1].frequency) continue;
-        if (lowest == 0.0f || frequency < lowest) lowest = frequency;
+        const float frequency = fakeRadio().calls[index].frequency;
+        if (frequency < lowest) lowest = frequency;
         if (frequency > highest) highest = frequency;
     }
-    // Four steps of six frequency words each side of the first response.
-    TEST_ASSERT_FLOAT_WITHIN(0.001f, 8 * 6 * STEP, highest - lowest);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, seed - 4 * 6 * STEP, lowest);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, seed + 4 * 6 * STEP, highest);
+    TEST_ASSERT_TRUE(FrequencyManager::getTunedFrequency() >= lowest);
+    TEST_ASSERT_TRUE(FrequencyManager::getTunedFrequency() <= highest);
 }
 
 // The real radio decodes over a band far wider than the tuning resolution, so a scan

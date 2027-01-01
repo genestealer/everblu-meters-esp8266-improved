@@ -308,6 +308,14 @@ private:
         int error = 0;     // Sum of |FREQEST| over the successful reads
     };
 
+    static constexpr int REFINE_REPEATS = 3; // Best decoded samples to repeat
+
+    struct RefinementCandidate
+    {
+        int32_t word = 0;
+        int16_t error = 0;
+    };
+
     /**
      * @brief Persisted state of the non-blocking scan
      *
@@ -340,6 +348,10 @@ private:
         Quality bestQuality;         // Quality of the best candidate so far
         Quality candidateQuality;    // Verification result for the candidate
         Quality storedQuality;       // Verification result for the existing calibration
+        RefinementCandidate repeatCandidates[REFINE_REPEATS];
+        RefinementCandidate lastRefinement;
+        uint8_t repeatCount = 0;
+        int8_t repeatIndex = -1;
     };
 
     // Fallback calibration used by begin(); multi-meter hosts supply their own.
@@ -368,7 +380,6 @@ private:
     // resolution, so refinement only has to escape a marginal corner of that band
     // rather than locate the carrier. A short window either side is enough.
     static constexpr int REFINE_SPAN = 4; // Steps each side of the first response, ~+-9.5 kHz
-    static constexpr int REFINE_READS = 2; // Reads per refinement frequency
     // Each false start costs another refinement window, so the budget is what stops a
     // meter that answers once and sleeps from restarting the sweep indefinitely.
     static constexpr int MAX_FALSE_STARTS = 2;

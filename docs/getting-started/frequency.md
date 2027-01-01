@@ -52,10 +52,10 @@ A scan takes many steps:
 
 | Scan | If it finds the meter | If it finds nothing |
 | --- | --- | --- |
-| **Frequency Scan**, or the automatic scan after failed readings | About 20 to 30 steps, more if the meter has moved a long way | About 245 steps |
-| **Deep Frequency Scan**, or the scan at first start | About 25 to 70 steps | About 210 steps |
+| **Frequency Scan**, or the automatic scan after failed readings | About 15 to 25 steps, more if the meter has moved a long way | About 245 steps |
+| **Deep Frequency Scan**, or the scan at first start | About 20 to 65 steps | About 210 steps |
 
-Once a scan hears the meter, it asks it about 20 more times to be sure of the answer. So a scan that finds the meter costs it about as much as 20 readings: three weeks of daily readings in a few minutes.
+Once a scan gets an answer, it usually sends 15 to 18 more requests to choose and check a frequency. The meter may hear fewer or more requests, including those sent before the first answer. A false start or a later confirmation reading adds more. The number of steps can vary.
 
 A scan that finds nothing usually costs the meter less than its number of steps. Most steps are too far from the meter's frequency for it to hear them, and in our tests those steps did not change the read counter. The exception is a weak signal: the meter hears every step but the device cannot make out its answers, so every step counts.
 

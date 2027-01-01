@@ -410,7 +410,7 @@ void FrequencyManager::stepAcquire()
     }
 }
 
-// Stage 2: sample a short window either side of the first response and keep the best.
+// Stage 2: sample a short window around the first response, then repeat selected samples.
 //
 // Mapping the edges of the response band was tried and does not work. The meter decodes
 // over a band far wider than a scan can usefully resolve, and a missed reply usually
@@ -420,22 +420,65 @@ void FrequencyManager::stepAcquire()
 // the frequency that was known to work.
 void FrequencyManager::stepRefine()
 {
-    if (s_scan.current > s_scan.refineEnd)
+    if (s_scan.repeatIndex < 0 && s_scan.current > s_scan.refineEnd)
     {
-        if (s_scan.bestQuality.successes == 0 && !resumeAcquisition())
-            finishScan(ScanOutcome::NotFound, "Refinement failed - restoring tuning");
-        else if (s_scan.bestQuality.successes > 0)
+        if (s_scan.repeatCount == 0)
         {
-            s_scan.phase = ScanPhase::VerifyCandidate;
-            reportPhase("Verifying candidate");
+            if (!resumeAcquisition())
+                finishScan(ScanOutcome::NotFound, "Refinement failed - restoring tuning");
+            return;
         }
+        bool includesLast = false;
+        for (int i = 0; i < s_scan.repeatCount; i++)
+            includesLast |= s_scan.repeatCandidates[i].word == s_scan.lastRefinement.word;
+        // A meter may stop answering after a backwards jump, so retain its last answer (#179).
+        if (!includesLast)
+            s_scan.repeatCandidates[s_scan.repeatCount - 1] = s_scan.lastRefinement;
+        // Walk upward again so tied candidates end near the last frequency heard (#179).
+        for (int i = 0; i < s_scan.repeatCount; i++)
+        {
+            for (int j = i + 1; j < s_scan.repeatCount; j++)
+            {
+                if (s_scan.repeatCandidates[j].word < s_scan.repeatCandidates[i].word)
+                {
+                    RefinementCandidate candidate = s_scan.repeatCandidates[i];
+                    s_scan.repeatCandidates[i] = s_scan.repeatCandidates[j];
+                    s_scan.repeatCandidates[j] = candidate;
+                }
+            }
+        }
+        s_scan.repeatIndex = 0;
+        s_scan.current = s_scan.repeatCandidates[0].word;
         return;
     }
     tmeter_data data{};
     if (!readAt(s_scan.current * CC1101_MIN_STEP_MHZ, data)) return;
+    if (s_scan.repeatIndex < 0)
+    {
+        if (data.failure == ReadFailure::None)
+        {
+            const int error = abs((int)data.freqest);
+            s_scan.lastRefinement.word = s_scan.current;
+            s_scan.lastRefinement.error = error;
+            int position = 0;
+            while (position < s_scan.repeatCount && s_scan.repeatCandidates[position].error < error) position++;
+            if (position < REFINE_REPEATS)
+            {
+                int last = s_scan.repeatCount < REFINE_REPEATS ? s_scan.repeatCount++ : REFINE_REPEATS - 1;
+                for (int i = last; i > position; i--)
+                    s_scan.repeatCandidates[i] = s_scan.repeatCandidates[i - 1];
+                s_scan.repeatCandidates[position].word = s_scan.current;
+                s_scan.repeatCandidates[position].error = error;
+            }
+        }
+        s_scan.current += MAP_STEP;
+        return;
+    }
+
+    s_scan.sample.attempts = 1;
+    s_scan.sample.successes = 1;
+    s_scan.sample.error = s_scan.repeatCandidates[s_scan.repeatIndex].error;
     record(s_scan.sample, data);
-    if (s_scan.sample.attempts < REFINE_READS) return;
-    // Refinement walks upward, so a later tie is nearer where the meter last answered (#179).
     bool tied = s_scan.sample.successes == s_scan.bestQuality.successes && s_scan.sample.error == s_scan.bestQuality.error;
     if (better(s_scan.sample, s_scan.bestQuality) || (s_scan.sample.successes > 0 && tied))
     {
@@ -443,7 +486,14 @@ void FrequencyManager::stepRefine()
         s_scan.bestQuality = s_scan.sample;
     }
     s_scan.sample = Quality{};
-    s_scan.current += MAP_STEP;
+    s_scan.repeatIndex++;
+    if (s_scan.repeatIndex < s_scan.repeatCount)
+        s_scan.current = s_scan.repeatCandidates[s_scan.repeatIndex].word;
+    else
+    {
+        s_scan.phase = ScanPhase::VerifyCandidate;
+        reportPhase("Verifying candidate");
+    }
 }
 
 // A response that refinement cannot reproduce was a false start: one decode says very
@@ -458,6 +508,8 @@ bool FrequencyManager::resumeAcquisition()
     s_scan.sample = Quality{};
     s_scan.bestQuality = Quality{};
     s_scan.candidateQuality = Quality{};
+    s_scan.repeatCount = 0;
+    s_scan.repeatIndex = -1;
     s_scan.phase = ScanPhase::Acquire;
     reportPhase("Resuming acquisition");
     return true;
