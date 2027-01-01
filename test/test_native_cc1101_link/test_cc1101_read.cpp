@@ -1196,20 +1196,6 @@ void test_read_does_not_listen_again_for_another_meters_acknowledgement(void)
     TEST_ASSERT_EQUAL_UINT32(2, (uint32_t)nativeCC1101().rxWindowIndex);
 }
 
-void test_read_listens_again_only_once(void)
-{
-    // A second acknowledgement where the data frame should be is a failed read.
-    nativeCC1101Install();
-    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
-    const std::vector<uint8_t> ack = meterStream(ackFrame(), AfterFrame::Mark);
-    nativeCC1101ArmWindows({{}, ack, ack, ack});
-
-    const tmeter_data data = readFixtureMeter();
-
-    TEST_ASSERT_TRUE(data.failure == ReadFailure::ParseRejected);
-    TEST_ASSERT_EQUAL_UINT32(3, (uint32_t)nativeCC1101().rxWindowIndex);
-}
-
 namespace
 {
     /// @p raw_bytes of alternating samples, then @p stream. Single-sample runs
@@ -1236,6 +1222,31 @@ namespace
     {
         return log.find(needle) != std::string::npos;
     }
+
+    size_t logCount(const std::string &log, const char *needle)
+    {
+        size_t count = 0;
+        for (size_t at = log.find(needle); at != std::string::npos; at = log.find(needle, at + 1))
+            count++;
+        return count;
+    }
+}
+
+void test_read_listens_again_only_once(void)
+{
+    // A second acknowledgement where the data frame should be is a failed read,
+    // and the firmware says it is listening again only for the first.
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    const std::vector<uint8_t> ack = meterStream(ackFrame(), AfterFrame::Mark);
+    nativeCC1101ArmWindows({{}, ack, ack, ack});
+    const std::string &log = captureLog();
+
+    const tmeter_data data = readFixtureMeter();
+
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::ParseRejected);
+    TEST_ASSERT_EQUAL_UINT32(3, (uint32_t)nativeCC1101().rxWindowIndex);
+    TEST_ASSERT_EQUAL_UINT32(1, (uint32_t)logCount(log, "listening again for the data frame"));
 }
 
 void test_read_follows_the_length_byte_when_the_reply_arrives_a_few_bytes_at_a_time(void)

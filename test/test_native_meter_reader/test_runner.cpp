@@ -125,6 +125,7 @@ void test_a_recovery_scan_stays_local_and_reports_itself_as_such(void);
 void test_a_radio_fault_fails_the_read_before_the_meter_is_contacted(void);
 void test_a_recovery_scan_that_cannot_retune_reports_the_radio_unavailable(void);
 void test_a_recovery_scan_that_retunes_the_radio_marks_it_connected_again(void);
+void test_radio_is_busy_while_any_meter_reads_or_scans(void);
 void test_stop_during_another_meters_scan_still_cancels_this_meters_retries(void);
 void test_a_confirmation_read_stands_in_for_the_scheduled_read_it_held_up(void);
 void test_a_confirmation_read_after_a_manual_scan_is_not_the_scheduled_read(void);
@@ -274,6 +275,7 @@ int main(int, char **)
     RUN_TEST(test_a_radio_fault_fails_the_read_before_the_meter_is_contacted);
     RUN_TEST(test_a_recovery_scan_that_cannot_retune_reports_the_radio_unavailable);
     RUN_TEST(test_a_recovery_scan_that_retunes_the_radio_marks_it_connected_again);
+    RUN_TEST(test_radio_is_busy_while_any_meter_reads_or_scans);
     RUN_TEST(test_stop_during_another_meters_scan_still_cancels_this_meters_retries);
     RUN_TEST(test_a_confirmation_read_stands_in_for_the_scheduled_read_it_held_up);
     RUN_TEST(test_a_confirmation_read_after_a_manual_scan_is_not_the_scheduled_read);

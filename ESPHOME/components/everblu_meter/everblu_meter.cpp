@@ -108,7 +108,7 @@ void EverbluMeterComponent::perform_extra_read_(MeterExtraReads::Kind kind) {
     this->publish_extra_read_status_(kind, "Meter reader not ready", false);
     return;
   }
-  if (FrequencyManager::isScanInProgress() || MeterReader::isAnyReadingInProgress()) {
+  if (MeterReader::isRadioBusy()) {
     this->publish_extra_read_status_(kind, "Radio operation in progress", false);
     return;
   }

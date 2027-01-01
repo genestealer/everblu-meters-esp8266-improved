@@ -154,6 +154,9 @@ public:
      */
     bool isReadingInProgress() const { return m_readingInProgress; }
     static bool isAnyReadingInProgress() { return s_readersReading > 0; }
+    // True while any meter's read sequence (retries included) or a frequency
+    // scan holds the shared radio. The ESPHome optional reads refuse then.
+    static bool isRadioBusy() { return FrequencyManager::isScanInProgress() || isAnyReadingInProgress(); }
 
     /**
      * @brief Check if CC1101 radio initialized successfully

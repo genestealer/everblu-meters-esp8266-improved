@@ -1704,6 +1704,9 @@ static void subscribeExtraReads()
     return;
   }
   if (!mqtt.subscribe(topic, [](const String &message) {
+    // An empty message only clears a retained command; it is not a request.
+    if (message.length() == 0)
+      return;
     for (const auto &entry : kExtraReadTopics)
     {
       if (message == entry.command)

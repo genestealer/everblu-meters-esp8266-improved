@@ -88,6 +88,11 @@ def test_optional_read_button_cannot_be_exposed_by_web_server(
         comp.fv.full_config.reset(token)
 
 
+def test_optional_read_button_is_never_given_an_mqtt_companion():
+    conf = {"name": "Read Meter Wake Profile", "mqtt_id": "btn_mqtt", "id": "btn"}
+    assert comp._without_mqtt(conf) == {"name": "Read Meter Wake Profile", "id": "btn"}
+
+
 @pytest.fixture(autouse=True)
 def _reset_core():
     """Give each test a clean CORE with no platform/framework set."""
