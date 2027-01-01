@@ -709,6 +709,11 @@ void test_freq_scan_saves_nothing_when_the_refinement_cannot_retune(void)
     TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Aborted);
     // A retune that fails sends nothing, so it is not a wake-up.
     TEST_ASSERT_EQUAL((int)fakeRadio().calls.size(), (int)FrequencyManager::scanWakeUps());
+    // The report shows the message the scan ended with, including the one that replaces
+    // the original when restoring the tuning also fails.
+    char lastScan[96];
+    FrequencyManager::describeLastScan(lastScan, sizeof(lastScan));
+    TEST_ASSERT_EQUAL_STRING(g_scanMessages.back().c_str(), lastScan);
     // Unlike a Stop, a radio that cannot retune is a fault the user has to see.
     TEST_ASSERT_EQUAL_STRING("Error", g_scanStates.back().c_str());
 }

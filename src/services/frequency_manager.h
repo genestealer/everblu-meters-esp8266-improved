@@ -383,6 +383,7 @@ private:
     static bool readAt(float frequency, tmeter_data &data);
     static void record(Quality &quality, const tmeter_data &data);
     static bool better(const Quality &candidate, const Quality &previous);
+    // message must be a string literal: the meter keeps the pointer for the Diagnostic Report.
     static void finishScan(ScanOutcome outcome, const char *message);
     static void formatScanResult(char *buffer, size_t size, const char *message, uint16_t wakeUps);
     static void stepAcquire();

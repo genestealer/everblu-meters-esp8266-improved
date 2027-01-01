@@ -158,6 +158,7 @@ The diagnostic report is one block of text you can copy and paste. It covers:
 - RSSI and LQI
 - the GDO0 wiring self-test result
 - the current GDO0 and GDO2 line levels
+- the result of the last frequency scan and the wake-ups it sent
 
 Run it first when opening an issue. It shows in one step whether the fault is wiring or RF, and it works even if the radio never started.
 

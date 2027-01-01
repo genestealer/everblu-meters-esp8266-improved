@@ -286,7 +286,6 @@ void FrequencyManager::finishScan(ScanOutcome outcome, const char *message)
     s_scan.phase = ScanPhase::Idle;
     s_scanCancelRequested = false;
     s_lastScanOutcome = outcome;
-    // Every message above is a string literal, so the meter can keep the pointer.
     s_calibration->lastScanResult = message;
     s_calibration->lastScanWakeUps = s_scan.wakeUps;
     char result[96];
