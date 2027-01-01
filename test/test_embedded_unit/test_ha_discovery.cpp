@@ -59,6 +59,7 @@ void test_ha_discovery_payload_without_unique_id_is_unchanged(void)
     // An empty payload removes a retired entity and must stay empty.
     TEST_ASSERT_EQUAL_STRING("", haDiscoveryWithEntityIds("sensor", String("")).c_str());
     TEST_ASSERT_EQUAL_STRING("{\"name\":\"x\"}", haDiscoveryWithEntityIds("sensor", String("{\"name\":\"x\"}")).c_str());
+    TEST_ASSERT_EQUAL_STRING("{\"uniq_id\"}", haDiscoveryWithEntityIds("sensor", String("{\"uniq_id\"}")).c_str());
     TEST_ASSERT_EQUAL_STRING("{\"uniq_id\":\"unterminated}",
                              haDiscoveryWithEntityIds("sensor", String("{\"uniq_id\":\"unterminated}")).c_str());
 }
