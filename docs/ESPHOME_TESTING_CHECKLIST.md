@@ -4,11 +4,11 @@ This checklist helps verify that the ESPHome integration works correctly across 
 
 ## Pre-Testing Setup
 
-- [ ] ESPHome installed (version 2023.x or later)
+- [ ] ESPHome installed (version 2026.1.0 or later)
 - [ ] Home Assistant running (optional but recommended)
 - [ ] CC1101 module available
 - [ ] ESP8266 or ESP32 board available
-- [ ] Meter information known (year, serial number, type)
+- [ ] Meter information known (meter code from the label, type)
 
 ## File Structure Verification
 
@@ -27,7 +27,7 @@ This checklist helps verify that the ESPHome integration works correctly across 
 ### Minimal Configuration
 
 - [ ] Copy `example-gas-meter-minimal.yaml` to test config
-- [ ] Update meter_year, meter_serial
+- [ ] Update meter_code
 - [ ] Run `esphome config test-config.yaml`
 - [ ] No configuration errors
 - [ ] Component loads successfully
@@ -42,12 +42,12 @@ This checklist helps verify that the ESPHome integration works correctly across 
 
 ### Invalid Configuration Tests
 
-- [ ] Test meter_year out of range (100) - should fail
-- [ ] Test meter_year negative (-1) - should fail
+- [ ] Test a meter_code whose year is not two digits (`123-1234567`) - should fail
+- [ ] Test a meter_code whose serial is not seven digits (`99-123456`) - should fail
 - [ ] Test frequency too low (299 MHz) - should fail
 - [ ] Test frequency too high (929 MHz) - should fail
 - [ ] Test invalid schedule value - should fail
-- [ ] Test missing required field (meter_serial) - should fail
+- [ ] Test missing required field (meter_code) - should fail
 
 ## Compilation Tests
 
@@ -419,9 +419,9 @@ Notes:
 
 ### Boundary Values
 
-- [ ] meter_year=0 (minimum)
+- [ ] meter_code year 00 (minimum)
 
-- [ ] meter_year=99 (maximum)
+- [ ] meter_code year 99 (maximum)
 - [ ] frequency=433.0 (minimum)
 - [ ] frequency=434.8 (maximum)
 - [ ] All work without errors

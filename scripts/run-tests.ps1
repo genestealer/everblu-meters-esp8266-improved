@@ -2,8 +2,8 @@
 # Runs the host tests, the ESPHome config tests and (with -Build) the firmware
 # builds, without any hardware. -Esphome and -Lint add the ESPHome compile and
 # ruff checks that CI also runs. CI runs more than this script: cppcheck,
-# clang-format, the native_cc1101_debug, native_cc1101_esp32 and native_cc1101_legacy host suites,
-# the ESPHOME-release/ sync check and builds for more boards.
+# clang-format, the native_cc1101_debug, native_cc1101_esp32 and native_cc1101_legacy host suites
+# (run here only with -Coverage), the ESPHOME-release/ sync check and builds for more boards.
 #
 #   ./scripts/run-tests.ps1              # host test suites only (fast)
 #   ./scripts/run-tests.ps1 -Build       # also compile both firmware targets
@@ -32,7 +32,8 @@ param(
     # Run ruff over the Python, as the code-quality workflow does.
     [switch]$Lint,
 
-    # Collect coverage over the host-tested sources.
+    # Collect coverage over the host-tested sources, as the CI coverage job does
+    # (it also runs the native_cc1101_debug, _esp32 and _legacy suites).
     [switch]$Coverage,
 
     # Equivalent to -Build -Esphome -Lint -Coverage.
@@ -242,26 +243,24 @@ try {
     }
 
     if ($Coverage) {
-        # .pio/build/ spans both native environments, which compile several of
-        # these sources twice under different preprocessor settings (USE_ESPHOME
-        # on and off). gcovr merges the two runs per source file, so the totals
-        # are sound but per-line figures in #ifdef-heavy files read as the union
-        # of both configurations.
+        # The coverage job also runs the other three CC1101 driver builds, whose
+        # #ifdef arms (debug output, ESP32 pins, GDO2 opted out) the report needs.
+        Invoke-Step "Host tests (native_cc1101_debug)" { pio test -e native_cc1101_debug }
+        Invoke-Step "Host tests (native_cc1101_esp32)" { pio test -e native_cc1101_esp32 }
+        Invoke-Step "Host tests (native_cc1101_legacy)" { pio test -e native_cc1101_legacy }
+
+        # .pio/build/ spans every native environment run above, which compile
+        # several of these sources more than once under different preprocessor
+        # settings. gcovr merges the runs per source file, so the line totals are
+        # sound but per-line figures in #ifdef-heavy files read as the union of
+        # all of them. Same builds and command as the CI coverage job
+        # (.github/workflows/coverage.yml).
         $gcovrArgs = @(
             "--root", ".",
             "--object-directory", ".pio/build/",
             "--print-summary",
-            "--filter", "src/core/crc_kermit.cpp",
-            "--filter", "src/core/radian_parser.cpp",
-            "--filter", "src/core/radian_send_guard.cpp",
-            "--filter", "src/core/radian_decoder.cpp",
-            "--filter", "src/core/utils.cpp",
-            "--filter", "src/adapters/implementations/esphome_data_publisher.cpp",
-            "--filter", "src/services/frequency_manager.cpp",
-            "--filter", "src/services/meter_clock.cpp",
-            "--filter", "src/services/meter_history.cpp",
-            "--filter", "src/services/meter_reader.cpp",
-            "--filter", "src/services/schedule_manager.cpp"
+            "--filter", "src/",
+            "--exclude-throw-branches"
         )
 
         # Prefer the console script, but fall back to the module: a virtual

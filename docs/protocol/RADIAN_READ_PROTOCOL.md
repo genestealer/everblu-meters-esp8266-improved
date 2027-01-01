@@ -4,6 +4,8 @@ Status: published in v3.8.0 ([#194](https://github.com/genestealer/everblu-meter
 
 This note describes how an Itron EverBlu Cyble or Cyble Enhanced radio module is read over the 433 MHz RADIAN link: addressing, the read commands, frame layouts, field sizes, byte order and what "not available" values such as `0xFF` mean. It covers reading only. It is written in this project's own words (see [LEGAL_NOTICE.md](../LEGAL_NOTICE.md#protocol-research-in-this-repository)). The radio layer itself (wake-up, line coding, CRC and timing) is checked source by source in [RADIO_LAYER.md](../../research/2026-11-30_radio-layer-prior-art/RADIO_LAYER.md); section 3 here summarises it. Where this project's firmware differs from the protocol is listed in [FIRMWARE_DIFFERENCES.md](FIRMWARE_DIFFERENCES.md).
 
+The [reply field inventory](RADIAN_FIELD_INVENTORY.md) maps the reads this firmware sends to its parsers and published data. It also records the evidence and limits on changing the meter's listening schedule.
+
 ## Evidence and status
 
 Evidence comes in three levels:
@@ -117,7 +119,7 @@ The exchange:
 
 1. **Wake-up.** The reader sends about 2 s of alternating bits [verified: 2016 capture, apps]. The module listens for 10 ms every 2 s [verified: P1 and other Itron documents]. Our default is 616 bytes of `0x55`, about 2.05 s. That the exact figure is 4928 bits is a [community claim: C1].
 2. **Request.** In the 2016 capture about 30 ms pass between the end of the wake-up and the request, with a mark run of about 14.4 ms just before its first start bit [observed: 2016 capture]. Our firmware sends its sync (`0101`, 34 zeros, 34 ones) straight after the wake-up, a pattern inherited from community code [community claim: C1, C3]. Whether the gap matters is [unconfirmed].
-3. **Meter acknowledgement.** An 18-byte frame (envelope and CRC, no payload, control byte `0x06`) [observed: 2016 capture]. Older modules put `0x0A` in its byte 15 and newer ones `0x06` (4.1). Our firmware waits for it but never decodes it, so its contents on our meters are [unconfirmed]. The 2017 `radian_trx` timing comment puts its end about 190 ms after the request [community claim: C3]. No capture we hold measures the times between frames.
+3. **Meter acknowledgement.** An 18-byte frame (envelope and CRC, no payload, control byte `0x06`) [observed: 2016 capture]. Older modules put `0x0A` in its byte 15 and newer ones `0x06` (4.1). On our meters it carries the reader address first and the meter address second, as a data reply does, with byte 15 `0x06` [observed: debug log of our three meters, 31 December 2026]. When it arrives late, in the window meant for the data frame, our firmware checks it and, if it passes, listens again for the data frame. With debug logging on it also checks the acknowledgement in its own window and logs it; that check never fails a read. The 2017 `radian_trx` timing comment puts its end about 190 ms after the request [community claim: C3]. No capture we hold measures the times between frames.
 4. **Data.** The meter then sends its reply. For a 124-byte reply the bytes alone last about 580 ms, or about 642 ms with the preamble and sync [observed: framing measured, duration computed]. The gap of about 110 ms after the acknowledgement is a [community claim: C3].
 5. **Reader acknowledgement.** The 2016 handheld sends an 18-byte acknowledgement (control byte `0x06`, bytes 14 and 15 `00 0A`) after a good data frame, but only to older modules. 54 of the 55 older modules that sent good data got one. None of the 8 newer modules did. When it had not received an older module's data, the handheld sent the request again and the meter answered again, so the acknowledgement works as a receipt [observed: 2016 capture]. Our firmware never sends it. Newer modules, our meters among them, answer normally without it [observed: 2016 capture, our captures]. What an older module does without it is [unconfirmed].
 
@@ -156,7 +158,7 @@ The Itron radio unit builds and checks the envelope, so the apps never see bytes
 | Request from the reader | `0x0A` | all 88 handheld requests in the 2016 capture; every request from our firmware |
 | Reader's final acknowledgement | `0x0A` | 59 in the 2016 capture |
 | Meter acknowledgement, older modules (serial years 05 to 10) | `0x0A` | 63 in the 2016 capture |
-| Meter acknowledgement, newer modules (one late-2010 serial and years 11 to 13) | `0x06` | 8 in the 2016 capture (4 of them pass the CRC only once the cut-off stop bits are restored) |
+| Meter acknowledgement, newer modules (one late-2010 serial and years 11 to 13) | `0x06` | 8 in the 2016 capture (4 of them pass the CRC only once the cut-off stop bits are restored); our three meters (debug log) |
 | Meter data frame, older modules | `0x0A` | 59 in the 2016 capture |
 | Meter data frame, newer modules | `0x01` | 5 in the 2016 capture; every frame from our meters; the #32 gas frame |
 | Sontex data frame | `0x0B` | the Sontex capture |
@@ -237,7 +239,7 @@ Status of all three layouts: app-only. The bare 1-byte `0x40` form is verified: 
 
 **Time field.** Seven bytes. All zero means "do not set the clock" [app-only]. Any non-zero byte asks the meter to set its clock. A reader must therefore always send seven zero bytes in `0x70` and `0x6A`. In `0x40`, `0x41` and `0x43` it must either leave the field out or send it as zeros. How a meter treats a partly non-zero field has not been tested [unconfirmed]: treat any non-zero byte as a clock change.
 
-**Access field.** Two bytes. The Itron apps do not normally send zero here: they fill in a value of their own. A meter can refuse a request with error code 7 or 8 (5.5) [app-only]. This project has never sent `0x70` or `0x6A`. That zero is accepted rests only on the PR #165 author's report [community claim]. Whether meters check the field is [unconfirmed]. The field is not described further here.
+**Access field.** Two bytes. The Itron apps do not normally send zero here: they fill in a value of their own. A meter can refuse a request with error code 7 or 8 (5.5) [app-only]. One EverBlu Cyble water meter accepted zero for individual reads of `0x6A` blocks 3 and 36 and `0x70` frames 1, 7 and 8 [observed: 2027-01-01]. The PR #165 author also reports successful FDR reads [community claim]. Whether other meters require access values is [unconfirmed]. The field is not described further here.
 
 ### 5.3 Short replies (`0x41`, `0x43`)
 
@@ -260,7 +262,7 @@ No reply to either has been captured. Both layouts are app-only.
 
 ### 5.4 Block IDs for `0x6A`
 
-The reply payload is a one-byte status followed by the requested blocks in the order requested, back to back with no headers. The apps refuse a request whose reply would exceed 126 bytes, status included, for a Cyble [app-only]. No block read has ever been captured, so whether a meter accepts one is [unconfirmed]. IDs are decimal and sizes are in bytes. Status for the table: app-only.
+The reply payload is a one-byte status followed by the requested blocks in the order requested, back to back with no headers. The apps refuse a request whose reply would exceed 126 bytes, status included, for a Cyble [app-only]. Single-block reads of block 3 (L = 22) and block 36 (L = 23) returned status 0 and matched the layouts below on one EverBlu Cyble water meter [observed: 2027-01-01]. IDs are decimal and sizes are in bytes. The remaining block layouts are [app-only].
 
 | ID | Size | Block |
 | ---: | ---: | --- |
@@ -342,7 +344,7 @@ The apps never send `0x40` to a module they class as new generation: they read f
 
 ### 5.7 Commands this project never sends
 
-This project only reads. Today the firmware sends one fixed request: a bare `0x40`.
+This project only reads. Routine reads send a bare `0x40`. Opt-in manual reads can also send `0x70` frames 1, 7 and 8 and `0x6A` blocks 3 and 36, one block per request, each with the time and access fields zero ([#198](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/198)). The send allow-list permits only those forms.
 
 The apps define the command codes below [app-only]. Only those marked "read" may be sent, in the forms in 5.2 only: time and access fields as described there, never frame 0 and never blocks 18 or 19. These rules apply to Cyble and Pulse modules (product codes `0x45` and `0x4A`) only. This project never reads heat or Intelis modules.
 
@@ -413,11 +415,11 @@ Offsets are frame bytes (envelope included). Field types are in 6.4.
 
 ### 6.2 Predefined frames (`0x70`)
 
-Every predefined frame starts with the status byte at byte 16 (5.5). No real `0x70` reply has been captured: all the layouts below come from the apps [app-only]. The PR #165 author reports reading frames 7 and 8 from his own meter; the frames in the PR are synthetic [community claim]. The frame names are our own descriptions.
+Every predefined frame starts with the status byte at byte 16 (5.5). The layouts below come from the apps [app-only] unless an observation is noted. Frames 1, 7 and 8 were captured on one EverBlu Cyble water meter, frames 7 and 8 also as a pair. The PR #165 author also reports reading frames 7 and 8 from his own meter; the frames in the PR are synthetic [community claim]. The frame names are our own descriptions.
 
 **Frame 0, module settings.** L = 102 (104 on a Pulse). It holds the module's full settings, including a credential, so it is not described here and this project never reads it.
 
-**Frame 1, reading with FDR.** L = 129.
+**Frame 1, reading with FDR.** L = 129. One EverBlu Cyble water meter returned status 0, an index matching its `0x40` reply and a wake profile matching block 3 [observed: 2027-01-01]. This does not establish AnyQuest Basic compatibility.
 
 | Bytes | Size | Field |
 | --- | --- | --- |
@@ -478,7 +480,7 @@ Every predefined frame starts with the status byte at byte 16 (5.5). No real `0x
 | 38 | 10 | Five peak values, uint16 LE each |
 | 48 | 15 | Five peak dates, 3 bytes each |
 
-**Frame 7, full FDR first part.** The apps define L = 135. The PR #165 author reports L = 137 (`0x89`) from his meter and the synthetic frames in the PR also carry two extra bytes before the CRC [community claim]. Which length real meters send is [unconfirmed].
+**Frame 7, full FDR first part.** The apps define L = 135. The PR #165 author reports L = 137 (`0x89`) from his meter and the synthetic frames in the PR also carry two extra bytes before the CRC [community claim]. One EverBlu Cyble water meter returned L = 137 and status 0 [observed: 2027-01-01]. Its last two bytes before the CRC were `13 00`. Their meaning is unconfirmed. The parser does not use them as data but the receiver still checks the CRC over the whole reply.
 
 | Bytes | Size | Field |
 | --- | --- | --- |
@@ -490,9 +492,9 @@ Every predefined frame starts with the status byte at byte 16 (5.5). No real `0x
 | 35 | 4 | FDR global index |
 | 39 | 88 | FDR values, newest part |
 | 127 | 6 | Water-intelligence flags |
-| 133 | 2 | Extra bytes reported in PR #165 only, meaning [unconfirmed] |
+| 133 | 2 | Extra bytes in the 137-byte variant, meaning [unconfirmed] |
 
-**Frame 8, full FDR second part.** L = 139 (`0x8B`). The PR #165 author reports the same length [community claim].
+**Frame 8, full FDR second part.** L = 139 (`0x8B`). The PR #165 author reports the same length [community claim]. In a separate test on the same EverBlu Cyble water meter, frame 8 returned L = 139 and status 0. Its battery and read counter were consistent with the surrounding `0x40` reads [observed: 2027-01-01]. Frames 7 and 8 were first tested individually. A later paired read through the firmware's full FDR option returned both again with status 0. The 180-byte archive built from them matched the one from the separate reads [observed: 2027-01-01].
 
 | Bytes | Size | Field |
 | --- | --- | --- |
@@ -526,7 +528,7 @@ Every predefined frame starts with the status byte at byte 16 (5.5). No real `0x
 | 9 | Irrigation volume FDR | 118 | 136 | |
 | 10 | Irrigation threshold FDR | 121 | 139 | |
 
-All but frames 0, 4, 5 and 6 are longer than the 124 bytes our receiver captures today.
+All but frames 0, 4, 5 and 6 are longer than the 124-byte `0x40` reply. Routine reads send only `0x40`. The optional reads also send frames 1, 7 and 8 (5.7). The receiver follows the length byte up to the longest reply expected for each request, 139 bytes for frame 8.
 
 ### 6.4 Field dictionary
 
@@ -576,7 +578,7 @@ Frame 8 adds the older half of the FDR (section 8) and the time-of-use and billi
 
 ## 8. Full FDR (stored consumption history)
 
-Status for this section: app-only, unless stated otherwise. No real FDR reply has been captured.
+Status for this section: app-only, unless stated otherwise. Frames 7 and 8 were captured on one meter, first separately and then as a pair through the firmware's full FDR option (6.2).
 
 ### 8.1 What is stored
 
@@ -677,7 +679,6 @@ So `0xFF` does not mean "not reported". It is one value of an age-dependent "pas
 ## 12. Open questions
 
 - What bytes 1, 14 and 15 of the envelope mean beyond the values seen (4.1).
-- What the meter's acknowledgement contains on our meters (section 3).
 - Whether the meter checks the reader address (2.3) and whether a Pulse module answers a request addressed with `0x45` (2.2).
 - Whether meters require 3 mark bits between request bytes or also accept 2 (section 3).
 - What an older module does without the reader's final acknowledgement (section 3).
@@ -686,11 +687,11 @@ So `0xFF` does not mean "not reported". It is one value of an age-dependent "pas
 - Which RF tone is mark.
 - The deviation and channel bandwidth from a primary document.
 - Whether our meters answer on a Sunday, what window hours 0 and 0 mean and which five days the post-2010 schedule uses (section 3).
-- Whether frame 7 is 135 bytes (apps) or 137 (PR #165) (6.2).
+- Which modules return the 135-byte frame 7 variant and what the extra two bytes in the observed 137-byte variant mean (6.2).
 - Whether the status byte of a normal reply uses the error-code table (5.5).
 - How a meter treats a partly non-zero time field (5.2) and whether it checks the access field.
 - Whether every new-generation Basic module answers `0x40` (5.6, #156).
-- Whether a meter accepts a `0x6A` block read (5.4).
+- Which modules and blocks support `0x6A` beyond the two successful single-block reads on one meter (5.4).
 - The current-flow unit and averaging period (section 9).
 - What makes a day count as a leak day (6.4).
 - Whether daily or hourly FDR modules fill the `0x40` monthly indexes (8.4) and why the PR #165 meter reports 43 months (8.1).

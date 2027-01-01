@@ -2,6 +2,12 @@
 
 ESPHome fetches the component from this repository when it builds your firmware (at most once a day), so an update reaches you the next time you press **Install**. Check the notes below for every version between the one you had and the current one. The full list of changes is in the [changelog](../../CHANGELOG.md).
 
+## v4.0.0
+
+- **Optional reads.** Existing YAML, scheduled reads and history sensors need no changes. Add only the [optional buttons and result entities](../README.md#optional-read-only-diagnostics) you want. Adding a button does not start any additional automatic reads. With `web_server:` the optional buttons need ESPHome 2026.11.0 or later, `internal: true` and `include_internal` left off, or the configuration fails validation.
+- **A frequency scan's final `status` ends with its wake-up count**, for example `Deep scan failed - no meter response (211 wake-ups sent)`. An automation that compares the whole text no longer matches: check how the text starts instead.
+- **Buttons act on the next pass of the main loop.** The read, scan, frequency reset, optional read and Diagnostic Report buttons no longer run inside the press, so an automation that presses one from `logger.on_message` or `on_value` cannot start it in the middle of another radio exchange. Stop Reading still acts at once.
+
 ## v3.8.0
 
 - **Packages.** New setups can load ready-made settings from [packages/](../packages/) instead of a full YAML file: see [Get started with ESPHome](../../docs/getting-started/esphome.md). Your existing YAML keeps working. If you move to the packages, Home Assistant creates new entities for any sensor whose name changes, so compare the names in [water-meter.yaml](../packages/water-meter.yaml) or [gas-meter.yaml](../packages/gas-meter.yaml) with yours first. On an ESP8266 a large change to the YAML can make the board forget its saved frequency offset once; if readings then fail, press **Frequency Scan**.

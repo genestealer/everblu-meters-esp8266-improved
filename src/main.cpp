@@ -31,10 +31,12 @@
 #include "core/meter_code_parser.h"    // Shared METER_CODE parser
 #include "core/utils.h"                 // Utility functions
 #include "core/delayed_calls.h"         // Delayed calls that survive the millis() wrap
+#include "core/ha_discovery.h"          // Entity ID keys in Home Assistant discovery payloads
 #include "services/schedule_manager.h"  // Schedule management
 #include "services/meter_history.h"      // Shared historical data processing (JSON + serial)
 #include "services/frequency_manager.h" // Shared frequency calibration (scan/adaptive/storage)
 #include "services/meter_clock.h"       // Meter clock offset and corrected wake window
+#include "services/meter_extra_reads.h" // Optional one-shot diagnostics and FDR archive
 #include "services/read_outcome.h"      // Retry, cooldown and recovery decisions after a read
 #if defined(ESP8266)
 #include <ESP8266WiFi.h> // Wi-Fi library for ESP8266
@@ -383,6 +385,10 @@ const char *readingSchedule = DEFAULT_READING_SCHEDULE;
 #define ENABLE_HA_DISCOVERY 1
 #endif
 
+#ifndef ENABLE_OPTIONAL_READS
+#define ENABLE_OPTIONAL_READS 0
+#endif
+
 // Buffer sizes for MQTT topics are intentionally conservative for future-proofing.
 // Current worst-case payloads are significantly smaller than these buffers.
 // Parsed at runtime from METER_CODE by parseMeterCode() called at the start of setup()
@@ -434,6 +440,24 @@ static bool publishSub(const char *suffix, const char *payload, bool retain = fa
   snprintf(topicBuffer, sizeof(topicBuffer), "%s/%s", mqttBaseTopic, suffix);
   return mqtt.publish(topicBuffer, payload, retain);
 }
+
+#if ENABLE_OPTIONAL_READS || ENABLE_HA_DISCOVERY
+struct ExtraReadTopic
+{
+  MeterExtraReads::Kind kind;
+  const char *command;
+  const char *state;
+  const char *buttonName;
+  const char *sensorName;
+};
+
+static constexpr ExtraReadTopic kExtraReadTopics[] = {
+    {MeterExtraReads::Kind::WakeProfile, "wake_profile", "wake_profile", "Read Wake Profile", "Meter Wake Profile"},
+    {MeterExtraReads::Kind::CurrentFlow, "current_flow", "current_flow_raw", "Read Current Flow", "Raw Current Flow"},
+    {MeterExtraReads::Kind::FullFdr, "full_fdr", "fdr_archive", "Read Full FDR", "FDR Archive"},
+    {MeterExtraReads::Kind::Frame1, "try_frame1", "frame1_reading", "Try Frame 1", "Frame 1 Reading"},
+};
+#endif
 
 // ============================================================================
 // Meter Type Configuration
@@ -1179,7 +1203,8 @@ String buildDeviceJson()
 // Helper function to build discovery JSON for a sensor
 String buildDiscoveryJson(const char *name, const char *entity_id, const char *icon,
                           const char *unit = nullptr, const char *dev_class = nullptr,
-                          const char *state_class = nullptr, const char *ent_category = nullptr)
+                          const char *state_class = nullptr, const char *ent_category = nullptr,
+                          bool fdrArchive = false)
 {
   // Pre-allocate memory to prevent heap fragmentation from multiple reallocations
   // Estimated size: base structure (~350 bytes) + optional fields (~100 bytes)
@@ -1189,7 +1214,6 @@ String buildDiscoveryJson(const char *name, const char *entity_id, const char *i
   json = "{\n";
   json += "  \"name\": \"" + String(name) + "\",\n";
   json += "  \"uniq_id\": \"" + getMeterPrefix() + String(entity_id) + "\",\n";
-  json += "  \"obj_id\": \"" + getMeterPrefix() + String(entity_id) + "\",\n";
   if (icon)
     json += "  \"ic\": \"" + String(icon) + "\",\n";
   if (unit)
@@ -1201,6 +1225,12 @@ String buildDiscoveryJson(const char *name, const char *entity_id, const char *i
   json += "  \"qos\": 0,\n";
   json += "  \"avty_t\": \"" + String(mqttBaseTopic) + "/status\",\n";
   json += "  \"stat_t\": \"" + String(mqttBaseTopic) + "/" + String(entity_id) + "\",\n";
+  if (fdrArchive)
+  {
+    json += "  \"val_tpl\": \"{{ value_json.samples }}\",\n";
+    json += "  \"json_attr_t\": \"" + String(mqttBaseTopic) + "/" + String(entity_id) + "\",\n";
+    json += "  \"json_attr_tpl\": \"{{ value_json.metadata | tojson }}\",\n";
+  }
   json += "  \"frc_upd\": true,\n";
   if (ent_category)
     json += "  \"ent_cat\": \"" + String(ent_category) + "\",\n";
@@ -1320,7 +1350,8 @@ void publishMeterSettings()
 // Description: Helper function to publish a single MQTT discovery message for Home Assistant
 // @param domain The Home Assistant domain (sensor, button, binary_sensor, etc.)
 // @param entity The entity name suffix (e.g., "everblu_meter_value")
-// @param jsonPayload The complete JSON discovery payload
+// @param jsonPayload The complete JSON discovery payload. def_ent_id and obj_id are added here
+//                    from its uniq_id, so the entity ID's domain always matches the topic.
 static void publishDiscoveryMessage(const char *domain, const char *entity, const String &jsonPayload)
 {
   // Buffer sizes increased for safety margin to prevent overflow
@@ -1334,9 +1365,42 @@ static void publishDiscoveryMessage(const char *domain, const char *entity, cons
   snprintf(entityId, sizeof(entityId), "%s", entity);
 #endif
   snprintf(configTopic, sizeof(configTopic), "homeassistant/%s/%s/config", domain, entityId);
-  mqtt.publish(configTopic, jsonPayload.c_str(), true);
+  mqtt.publish(configTopic, haDiscoveryWithEntityIds(domain, jsonPayload), true);
   delay(5);
 }
+
+#if ENABLE_HA_DISCOVERY
+static void publishExtraReadDiscovery()
+{
+  // Pre-release builds advertised metadata as a separate sensor.
+  publishDiscoveryMessage("sensor", "everblu_meter_fdr_archive_metadata", "");
+  for (const auto &entry : kExtraReadTopics)
+  {
+    const String buttonId = String("everblu_meter_read_") + entry.command;
+    const String sensorId = String("everblu_meter_") + entry.state;
+#if ENABLE_OPTIONAL_READS
+    const String entityId = getMeterPrefix() + buttonId;
+    String config = "{\"name\":\"" + String(entry.buttonName) + "\",\"uniq_id\":\"" + entityId;
+    config += "\",\"avty_t\":\"" + String(mqttBaseTopic) + "/status";
+    config += "\",\"cmd_t\":\"" + String(mqttBaseTopic) + "/extra_read\",\"pl_prs\":\"" + String(entry.command);
+    config += "\",\"ent_cat\":\"diagnostic\",\"dev\":{" + buildDeviceJson() + "}}";
+    publishDiscoveryMessage("button", buttonId.c_str(), config);
+    publishDiscoveryMessage("sensor", sensorId.c_str(),
+                            buildDiscoveryJson(entry.sensorName, entry.state, nullptr, nullptr, nullptr, nullptr,
+                                               "diagnostic", entry.kind == MeterExtraReads::Kind::FullFdr));
+#else
+    publishDiscoveryMessage("button", buttonId.c_str(), "");
+    publishDiscoveryMessage("sensor", sensorId.c_str(), "");
+#endif
+  }
+#if ENABLE_OPTIONAL_READS
+  publishDiscoveryMessage("sensor", "everblu_meter_extra_read_status",
+                          buildDiscoveryJson("Optional Read Status", "extra_read_status", nullptr, nullptr, nullptr, nullptr, "diagnostic"));
+#else
+  publishDiscoveryMessage("sensor", "everblu_meter_extra_read_status", "");
+#endif
+}
+#endif
 
 // Function: publishHADiscovery
 // Description: Publishes all Home Assistant MQTT discovery messages with serial-specific entity IDs
@@ -1351,7 +1415,6 @@ void publishHADiscovery()
   json = "{\n";
   json += "  \"name\": \"Reading (Total)\",\n";
   json += "  \"uniq_id\": \"" + getMeterPrefix() + "everblu_meter_value\",\n";
-  json += "  \"obj_id\": \"" + getMeterPrefix() + "everblu_meter_value\",\n";
   json += "  \"ic\": \"" + String(meterIcon) + "\",\n";
   json += "  \"unit_of_meas\": \"" + String(meterUnit) + "\",\n";
   json += "  \"dev_cla\": \"" + String(meterDeviceClass) + "\",\n";
@@ -1371,7 +1434,6 @@ void publishHADiscovery()
   json = "{\n";
   json += "  \"name\": \"Read Counter\",\n";
   json += "  \"uniq_id\": \"" + getMeterPrefix() + "everblu_meter_counter\",\n";
-  json += "  \"obj_id\": \"" + getMeterPrefix() + "everblu_meter_counter\",\n";
   json += "  \"ic\": \"mdi:counter\",\n";
   json += "  \"qos\": 0,\n";
   json += "  \"avty_t\": \"" + String(mqttBaseTopic) + "/status\",\n";
@@ -1385,7 +1447,6 @@ void publishHADiscovery()
   json = "{\n";
   json += "  \"name\": \"Last Read\",\n";
   json += "  \"uniq_id\": \"" + getMeterPrefix() + "everblu_meter_timestamp\",\n";
-  json += "  \"obj_id\": \"" + getMeterPrefix() + "everblu_meter_timestamp\",\n";
   json += "  \"ic\": \"mdi:clock\",\n";
   json += "  \"dev_cla\": \"timestamp\",\n";
   json += "  \"qos\": 0,\n";
@@ -1400,7 +1461,6 @@ void publishHADiscovery()
   json = "{\n";
   json += "  \"name\": \"Request Reading Now\",\n";
   json += "  \"uniq_id\": \"" + getMeterPrefix() + "everblu_meter_request\",\n";
-  json += "  \"obj_id\": \"" + getMeterPrefix() + "everblu_meter_request\",\n";
   json += "  \"qos\": 0,\n";
   json += "  \"avty_t\": \"" + String(mqttBaseTopic) + "/status\",\n";
   json += "  \"cmd_t\": \"" + String(mqttBaseTopic) + "/trigger_force\",\n";
@@ -1464,7 +1524,6 @@ void publishHADiscovery()
   json = "{\n";
   json += "  \"name\": \"Restart Device\",\n";
   json += "  \"uniq_id\": \"" + getMeterPrefix() + "everblu_meter_restart\",\n";
-  json += "  \"obj_id\": \"" + getMeterPrefix() + "everblu_meter_restart\",\n";
   json += "  \"qos\": 0,\n";
   json += "  \"avty_t\": \"" + String(mqttBaseTopic) + "/status\",\n";
   json += "  \"cmd_t\": \"" + String(mqttBaseTopic) + "/restart\",\n";
@@ -1477,7 +1536,6 @@ void publishHADiscovery()
   json = "{\n";
   json += "  \"name\": \"Deep Frequency Scan\",\n";
   json += "  \"uniq_id\": \"" + getMeterPrefix() + "everblu_meter_deep_scan\",\n";
-  json += "  \"obj_id\": \"" + getMeterPrefix() + "everblu_meter_deep_scan\",\n";
   json += "  \"ic\": \"mdi:radar\",\n";
   json += "  \"qos\": 0,\n";
   json += "  \"avty_t\": \"" + String(mqttBaseTopic) + "/status\",\n";
@@ -1495,7 +1553,6 @@ void publishHADiscovery()
   {
     String object = String("everblu_meter_") + scanCommands[index];
     json = "{\"name\":\"" + String(scanNames[index]) + "\",\"uniq_id\":\"" + getMeterPrefix() + object;
-    json += "\",\"obj_id\":\"" + getMeterPrefix() + object;
     json += "\",\"ic\":\"" + String(scanIcons[index]) + "\",\"qos\":0,\"avty_t\":\"" + String(mqttBaseTopic) + "/status";
     json += "\",\"cmd_t\":\"" + String(mqttBaseTopic) + "/" + scanCommands[index];
     json += "\",\"pl_prs\":\"" + String(index == 0 ? "scan" : "stop") + "\",\"ent_cat\":\"config\",\"dev\":{" + buildDeviceJson() + "}}";
@@ -1505,7 +1562,6 @@ void publishHADiscovery()
   json = "{\n";
   json += "  \"name\": \"Reset Frequency Offset\",\n";
   json += "  \"uniq_id\": \"" + getMeterPrefix() + "everblu_meter_reset_frequency\",\n";
-  json += "  \"obj_id\": \"" + getMeterPrefix() + "everblu_meter_reset_frequency\",\n";
   json += "  \"ic\": \"mdi:restore\",\n";
   json += "  \"qos\": 0,\n";
   json += "  \"avty_t\": \"" + String(mqttBaseTopic) + "/status\",\n";
@@ -1519,7 +1575,6 @@ void publishHADiscovery()
   json = "{\n";
   json += "  \"name\": \"Diagnostic Report\",\n";
   json += "  \"uniq_id\": \"" + getMeterPrefix() + "everblu_meter_diagnostic_report\",\n";
-  json += "  \"obj_id\": \"" + getMeterPrefix() + "everblu_meter_diagnostic_report\",\n";
   json += "  \"ic\": \"mdi:clipboard-text-search-outline\",\n";
   json += "  \"qos\": 0,\n";
   json += "  \"avty_t\": \"" + String(mqttBaseTopic) + "/status\",\n";
@@ -1535,7 +1590,6 @@ void publishHADiscovery()
   json = "{\n";
   json += "  \"name\": \"Diagnostic Report\",\n";
   json += "  \"uniq_id\": \"" + getMeterPrefix() + "everblu_meter_diagnostic_report_state\",\n";
-  json += "  \"obj_id\": \"" + getMeterPrefix() + "everblu_meter_diagnostic_report_state\",\n";
   json += "  \"ic\": \"mdi:clipboard-text-search-outline\",\n";
   json += "  \"dev_cla\": \"timestamp\",\n";
   json += "  \"qos\": 0,\n";
@@ -1552,7 +1606,6 @@ void publishHADiscovery()
   json = "{\n";
   json += "  \"name\": \"Active Reading\",\n";
   json += "  \"uniq_id\": \"" + getMeterPrefix() + "everblu_meter_active_reading\",\n";
-  json += "  \"obj_id\": \"" + getMeterPrefix() + "everblu_meter_active_reading\",\n";
   json += "  \"dev_cla\": \"running\",\n";
   json += "  \"qos\": 0,\n";
   json += "  \"avty_t\": \"" + String(mqttBaseTopic) + "/status\",\n";
@@ -1578,6 +1631,95 @@ static bool refuseWhileBusy(const char *command, bool retriesBlock)
   publishSub("status_message", reason, true);
   return true;
 }
+
+#if ENABLE_OPTIONAL_READS
+static void publishExtraReadStatus(const char *label, const char *detail)
+{
+  char status[120];
+  snprintf(status, sizeof(status), "%s: %s", label, detail);
+  TS_PRINTF("[OPTIONAL READ] %s\n", status);
+  if (!publishSub("extra_read_status", status, true))
+    TS_PRINTLN("[WARN] Could not publish optional read status");
+}
+
+static void performExtraRead(const ExtraReadTopic &topic)
+{
+  const char *label = MeterExtraReads::label(topic.kind);
+  if (const char *reason = ReadOutcome::busyReason(FrequencyManager::isScanInProgress(), true, _retry))
+  {
+    publishExtraReadStatus(label, reason);
+    return;
+  }
+  if (g_confirmationQueued)
+  {
+    publishExtraReadStatus(label, "Busy: confirmation read queued");
+    return;
+  }
+  if (meterSerialStr[0] == '\0')
+  {
+    publishExtraReadStatus(label, "Meter identity not configured");
+    return;
+  }
+  if (!cc1101_init(FrequencyManager::getTunedFrequency()))
+  {
+    publishExtraReadStatus(label, "CC1101 not responding");
+    return;
+  }
+
+  MeterExtraReads::FormattedReading reading;
+  const auto result = MeterExtraReads::readAndFormat(topic.kind, g_meterYear, g_meterSerial, reading);
+  if (!result.ok())
+  {
+    char detail[96];
+    MeterExtraReads::formatResult(result, detail, sizeof(detail));
+    publishExtraReadStatus(label, detail);
+    return;
+  }
+  bool published;
+  if (topic.kind == MeterExtraReads::Kind::FullFdr)
+  {
+    char payload[sizeof(reading.value) + sizeof(reading.metadata) + 32];
+    published = MeterExtraReads::formatFdrMqttPayload(reading, payload, sizeof(payload)) &&
+                publishSub(topic.state, payload, true);
+  }
+  else
+    published = publishSub(topic.state, reading.value, true);
+  if (!published)
+  {
+    publishExtraReadStatus(label, "Could not publish the reply");
+    return;
+  }
+  publishExtraReadStatus(label, "OK");
+}
+
+static void subscribeExtraReads()
+{
+  char topic[MQTT_TOPIC_BUFFER_SIZE];
+  snprintf(topic, sizeof(topic), "%s/extra_read", mqttBaseTopic);
+  // EspMQTTClient doesn't expose the retain bit to subscribers. Clear any
+  // retained command before subscribing so a reconnect does not replay it.
+  if (!mqtt.publish(topic, "", true))
+  {
+    publishExtraReadStatus("Optional read", "Could not clear the command topic before subscribing");
+    return;
+  }
+  if (!mqtt.subscribe(topic, [](const String &message) {
+    // An empty message only clears a retained command; it is not a request.
+    if (message.length() == 0)
+      return;
+    for (const auto &entry : kExtraReadTopics)
+    {
+      if (message == entry.command)
+      {
+        performExtraRead(entry);
+        return;
+      }
+    }
+    publishExtraReadStatus("Optional read", "Unknown command");
+  }))
+    publishExtraReadStatus("Optional read", "Could not subscribe to the command topic");
+}
+#endif
 
 // Function: onConnectionEstablished
 // Description: Handles MQTT connection establishment, including Home Assistant discovery and OTA setup.
@@ -1772,10 +1914,15 @@ void onConnectionEstablished()
     if (refuseWhileBusy("Diagnostic report", true)) return;
     printDiagnosticReport(); });
 
+#if ENABLE_OPTIONAL_READS
+  subscribeExtraReads();
+#endif
+
   // Publish Home Assistant discovery only when enabled in compile-time config.
 #if ENABLE_HA_DISCOVERY
   TS_PRINTLN("[MQTT] Send Home Assistant discovery config.");
   publishHADiscovery();
+  publishExtraReadDiscovery();
 #else
   TS_PRINTLN("[MQTT] Home Assistant discovery disabled by ENABLE_HA_DISCOVERY=0");
 #endif
@@ -1984,6 +2131,9 @@ void printDiagnosticReport()
   ctx.gdo0_pin_text = nullptr;
   ctx.gdo2_pin_text = nullptr;
   ctx.meter_initialised = cc1101RadioConnected;
+  char lastScan[96];
+  FrequencyManager::describeLastScan(lastScan, sizeof(lastScan));
+  ctx.last_scan_text = lastScan;
 
   const char *report = cc1101_print_diagnostic_report(&ctx);
 

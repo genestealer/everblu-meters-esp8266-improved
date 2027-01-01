@@ -28,10 +28,20 @@ End-to-end replay of real radio captures.
   It enters through the public decode, CRC and parse functions only, so it
   carries over to a rewritten decoder or parser.
 - `test_send_guard.cpp` checks the send allow-list. Of all 256 command codes
-  only 0x40 passes. A 0x40 request of any other length, with any fixed field
-  changed, with a wrong CRC, with any bit of its line coding flipped or with
-  other stop bits is refused. `test_native_cc1101_link` checks that a refused
-  request never reaches the radio.
+  only 0x40 passes in the 19-byte form, only 0x70 in the 29-byte form and only
+  0x6A in the 30-byte form. Only frames 1, 7 and 8 and blocks 3 and 36 pass. A
+  request of any other length, with a non-zero time or access byte, with any
+  other fixed field changed, with a wrong CRC, with any bit of its line coding
+  flipped or with other stop bits is refused. `test_native_cc1101_link` checks
+  that a refused request never reaches the radio.
+- `test_requests.cpp` checks every request the firmware can build byte for byte
+  against the protocol description, CRC included, and that each passes the
+  allow-list. `test_reply_frames.cpp` parses 0x70 and 0x6A replies built field
+  by field from the description. One water meter answered each of these
+  requests on 1 January 2027 with the layouts described; those replies are not
+  stored as fixtures. The synthetic frames from PR #165 in
+  `test/fixtures/full_fdr/pr165_synthetic.h` are used only to check that the
+  parser agrees with that work.
 - `test_field_parser.cpp` compares the field-table parser with a frozen copy of
   the fixed-offset parser it replaced (#195) on every capture, at every
   truncated length and with single bytes changed. Changing what the parser
@@ -232,20 +242,20 @@ for the full list.
 
 ## Coverage
 
-CI collects coverage over the host-tested sources with gcovr. Locally:
+CI collects coverage over every file under `src/` that a host test builds, with
+gcovr, and uploads only that report to Codecov. Locally:
 
 ```bash
 pio test -e native
 pio test -e native_esphome
+pio test -e native_cc1101
+pio test -e native_cc1101_debug
+pio test -e native_cc1101_esp32
+pio test -e native_cc1101_legacy
 gcovr --root . --object-directory .pio/build/ --print-summary \
-  --filter src/core/crc_kermit.cpp \
-  --filter src/core/radian_parser.cpp \
-  --filter src/core/radian_send_guard.cpp \
-  --filter src/core/radian_decoder.cpp \
-  --filter src/core/utils.cpp \
-  --filter src/adapters/implementations/esphome_data_publisher.cpp \
-  --filter src/services/frequency_manager.cpp \
-  --filter src/services/meter_history.cpp \
-  --filter src/services/meter_reader.cpp \
-  --filter src/services/schedule_manager.cpp
+  --filter src/ --exclude-throw-branches
 ```
+
+The coverage builds use `-fno-exceptions`, as the ESP8266 build does, so calls carry no
+exception edges that no test could take. `--exclude-throw-branches` is a safeguard
+that would drop any left in code inlined from library headers; it drops nothing today.

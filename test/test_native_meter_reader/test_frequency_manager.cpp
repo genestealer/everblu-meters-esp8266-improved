@@ -12,6 +12,7 @@
 #include <unity.h>
 
 #include <cmath>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -593,7 +594,10 @@ void test_freq_scan_reports_its_result_through_the_status_callback(void)
     TEST_ASSERT_GREATER_OR_EQUAL(2, (int)g_scanStates.size());
     TEST_ASSERT_EQUAL_STRING("Frequency Scanning", g_scanStates.front().c_str());
     TEST_ASSERT_EQUAL_STRING("Idle", g_scanStates.back().c_str());
-    TEST_ASSERT_EQUAL_STRING("Deep scan complete - verified calibration", g_scanMessages.back().c_str());
+    // Refinement and verification reads wake the meter too, so they are in the count.
+    const std::string expected = "Deep scan complete - verified calibration (" +
+                                 std::to_string(fakeRadio().calls.size()) + " wake-ups sent)";
+    TEST_ASSERT_EQUAL_STRING(expected.c_str(), g_scanMessages.back().c_str());
 }
 
 void test_freq_scan_reports_a_failed_sweep_through_the_status_callback(void)
@@ -605,7 +609,111 @@ void test_freq_scan_reports_a_failed_sweep_through_the_status_callback(void)
 
     TEST_ASSERT_EQUAL(2, (int)g_scanStates.size());
     TEST_ASSERT_EQUAL_STRING("Idle", g_scanStates.back().c_str());
-    TEST_ASSERT_EQUAL_STRING("Deep scan failed - no meter response", g_scanMessages.back().c_str());
+    const std::string expected =
+        "Deep scan failed - no meter response (" + std::to_string(fakeRadio().calls.size()) + " wake-ups sent)";
+    TEST_ASSERT_EQUAL_STRING(expected.c_str(), g_scanMessages.back().c_str());
+}
+
+// Every scan step wakes the meter for a full read, which advances its read counter and
+// uses some of its battery, so the scan counts them (#249). A meter that never answers
+// gives the longest scan of each kind; the recovery scan also widens to the full range.
+void test_freq_scan_counts_every_meter_wake_up(void)
+{
+    beginManager();
+    fakeRadio().carrierFrequency = 0.0f;
+    FrequencyManager::performDeepFrequencyScan();
+    TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::NotFound);
+    TEST_ASSERT_EQUAL((int)fakeRadio().calls.size(), (int)FrequencyManager::scanWakeUps());
+
+    resetAllFakes();
+    beginManager();
+    fakeRadio().carrierFrequency = 0.0f;
+    FrequencyManager::beginRecoveryScan();
+    while (FrequencyManager::isScanInProgress()) FrequencyManager::loopScan();
+    TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::NotFound);
+    TEST_ASSERT_EQUAL((int)fakeRadio().calls.size(), (int)FrequencyManager::scanWakeUps());
+}
+
+void test_freq_scan_keeps_its_report_without_a_status_callback(void)
+{
+    beginManager();
+    fakeRadio().carrierFrequency = 0.0f;
+    FrequencyManager::performDeepFrequencyScan(0.020f, 0.0025f, nullptr);
+
+    TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::NotFound);
+    TEST_ASSERT_EQUAL((int)fakeRadio().calls.size(), (int)FrequencyManager::scanWakeUps());
+    const std::string expected =
+        "Deep scan failed - no meter response (" + std::to_string(fakeRadio().calls.size()) + " wake-ups sent)";
+    char text[96];
+    FrequencyManager::describeLastScan(text, sizeof(text));
+    TEST_ASSERT_EQUAL_STRING(expected.c_str(), text);
+}
+
+// A stopped scan reports what it used so far, and the next scan counts from zero.
+void test_freq_scan_wake_up_count_is_per_scan(void)
+{
+    beginManager();
+    fakeRadio().carrierFrequency = 0.0f;
+    FrequencyManager::beginDeepFrequencyScan(0.020f, 0.0025f, recordScanStatus);
+    FrequencyManager::loopScan();
+    FrequencyManager::requestScanCancel();
+    FrequencyManager::loopScan();
+    TEST_ASSERT_EQUAL(1, (int)FrequencyManager::scanWakeUps());
+    TEST_ASSERT_EQUAL_STRING("Deep scan cancelled (1 wake-up sent)", g_scanMessages.back().c_str());
+
+    FrequencyManager::beginRecoveryScan();
+    TEST_ASSERT_EQUAL(0, (int)FrequencyManager::scanWakeUps());
+    FrequencyManager::loopScan();
+    FrequencyManager::loopScan();
+    TEST_ASSERT_EQUAL(2, (int)FrequencyManager::scanWakeUps());
+}
+
+// A request the send guard refused, or a read that never reached the radio, did
+// not wake the meter, so the count leaves it out (#271 review).
+void test_freq_scan_does_not_count_requests_that_were_not_sent(void)
+{
+    beginManager();
+    fakeRadio().responses = {FakeRadio::failure(ReadFailure::SendRefused),
+                             FakeRadio::failure(ReadFailure::NotAttempted),
+                             FakeRadio::failure(ReadFailure::NoReply)};
+    FrequencyManager::beginDeepFrequencyScan(0.020f, 0.0025f, recordScanStatus);
+    FrequencyManager::loopScan();
+    FrequencyManager::loopScan();
+    FrequencyManager::loopScan();
+    TEST_ASSERT_EQUAL(3, (int)fakeRadio().calls.size());
+    TEST_ASSERT_EQUAL(1, (int)FrequencyManager::scanWakeUps());
+
+    FrequencyManager::requestScanCancel();
+    FrequencyManager::loopScan();
+    TEST_ASSERT_EQUAL_STRING("Deep scan cancelled (1 wake-up sent)", g_scanMessages.back().c_str());
+}
+
+// The Diagnostic Report shows each meter's own last scan, as the scan reported it (#249).
+void test_freq_last_scan_is_described_per_meter(void)
+{
+    beginManager();
+    fakeRadio().carrierFrequency = 0.0f;
+    FrequencyManager::Calibration first;
+    FrequencyManager::Calibration second;
+    FrequencyManager::initialiseCalibration(first, BASE_FREQ, "meter_first");
+    FrequencyManager::initialiseCalibration(second, BASE_FREQ, "meter_second");
+    char text[96];
+    FrequencyManager::describeLastScan(first, text, sizeof(text));
+    TEST_ASSERT_EQUAL_STRING("none since start-up", text);
+
+    TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(first));
+    FrequencyManager::performDeepFrequencyScan(0.020f, 0.0025f, recordScanStatus);
+    FrequencyManager::describeLastScan(first, text, sizeof(text));
+    TEST_ASSERT_EQUAL_STRING(g_scanMessages.back().c_str(), text);
+    FrequencyManager::describeLastScan(second, text, sizeof(text));
+    TEST_ASSERT_EQUAL_STRING("none since start-up", text);
+
+    // The MQTT build asks about the active calibration, its only meter.
+    FrequencyManager::describeLastScan(text, sizeof(text));
+    TEST_ASSERT_EQUAL_STRING(g_scanMessages.back().c_str(), text);
+    TEST_ASSERT_TRUE(FrequencyManager::activateCalibration(second));
+    FrequencyManager::describeLastScan(text, sizeof(text));
+    TEST_ASSERT_EQUAL_STRING("none since start-up", text);
 }
 
 void test_freq_scan_keeps_the_stored_offset_when_the_candidate_stops_answering(void)
@@ -635,8 +743,54 @@ void test_freq_scan_saves_nothing_when_the_refinement_cannot_retune(void)
     TEST_ASSERT_FLOAT_WITHIN(0.000001f, 0.0f, FrequencyManager::getOffset());
     TEST_ASSERT_EQUAL(0, fakeStorage().saveCalls);
     TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Aborted);
+    // A retune that fails sends nothing, so it is not a wake-up.
+    TEST_ASSERT_EQUAL((int)fakeRadio().calls.size(), (int)FrequencyManager::scanWakeUps());
+    // The report shows the message the scan ended with, including the one that replaces
+    // the original when restoring the tuning also fails.
+    char lastScan[96];
+    FrequencyManager::describeLastScan(lastScan, sizeof(lastScan));
+    TEST_ASSERT_EQUAL_STRING(g_scanMessages.back().c_str(), lastScan);
+    const char *restoreFault = "Radio fault while restoring tuning (";
+    TEST_ASSERT_EQUAL_STRING_LEN(restoreFault, lastScan, strlen(restoreFault));
     // Unlike a Stop, a radio that cannot retune is a fault the user has to see.
     TEST_ASSERT_EQUAL_STRING("Error", g_scanStates.back().c_str());
+}
+
+// A scan that found nothing, or was stopped, ends by retuning to the saved calibration.
+// When that retune fails the radio is at fault whatever the scan found, so it must show
+// Error rather than Idle.
+void test_freq_scan_reports_a_radio_fault_when_restoring_the_tuning_fails(void)
+{
+    const bool stops[] = {false, true};
+    for (bool stop : stops)
+    {
+        frequencyManagerSetUp();
+        beginManager();
+        FrequencyManager::saveFrequencyOffset(0.012f);
+        fakeRadio().carrierFrequency = 0.0f; // Meter never answers
+        // The sweep stays within 5 kHz of the base, so only the retune to the saved
+        // calibration lands here.
+        fakeRadio().onInit = [](float freq)
+        {
+            if (fabsf(freq - (BASE_FREQ + 0.012f)) < 0.0005f) fakeRadio().initSucceeds = false;
+        };
+
+        FrequencyManager::beginDeepFrequencyScan(0.005f, 0.0025f, recordScanStatus);
+        if (stop)
+        {
+            FrequencyManager::loopScan();
+            FrequencyManager::requestScanCancel();
+        }
+        while (FrequencyManager::isScanInProgress()) FrequencyManager::loopScan();
+
+        const char *context = stop ? "stopped scan" : "scan that found nothing";
+        TEST_ASSERT_TRUE_MESSAGE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Aborted,
+                                 context);
+        TEST_ASSERT_EQUAL_STRING_MESSAGE("Error", g_scanStates.back().c_str(), context);
+        const char *restoreFault = "Radio fault while restoring tuning (";
+        TEST_ASSERT_EQUAL_STRING_LEN_MESSAGE(restoreFault, g_scanMessages.back().c_str(), strlen(restoreFault),
+                                             context);
+    }
 }
 
 // ---------------------------------------------------------------------------

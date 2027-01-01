@@ -207,14 +207,18 @@ bool radian_reply_is_from_meter(const uint8_t *decoded_buffer, size_t size,
                                 uint8_t meter_year, uint32_t meter_serial)
 {
     constexpr RadianField CONTROL = radian_40_field(Radian40Field::Control);
+
+    return radian_frame_is_from_meter(decoded_buffer, size, meter_year, meter_serial) &&
+           decoded_buffer[CONTROL.offset] == RADIAN_CONTROL_DATA;
+}
+
+bool radian_frame_is_from_meter(const uint8_t *decoded_buffer, size_t size,
+                                uint8_t meter_year, uint32_t meter_serial)
+{
     constexpr RadianField READER = radian_40_field(Radian40Field::ReaderAddress);
     constexpr RadianField METER = radian_40_field(Radian40Field::MeterAddress);
 
     if (decoded_buffer == NULL || size < radian_field_end(METER))
-    {
-        return false;
-    }
-    if (decoded_buffer[CONTROL.offset] != RADIAN_CONTROL_DATA)
     {
         return false;
     }
@@ -233,6 +237,35 @@ bool radian_reply_is_from_meter(const uint8_t *decoded_buffer, size_t size,
            meter[3] == (uint8_t)(meter_serial >> 16) &&
            meter[4] == (uint8_t)(meter_serial >> 8) &&
            meter[5] == (uint8_t)meter_serial;
+}
+
+RadianReplyKind radian_reply_kind(const uint8_t *decoded_buffer, size_t size)
+{
+    constexpr RadianField CONTROL = radian_40_field(Radian40Field::Control);
+
+    if (decoded_buffer == NULL || size < RADIAN_PAYLOAD_OFFSET + 2)
+    {
+        return RadianReplyKind::Invalid;
+    }
+    const size_t length = decoded_buffer[0];
+    const uint8_t control = decoded_buffer[CONTROL.offset];
+    if (length > size)
+    {
+        return RadianReplyKind::Invalid;
+    }
+    if (control == RADIAN_CONTROL_ACK && length == RADIAN_PAYLOAD_OFFSET + 2)
+    {
+        return RadianReplyKind::Ack;
+    }
+    if (control == RADIAN_CONTROL_DATA && length == RADIAN_PAYLOAD_OFFSET + 3)
+    {
+        return RadianReplyKind::Error;
+    }
+    if (control == RADIAN_CONTROL_DATA && length > RADIAN_PAYLOAD_OFFSET + 3)
+    {
+        return RadianReplyKind::Data;
+    }
+    return RadianReplyKind::Invalid;
 }
 
 bool radian_pulse_weight_exponent(uint8_t code, int8_t *exponent)
@@ -326,6 +359,48 @@ bool radian_reading_within_history_bounds(uint32_t volume, const uint32_t *histo
     return true;
 }
 
+// Meter ID (6.4): reverse the @p n bytes, read NUL as a space and trim. A byte
+// above 0x7F makes it invalid; so does 0x7F or a control character other than
+// NUL, which a text entity cannot show. @p out holds n + 1 bytes and is left
+// empty when the ID is invalid.
+static void decode_meter_id(const uint8_t *id_bytes, size_t n, char *out)
+{
+    char id[17]; // the extended meter ID (block 2) is the longest
+    out[0] = '\0';
+    if (n > sizeof(id))
+    {
+        return;
+    }
+    for (size_t i = 0; i < n; i++)
+    {
+        const uint8_t c = id_bytes[n - 1 - i];
+        if (c == 0x00)
+        {
+            id[i] = ' ';
+        }
+        else if (c < 0x20 || c > 0x7E)
+        {
+            return;
+        }
+        else
+        {
+            id[i] = (char)c;
+        }
+    }
+    size_t first = 0;
+    size_t end = n;
+    while (first < end && id[first] == ' ')
+    {
+        first++;
+    }
+    while (end > first && id[end - 1] == ' ')
+    {
+        end--;
+    }
+    memcpy(out, id + first, end - first);
+    out[end - first] = '\0';
+}
+
 bool radian_parse_reply_status(const uint8_t *decoded_buffer, size_t size, struct radian_reply_status *out)
 {
     constexpr RadianField LEAK_THRESHOLD = radian_40_field(Radian40Field::LeakThreshold);
@@ -346,8 +421,8 @@ bool radian_parse_reply_status(const uint8_t *decoded_buffer, size_t size, struc
         return false;
     }
 
-    // The receiver always captures the full 124 bytes, so a shorter reply (L = 52,
-    // no tail) is followed by its CRC and then by whatever came after it. Read
+    // A capture runs on past the frame, so a shorter reply (L = 52, no tail) is
+    // followed by its CRC and then by whatever came after it. Read
     // only up to the CRC that the length byte places (4.1, 6.1).
     const uint8_t length = decoded_buffer[0];
     if (length != 0)
@@ -366,45 +441,9 @@ bool radian_parse_reply_status(const uint8_t *decoded_buffer, size_t size, struc
     out->leak_threshold = (uint16_t)radian_read_uint(decoded_buffer, LEAK_THRESHOLD);
     out->diagnostic_word = (uint16_t)radian_read_uint(decoded_buffer, DIAGNOSTIC);
 
-    // Meter ID (6.4): reverse the bytes, read NUL as a space and trim. A byte
-    // above 0x7F makes it invalid; so does 0x7F or a control character other
-    // than NUL, which a text entity cannot show.
     if (size >= radian_field_end(METER_ID))
     {
-        char id[sizeof(out->meter_id)];
-        bool valid = true;
-        for (size_t i = 0; i < METER_ID.size; i++)
-        {
-            const uint8_t c = decoded_buffer[METER_ID.offset + METER_ID.size - 1 - i];
-            if (c == 0x00)
-            {
-                id[i] = ' ';
-            }
-            else if (c < 0x20 || c > 0x7E)
-            {
-                valid = false;
-                break;
-            }
-            else
-            {
-                id[i] = (char)c;
-            }
-        }
-        if (valid)
-        {
-            size_t first = 0;
-            size_t end = METER_ID.size;
-            while (first < end && id[first] == ' ')
-            {
-                first++;
-            }
-            while (end > first && id[end - 1] == ' ')
-            {
-                end--;
-            }
-            memcpy(out->meter_id, id + first, end - first);
-            out->meter_id[end - first] = '\0';
-        }
+        decode_meter_id(decoded_buffer + METER_ID.offset, METER_ID.size, out->meter_id);
     }
 
     // Optional tail (6.1): only the current month's leak days (the last of the
@@ -416,5 +455,171 @@ bool radian_parse_reply_status(const uint8_t *decoded_buffer, size_t size, struc
         out->backflow_index = radian_read_uint(decoded_buffer, BACKFLOW);
         out->leak_days = (uint8_t)(radian_read_uint(decoded_buffer, LEAK_DAYS, LEAK_DAYS.count - 1) & 0x7F);
     }
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// 0x70 and 0x6A replies (#198)
+// ---------------------------------------------------------------------------
+
+namespace
+{
+    // A reply of exactly @p length bytes, all of it decoded.
+    bool reply_of_length(const uint8_t *frame, size_t size, size_t length)
+    {
+        return frame != NULL && size >= length && frame[0] == length;
+    }
+
+    uint32_t le(const uint8_t *p, size_t n)
+    {
+        uint32_t value = 0;
+        for (size_t i = n; i > 0; i--)
+        {
+            value = (value << 8) | p[i - 1];
+        }
+        return value;
+    }
+
+    void wake_profile(const uint8_t *p, struct radian_wake_profile *out)
+    {
+        out->opening_hour = p[0];
+        out->closing_hour = p[1];
+        out->weekday_mask = (uint8_t)(p[2] & 0x7F); // bit 7 unused
+    }
+}
+
+void radian_decode_packed_clock(const uint8_t *p, struct radian_packed_clock *out)
+{
+    const uint32_t word = le(p, 4);
+    out->second = (uint8_t)(word & 0x3F);
+    out->minute = (uint8_t)((word >> 6) & 0x3F);
+    out->hour = (uint8_t)((word >> 12) & 0x1F);
+    out->day = (uint8_t)((word >> 17) & 0x1F);
+    out->weekday = (uint8_t)((word >> 22) & 0x07);
+    out->month = (uint8_t)((word >> 25) & 0x0F);
+    out->year = p[4];
+}
+
+void radian_decode_fdr_settings(const uint8_t *p, struct radian_fdr_settings *out)
+{
+    out->start_hour = p[0];
+    out->start_day = (uint8_t)(p[1] & 0x1F);
+    out->period = (uint8_t)((p[1] >> 5) & 0x03);
+    out->turn_factor = (uint8_t)(p[2] & 0x0F);
+    out->resolution = (uint8_t)(p[2] >> 4);
+}
+
+bool radian_parse_wake_profile_reply(const uint8_t *frame, size_t size, struct radian_wake_profile_reply *out)
+{
+    if (out == NULL)
+    {
+        return false;
+    }
+    memset(out, 0, sizeof(*out));
+    if (!reply_of_length(frame, size, RADIAN_WAKE_PROFILE_REPLY_LEN))
+    {
+        return false;
+    }
+    out->status = frame[RADIAN_PAYLOAD_OFFSET];
+    wake_profile(frame + 17, &out->wake);
+    return true;
+}
+
+bool radian_parse_current_flow_reply(const uint8_t *frame, size_t size, struct radian_current_flow_reply *out)
+{
+    if (out == NULL)
+    {
+        return false;
+    }
+    memset(out, 0, sizeof(*out));
+    if (!reply_of_length(frame, size, RADIAN_CURRENT_FLOW_REPLY_LEN))
+    {
+        return false;
+    }
+    out->status = frame[RADIAN_PAYLOAD_OFFSET];
+    out->current_flow = le(frame + 17, 4);
+    return true;
+}
+
+bool radian_parse_frame1(const uint8_t *frame, size_t size, struct radian_frame1 *out)
+{
+    if (out == NULL)
+    {
+        return false;
+    }
+    memset(out, 0, sizeof(*out));
+    if (!reply_of_length(frame, size, RADIAN_FRAME1_LEN))
+    {
+        return false;
+    }
+    out->status = frame[RADIAN_PAYLOAD_OFFSET];
+    out->index = le(frame + 17, 4);
+    radian_decode_packed_clock(frame + 21, &out->clock);
+    wake_profile(frame + 26, &out->wake);
+    out->group = frame[29];
+    out->medium = frame[30];
+    out->pulse_value = frame[31];
+    out->battery_left = frame[32];
+    out->leak_threshold = (uint16_t)le(frame + 33, 2);
+    radian_decode_fdr_settings(frame + 35, &out->fdr_settings);
+    out->alarms = le(frame + 38, 3);
+    decode_meter_id(frame + 41, RADIAN_FRAME_METER_ID_LEN, out->meter_id);
+    out->reads_counter = frame[53];
+    out->config_counter = frame[54];
+    out->backflow_index = le(frame + 55, 4);
+    out->backflow_flags = (uint16_t)le(frame + 59, 2);
+    memcpy(out->leak_days, frame + 61, sizeof(out->leak_days));
+    out->fdr_global_index = le(frame + 75, 4);
+    memcpy(out->fdr, frame + 79, sizeof(out->fdr));
+    return true;
+}
+
+bool radian_parse_frame7(const uint8_t *frame, size_t size, struct radian_frame7 *out)
+{
+    if (out == NULL)
+    {
+        return false;
+    }
+    memset(out, 0, sizeof(*out));
+    if (!reply_of_length(frame, size, RADIAN_FRAME7_LEN) && !reply_of_length(frame, size, RADIAN_FRAME7_LEN_REPORTED))
+    {
+        return false;
+    }
+    out->length = frame[0];
+    out->status = frame[RADIAN_PAYLOAD_OFFSET];
+    out->index = le(frame + 17, 4);
+    out->medium = frame[21];
+    out->pulse_value = frame[22];
+    radian_decode_fdr_settings(frame + 23, &out->fdr_settings);
+    out->alarms = le(frame + 26, 3);
+    out->backflow_index = le(frame + 29, 4);
+    out->backflow_flags = (uint16_t)le(frame + 33, 2);
+    out->fdr_global_index = le(frame + 35, 4);
+    memcpy(out->fdr, frame + 39, sizeof(out->fdr));
+    memcpy(out->water_flags, frame + 127, sizeof(out->water_flags));
+    return true;
+}
+
+bool radian_parse_frame8(const uint8_t *frame, size_t size, struct radian_frame8 *out)
+{
+    if (out == NULL)
+    {
+        return false;
+    }
+    memset(out, 0, sizeof(*out));
+    if (!reply_of_length(frame, size, RADIAN_FRAME8_LEN))
+    {
+        return false;
+    }
+    out->status = frame[RADIAN_PAYLOAD_OFFSET];
+    out->group = frame[17];
+    out->battery_left = frame[18];
+    out->leak_threshold = (uint16_t)le(frame + 19, 2);
+    out->reads_counter = frame[21];
+    out->config_counter = frame[22];
+    memcpy(out->leak_days, frame + 23, sizeof(out->leak_days));
+    memcpy(out->fdr, frame + 37, sizeof(out->fdr));
+    out->time_of_use_index = le(frame + 129, 4);
+    out->billing_index = le(frame + 133, 4);
     return true;
 }

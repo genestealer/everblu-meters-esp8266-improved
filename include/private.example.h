@@ -82,7 +82,7 @@
 
 // GDO2 is required. If you cannot wire it, comment out the GDO2 line above
 // and uncomment the line below instead. The firmware will not compile with
-// neither. Background: docs/GDO2_FIFO_MANAGEMENT.md
+// neither. Details: the GDO2 section of docs/HARDWARE.md
 // #define DISABLE_GDO2_FIFO_MANAGEMENT
 
 // ============================================================================
@@ -145,6 +145,14 @@
 //              entities appear in Home Assistant on their own
 // 0:           raw MQTT topics only
 #define ENABLE_HA_DISCOVERY 1
+
+// Enable the manual read-only wake profile, raw flow, FDR and frame 1 commands.
+// No optional requests are sent at boot or on the reading schedule.
+// Costs about 1.2 KB of RAM on an ESP8266.
+// Wrapped in #ifndef so CI can build it with -DENABLE_OPTIONAL_READS=1.
+#ifndef ENABLE_OPTIONAL_READS
+#define ENABLE_OPTIONAL_READS 0
+#endif
 
 // Meter number prefix in entity IDs
 // 1 (default): include the meter serial (e.g. "123456_everblu_meter_value").
@@ -218,7 +226,10 @@
 // Radio protocol debug output
 // 1 = enable verbose CC1101 / RADIAN logging and hex dumps
 // 0 = disable (default)
+// Wrapped in #ifndef so the native_cc1101_debug tests can set it to 1.
+#ifndef DEBUG_CC1101
 #define DEBUG_CC1101 0
+#endif
 
 // Front-end RX input attenuation (dB)
 // Use this only if the device has to sit very close to the meter (under 0.5 m)

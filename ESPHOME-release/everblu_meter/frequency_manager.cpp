@@ -261,6 +261,8 @@ void FrequencyManager::advanceOutward()
 
 bool FrequencyManager::isScanInProgress() { return s_scan.phase != ScanPhase::Idle; }
 FrequencyManager::ScanOutcome FrequencyManager::lastScanOutcome() { return s_lastScanOutcome; }
+uint16_t FrequencyManager::scanWakeUps() { return s_scan.wakeUps; }
+void FrequencyManager::describeLastScan(char *buffer, size_t size) { describeLastScan(*s_calibration, buffer, size); }
 void FrequencyManager::requestScanCancel() { s_scanCancelRequested = true; }
 
 // Single exit point for the scan. Anything other than a verified result puts the
@@ -284,9 +286,38 @@ void FrequencyManager::finishScan(ScanOutcome outcome, const char *message)
     s_scan.phase = ScanPhase::Idle;
     s_scanCancelRequested = false;
     s_lastScanOutcome = outcome;
-    LOG_I("everblu_meter", "%s: %s, tuning %.6f MHz", s_calibration->storageKey, message, getTunedFrequency());
+    s_calibration->lastScanResult = message;
+    s_calibration->lastScanWakeUps = s_scan.wakeUps;
+    char result[96];
+    formatScanResult(result, sizeof(result), message, s_scan.wakeUps);
+    LOG_I("everblu_meter", "%s: %s, tuning %.6f MHz", s_calibration->storageKey, result, getTunedFrequency());
     if (s_scan.statusCallback)
-        s_scan.statusCallback(radioFault ? "Error" : "Idle", message);
+        s_scan.statusCallback(radioFault ? "Error" : "Idle", result);
+}
+
+// Shared by the scan result and the Diagnostic Report, so the two always read the same.
+void FrequencyManager::formatScanResult(char *buffer, size_t size, const char *message, uint16_t wakeUps)
+{
+    // A plain format string would sit in RAM on ESP8266.
+#if defined(ESP8266)
+    snprintf_P(buffer, size, PSTR("%s (%u wake-up%s sent)"), message, (unsigned)wakeUps, wakeUps == 1 ? "" : "s");
+#else
+    snprintf(buffer, size, "%s (%u wake-up%s sent)", message, (unsigned)wakeUps, wakeUps == 1 ? "" : "s");
+#endif
+}
+
+void FrequencyManager::describeLastScan(const Calibration &calibration, char *buffer, size_t size)
+{
+    if (calibration.lastScanResult != nullptr)
+    {
+        formatScanResult(buffer, size, calibration.lastScanResult, calibration.lastScanWakeUps);
+        return;
+    }
+#if defined(ESP8266)
+    snprintf_P(buffer, size, PSTR("none since start-up"));
+#else
+    snprintf(buffer, size, "none since start-up");
+#endif
 }
 
 // One radio transaction. A failed retune is a hardware fault rather than an RF miss,
@@ -300,6 +331,9 @@ bool FrequencyManager::readAt(float frequency, tmeter_data &data)
     }
     delay(50);
     data = s_meterReadCallback();
+    // A refused or unattempted request never reached the meter, so it woke nothing.
+    if (data.failure != ReadFailure::SendRefused && data.failure != ReadFailure::NotAttempted)
+        s_scan.wakeUps++;
     LOG_I("everblu_meter", "Scan %.6f MHz: reads=%d RSSI=%d FREQEST=%d", frequency,
           data.reads_counter, data.rssi_dbm, data.freqest);
     return true;
@@ -378,7 +412,7 @@ void FrequencyManager::stepAcquire()
     }
 }
 
-// Stage 2: sample a short window either side of the first response and keep the best.
+// Stage 2: sample a short window around the first response, then repeat selected samples.
 //
 // Mapping the edges of the response band was tried and does not work. The meter decodes
 // over a band far wider than a scan can usefully resolve, and a missed reply usually
@@ -390,20 +424,66 @@ void FrequencyManager::stepRefine()
 {
     if (s_scan.current > s_scan.refineEnd)
     {
-        if (s_scan.bestQuality.successes == 0 && !resumeAcquisition())
-            finishScan(ScanOutcome::NotFound, "Refinement failed - restoring tuning");
-        else if (s_scan.bestQuality.successes > 0)
+        if (s_scan.repeatCount == 0)
         {
-            s_scan.phase = ScanPhase::VerifyCandidate;
-            reportPhase("Verifying candidate");
+            if (!resumeAcquisition())
+                finishScan(ScanOutcome::NotFound, "Refinement failed - restoring tuning");
+            return;
         }
+        bool includesLast = false;
+        for (int i = 0; i < s_scan.repeatCount; i++)
+            includesLast |= s_scan.repeatCandidates[i].word == s_scan.lastRefinement.word;
+        // A meter may stop answering after a backwards jump, so retain its last answer (#179).
+        if (!includesLast)
+            s_scan.repeatCandidates[s_scan.repeatCount - 1] = s_scan.lastRefinement;
+        // Walk upward again so tied candidates end near the last frequency heard (#179).
+        for (int i = 0; i < s_scan.repeatCount; i++)
+        {
+            for (int j = i + 1; j < s_scan.repeatCount; j++)
+            {
+                if (s_scan.repeatCandidates[j].word < s_scan.repeatCandidates[i].word)
+                {
+                    RefinementCandidate candidate = s_scan.repeatCandidates[i];
+                    s_scan.repeatCandidates[i] = s_scan.repeatCandidates[j];
+                    s_scan.repeatCandidates[j] = candidate;
+                }
+            }
+        }
+        s_scan.repeatIndex = 0;
+        s_scan.current = s_scan.repeatCandidates[0].word;
+        s_scan.phase = ScanPhase::RepeatCandidates;
+        reportPhase("Repeating refinement candidates");
         return;
     }
     tmeter_data data{};
     if (!readAt(s_scan.current * CC1101_MIN_STEP_MHZ, data)) return;
+    if (data.failure == ReadFailure::None)
+    {
+        const int error = abs((int)data.freqest);
+        s_scan.lastRefinement.word = s_scan.current;
+        s_scan.lastRefinement.error = error;
+        int position = 0;
+        while (position < s_scan.repeatCount && s_scan.repeatCandidates[position].error < error) position++;
+        if (position < REFINE_REPEATS)
+        {
+            int last = s_scan.repeatCount < REFINE_REPEATS ? s_scan.repeatCount++ : REFINE_REPEATS - 1;
+            for (int i = last; i > position; i--)
+                s_scan.repeatCandidates[i] = s_scan.repeatCandidates[i - 1];
+            s_scan.repeatCandidates[position].word = s_scan.current;
+            s_scan.repeatCandidates[position].error = error;
+        }
+    }
+    s_scan.current += MAP_STEP;
+}
+
+void FrequencyManager::stepRepeatCandidates()
+{
+    tmeter_data data{};
+    if (!readAt(s_scan.current * CC1101_MIN_STEP_MHZ, data)) return;
+    s_scan.sample.attempts = 1;
+    s_scan.sample.successes = 1;
+    s_scan.sample.error = s_scan.repeatCandidates[s_scan.repeatIndex].error;
     record(s_scan.sample, data);
-    if (s_scan.sample.attempts < REFINE_READS) return;
-    // Refinement walks upward, so a later tie is nearer where the meter last answered (#179).
     bool tied = s_scan.sample.successes == s_scan.bestQuality.successes && s_scan.sample.error == s_scan.bestQuality.error;
     if (better(s_scan.sample, s_scan.bestQuality) || (s_scan.sample.successes > 0 && tied))
     {
@@ -411,7 +491,14 @@ void FrequencyManager::stepRefine()
         s_scan.bestQuality = s_scan.sample;
     }
     s_scan.sample = Quality{};
-    s_scan.current += MAP_STEP;
+    s_scan.repeatIndex++;
+    if (s_scan.repeatIndex < s_scan.repeatCount)
+        s_scan.current = s_scan.repeatCandidates[s_scan.repeatIndex].word;
+    else
+    {
+        s_scan.phase = ScanPhase::VerifyCandidate;
+        reportPhase("Verifying candidate");
+    }
 }
 
 // A response that refinement cannot reproduce was a false start: one decode says very
@@ -426,6 +513,8 @@ bool FrequencyManager::resumeAcquisition()
     s_scan.sample = Quality{};
     s_scan.bestQuality = Quality{};
     s_scan.candidateQuality = Quality{};
+    s_scan.repeatCount = 0;
+    s_scan.repeatIndex = 0;
     s_scan.phase = ScanPhase::Acquire;
     reportPhase("Resuming acquisition");
     return true;
@@ -449,6 +538,13 @@ void FrequencyManager::stepVerify()
     {
         if (quality.successes < 2)
         {
+            if (s_scan.best != s_scan.lastRefinement.word)
+            {
+                s_scan.best = s_scan.lastRefinement.word;
+                s_scan.candidateQuality = Quality{};
+                reportPhase("Verifying last refinement answer");
+                return;
+            }
             if (!resumeAcquisition())
                 finishScan(ScanOutcome::NotFound, "Candidate verification failed - restoring tuning");
             return;
@@ -480,6 +576,7 @@ void FrequencyManager::loopScan()
     {
     case ScanPhase::Acquire: stepAcquire(); break;
     case ScanPhase::Refine: stepRefine(); break;
+    case ScanPhase::RepeatCandidates: stepRepeatCandidates(); break;
     case ScanPhase::VerifyCandidate:
     case ScanPhase::VerifyStored: stepVerify(); break;
     case ScanPhase::Finalise:

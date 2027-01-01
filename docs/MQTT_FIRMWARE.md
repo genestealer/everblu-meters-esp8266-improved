@@ -81,7 +81,7 @@ Readings are scheduled (10:00 UTC, Monday to Friday, by default), so you do not 
 
 A successful read fills in the volume, battery, counter and signal sensors. If an attempt fails, the device tries again after 5 seconds, up to `MAX_RETRIES` attempts (default 5). After that it enters a one-hour cooldown: a scheduled read that falls inside the cooldown is taken when it ends, and **Request Reading Now** ignores the cooldown. See [troubleshooting](TROUBLESHOOTING.md) if reads keep failing.
 
-The CC1101 has a 270 kHz receive bandwidth and ±67.7 kHz of automatic frequency-offset compensation, so it usually locks on at the default 433.82 MHz without a scan. Run a **Frequency Scan** only if reads keep failing with a good signal. See [frequency](#frequency).
+The CC1101 corrects small frequency errors by itself during each reading, about 14.5 kHz either way. The filter it listens through is 58 kHz wide. Run a **Frequency Scan** only if reads keep failing with a good signal. See [frequency](#frequency).
 
 ## 4. Later updates over Wi-Fi (OTA)
 
@@ -117,6 +117,7 @@ To make the MQTT build behave like ESPHome, set `AUTO_ALIGN_USE_MIDPOINT 1` and 
 | `SECRET_MQTT_USERNAME` / `PASSWORD` | -                 | required   | Broker login. Set both to `NULL` (no quotation marks) if your broker has no login.                                                                                |
 | `ENABLE_MQTT_DEBUGGING`             | `0`               | `0`        | `1` logs MQTT client activity.                                                                                                                                    |
 | `ENABLE_HA_DISCOVERY`               | `1`               | `1`        | `0` stops publishing `homeassistant/...` discovery topics. Data and command topics still work. Retained discovery topics stay on the broker until you clear them. |
+| `ENABLE_OPTIONAL_READS`             | `0`               | `0`        | `1` adds the [optional read-only commands](MQTT_TOPICS.md#optional-read-only-commands). Upgrades leave scheduled reads unchanged and do not require this setting. Costs about 1.2 KB of RAM on an ESP8266. |
 | `ENABLE_METER_PREFIX_IN_ENTITY_IDS` | `1`               | `1`        | `0` drops the serial from topics and entity IDs. Single-meter setups only. See [METER_PREFIX_CONFIGURATION.md](METER_PREFIX_CONFIGURATION.md).                    |
 | `WIFI_SERIAL_MONITOR_ENABLED`       | `0`               | `0`        | `1` serves the log over Telnet on port 23. See [WIFI_SERIAL_MONITOR.md](WIFI_SERIAL_MONITOR.md).                                                                  |
 

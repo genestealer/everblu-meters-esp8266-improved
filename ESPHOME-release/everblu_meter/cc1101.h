@@ -13,6 +13,8 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
+
+#include "radian_request.h"
 #ifdef USE_ESPHOME
 /**
  * @brief Configure CC1101 to use ESPHome SPI device
@@ -234,6 +236,7 @@ typedef struct
   const char *gdo0_pin_text;      /**< GDO0 pin description; NULL to derive one. */
   const char *gdo2_pin_text;      /**< GDO2 pin description; NULL to derive one. */
   bool meter_initialised;         /**< Whether the meter reader finished setting up. */
+  const char *last_scan_text;     /**< This meter's last frequency scan result (#249); NULL prints "unknown". */
 } cc1101_report_context_t;
 
 /**
@@ -455,6 +458,33 @@ struct tmeter_data get_meter_data(void);
  */
 struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_serial);
 
+/// Outcome of cc1101_read_request().
+struct radian_read_result
+{
+    ReadFailure failure; // None: the frame passed in holds the meter's checked data reply
+    uint8_t length;      // its length byte, when failure is None
+    bool error_reply;    // the meter refused the request with a one-byte error code (protocol 5.5)
+    uint8_t error_code;
+    int8_t freqest;      // FREQEST at frame sync, as tmeter_data::freqest
+    uint8_t rssi;
+    int rssi_dbm;
+    uint8_t lqi;
+};
+
+/**
+ * @brief Send one read request other than the 0x40 reading and take its reply
+ *
+ * The same exchange as get_meter_data_for_meter(): the wake-up, the request
+ * (checked by the send allow-list first), the acknowledgement and the data
+ * frame, captured to its own length up to radian_request_longest_reply(). A
+ * data reply from the meter that was asked is copied into @p frame; the caller
+ * parses it (radian_parser.h). The optional reads use this in both builds.
+ *
+ * @param frame      Gets the checked frame, length byte first.
+ * @param frame_size Size of @p frame: 139 bytes holds any reply.
+ */
+struct radian_read_result cc1101_read_request(uint8_t meter_year, uint32_t meter_serial, RadianRequest request,
+                                              uint8_t *frame, size_t frame_size);
 /**
  * @brief Convert a raw CC1101 RSSI register byte to dBm (datasheet §17.3)
  *

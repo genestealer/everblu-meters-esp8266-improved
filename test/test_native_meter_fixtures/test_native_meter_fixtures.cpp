@@ -1256,6 +1256,39 @@ void test_backflow_and_leak_days_come_from_the_tail(void);
 void test_reply_status_stops_at_the_length_byte(void);
 void test_reply_status_of_short_frames(void);
 void test_reply_status_of_noise_stays_in_range(void);
+void test_capture_keeps_the_full_reply_and_the_ack_as_before(void);
+void test_capture_follows_other_lengths_up_to_the_longest(void);
+void test_peek_reads_the_length_byte_of_every_capture(void);
+void test_peek_waits_for_a_whole_first_byte(void);
+void test_decode_to_end_counts_a_last_byte_held_at_mark(void);
+void test_decode_to_end_needs_both_stop_bits(void);
+void test_decode_to_end_closes_only_a_run_of_mark(void);
+void test_decode_to_end_matches_the_plain_decode_on_every_capture(void);
+void test_reply_kind_follows_length_and_control(void);
+void test_reply_kind_of_every_valid_capture_is_data(void);
+void test_ack_addresses_are_checked_like_a_reply(void);
+void test_requests_match_the_protocol_byte_for_byte(void);
+void test_requests_know_their_longest_reply(void);
+void test_unknown_request_builds_nothing(void);
+void test_every_request_line_codes_to_an_allowed_buffer(void);
+void test_master_request_is_the_read40_request(void);
+void test_longer_requests_need_more_than_the_room_left_for_0x40(void);
+void test_send_guard_allows_each_listed_request(void);
+void test_send_guard_allows_each_command_only_in_its_own_form(void);
+void test_send_guard_allows_only_frames_1_7_and_8(void);
+void test_send_guard_allows_only_blocks_3_and_36_one_at_a_time(void);
+void test_send_guard_refuses_a_non_zero_time_or_access_byte(void);
+void test_send_guard_refuses_any_change_to_a_listed_request(void);
+void test_send_guard_refuses_other_lengths_of_every_request(void);
+void test_send_guard_refuses_any_bit_flip_on_air_of_every_request(void);
+void test_wake_profile_reply_fields(void);
+void test_current_flow_reply_fields(void);
+void test_frame1_fields(void);
+void test_frame7_fields_at_both_lengths(void);
+void test_frame8_fields(void);
+void test_reply_parsers_need_the_exact_length(void);
+void test_frame1_meter_id_follows_the_meter_id_rules(void);
+void test_pr165_synthetic_frames_parse_as_their_readme_says(void);
 
 int main(int argc, char **argv)
 {
@@ -1347,5 +1380,44 @@ int main(int argc, char **argv)
     RUN_TEST(test_reply_status_stops_at_the_length_byte);
     RUN_TEST(test_reply_status_of_short_frames);
     RUN_TEST(test_reply_status_of_noise_stays_in_range);
+
+    // Replies of any length (test_reply_length.cpp)
+    RUN_TEST(test_capture_keeps_the_full_reply_and_the_ack_as_before);
+    RUN_TEST(test_capture_follows_other_lengths_up_to_the_longest);
+    RUN_TEST(test_peek_reads_the_length_byte_of_every_capture);
+    RUN_TEST(test_peek_waits_for_a_whole_first_byte);
+    RUN_TEST(test_decode_to_end_counts_a_last_byte_held_at_mark);
+    RUN_TEST(test_decode_to_end_needs_both_stop_bits);
+    RUN_TEST(test_decode_to_end_closes_only_a_run_of_mark);
+    RUN_TEST(test_decode_to_end_matches_the_plain_decode_on_every_capture);
+    RUN_TEST(test_reply_kind_follows_length_and_control);
+    RUN_TEST(test_reply_kind_of_every_valid_capture_is_data);
+    RUN_TEST(test_ack_addresses_are_checked_like_a_reply);
+
+    // Read requests and the allow-list (test_requests.cpp, test_send_guard.cpp)
+    RUN_TEST(test_requests_match_the_protocol_byte_for_byte);
+    RUN_TEST(test_requests_know_their_longest_reply);
+    RUN_TEST(test_unknown_request_builds_nothing);
+    RUN_TEST(test_every_request_line_codes_to_an_allowed_buffer);
+    RUN_TEST(test_master_request_is_the_read40_request);
+    RUN_TEST(test_longer_requests_need_more_than_the_room_left_for_0x40);
+    RUN_TEST(test_send_guard_allows_each_listed_request);
+    RUN_TEST(test_send_guard_allows_each_command_only_in_its_own_form);
+    RUN_TEST(test_send_guard_allows_only_frames_1_7_and_8);
+    RUN_TEST(test_send_guard_allows_only_blocks_3_and_36_one_at_a_time);
+    RUN_TEST(test_send_guard_refuses_a_non_zero_time_or_access_byte);
+    RUN_TEST(test_send_guard_refuses_any_change_to_a_listed_request);
+    RUN_TEST(test_send_guard_refuses_other_lengths_of_every_request);
+    RUN_TEST(test_send_guard_refuses_any_bit_flip_on_air_of_every_request);
+
+    // 0x70 and 0x6A reply parsers (test_reply_frames.cpp)
+    RUN_TEST(test_wake_profile_reply_fields);
+    RUN_TEST(test_current_flow_reply_fields);
+    RUN_TEST(test_frame1_fields);
+    RUN_TEST(test_frame7_fields_at_both_lengths);
+    RUN_TEST(test_frame8_fields);
+    RUN_TEST(test_reply_parsers_need_the_exact_length);
+    RUN_TEST(test_frame1_meter_id_follows_the_meter_id_rules);
+    RUN_TEST(test_pr165_synthetic_frames_parse_as_their_readme_says);
     return UNITY_END();
 }

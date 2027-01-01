@@ -1,0 +1,4 @@
+packages:
+  multi_meter: !include test.esp8266-multi.yaml
+
+web_server:

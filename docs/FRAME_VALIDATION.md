@@ -10,7 +10,7 @@ Source: `src/core/radian_decoder.cpp`.
 
 ## 2. CRC-16/KERMIT
 
-The last two bytes of each frame are a CRC-16/KERMIT checksum (polynomial `0x8408`, initial value `0x0000`). It covers the whole frame up to the trailer, including the length byte at offset 0. A full data frame is 124 bytes, so the CRC is computed over bytes 0 to 121 and compared with bytes 122 and 123.
+The last two bytes of each frame are a CRC-16/KERMIT checksum (polynomial `0x8408`, initial value `0x0000`). It covers the whole frame up to the trailer, including the length byte at offset 0. The length byte L gives the frame's size, so the CRC is computed over bytes 0 to L - 3 and compared with bytes L - 2 and L - 1. For the 124-byte `0x40` reply that is bytes 0 to 121, compared with bytes 122 and 123.
 
 A frame whose length byte claims more bytes than were received is rejected, because its CRC trailer is missing and it cannot be checked.
 
@@ -45,8 +45,8 @@ Source: `radian_parse_primary_data()` in `src/core/radian_parser.cpp`.
 The frame carries up to 13 monthly volume snapshots. A snapshot of `0` is a month the meter did not record, for example before the module was fitted. It is skipped here and in the published history. The history block is discarded, while the current reading is kept, if:
 
 - any recorded snapshot is lower than the one before it
-- any increase between recorded months exceeds 500,000,000 litres
-- the newest recorded snapshot is more than 1,000,000 units above the current volume
+- any increase between recorded months exceeds 500,000,000 pulses
+- the newest recorded snapshot is more than 1,000,000 pulses above the current volume
 
 ## 6. Plausibility against history
 

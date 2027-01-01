@@ -1,33 +1,16 @@
-# Frequency Calibration System — Design Reference
+# Frequency calibration system: design reference
 
-*Implemented 2026-07-03. Covers the CC1101 RX bandwidth widening, two-phase scan algorithm, FREQEST adaptive tracking (since turned off, #179) and Fast-scan removal.*
-
----
-
-## 1. The problem that was being solved
-
-The EverBlu Cyble Enhanced broadcasts at a nominal **433.82 MHz** carrier (RADIAN protocol, 2-FSK, ±5.157 kHz deviation, 2.4 kbps). The firmware reads the meter by transmitting a 2-second wake-up burst and then listening for an ACK + data frame.
-
-### Why the radio couldn't lock at 433.82 MHz
-
-The CC1101 radio module on the ESP8266 contains a cheap **26 MHz ceramic resonator** as its frequency reference. This crystal is often significantly off-spec. A ~154 ppm error (67 kHz at 433 MHz) was observed on the development module — nearly 4× the CC1101's own ±40 ppm crystal specification.
-
-Before this work the CC1101 was configured with:
-
-| Register | Value | Meaning |
-|---|---|---|
-| `MDMCFG4` | `0xF6` | RX channel filter bandwidth = **58 kHz** |
-| `FOCCFG` | `0x1D` | Frequency-offset compensation (FOC) limit = **±BW/8 = ±7.25 kHz** |
-
-A 67 kHz crystal error means the meter's signal fell **entirely outside the 58 kHz receive filter** unless the local oscillator was manually walked onto it. And even if the signal happened to be near the band edge, the chip's own FOC could only self-correct ±7.25 kHz.
-
-This is why the firmware had accumulated a large amount of software frequency-scanning machinery just to hear the meter at all.
+*Covers the receive filter and the CC1101's own frequency-offset compensation, the saved offset, the deep frequency scan, FREQEST (turned off, #179) and the removal of Fast Scan.*
 
 ---
 
-## 2. Root-cause distinction
+## 1. The problem
 
-> **The meter is not the problem.** The meter broadcasts at exactly its design frequency. The reference crystal in the CC1101 radio *module* connected to the ESP is the source of the error, and it causes every frequency the CC1101 tunes to be shifted by a proportional amount.
+The EverBlu Cyble Enhanced transmits at a nominal **433.82 MHz** carrier (RADIAN protocol, 2-FSK, ±5.157 kHz deviation, 2.4 kbps). The firmware reads the meter by transmitting a 2-second wake-up burst and then listening for an ACK and a data frame.
+
+The CC1101 radio module takes its frequency reference from a cheap **26 MHz crystal**, which is often off-spec. A ~154 ppm error (67 kHz at 433 MHz) was seen on the development module: nearly 4× the CC1101's own ±40 ppm crystal specification. Every frequency the CC1101 tunes to is shifted by the same proportion.
+
+> **The meter is not the problem.** The meter transmits at its design frequency. The reference crystal in the CC1101 radio *module* connected to the ESP is the source of the error.
 
 $$\Delta f_{error} = f_{nominal} \times \frac{\text{crystal error (ppm)}}{10^6}$$
 
@@ -35,52 +18,30 @@ At 154 ppm and 433 MHz: $433 \times 0.000154 \approx 67 \text{ kHz}$.
 
 ---
 
-## 3. Fix: widen the RX filter and raise FOC_LIMIT
+## 2. Receive filter and automatic correction
 
-### Register changes in `src/core/cc1101.cpp`
+| Register | Value while listening | Meaning |
+|---|---|---|
+| `MDMCFG4` | `0xF6` (finding the frame, 2.4 kbps), then `0xF8` (reading it, 9.6 kbps with 4x oversampling) | Receive filter bandwidth **58 kHz** in both stages |
+| `FOCCFG` | `0x1E` | Frequency-offset compensation (FOC) limit **±BW/4**, about **±14.5 kHz** with the 58 kHz filter |
 
-| Register | Before | After | Effect |
-|---|---|---|---|
-| `MDMCFG4` | `0xF6` (58 kHz BW) | `0x66` (270 kHz BW) | Filter catches the signal despite crystal error |
-| `FOCCFG` | `0x1D` (±BW/8 = ±7.25 kHz) | `0x1E` (±BW/4 = ±67.7 kHz) | Chip self-corrects up to ±156 ppm automatically |
+Both receive stages in `src/core/cc1101.cpp` write `MDMCFG4` before they listen. `cc1101_configureRF_0()` sets `MDMCFG4` to `0x66` (270 kHz) at start-up, but that value never applies while a reply is received.
 
-### Why 270 kHz?
+The RADIAN signal occupies about 13 kHz (Carson's rule: 2 × (5.157 + 1.2) ≈ 12.7 kHz), so the 58 kHz filter leaves some room either side. Scan captures in [test/fixtures/scan_curves/](../test/fixtures/scan_curves/README.md) show meters decoding over bands from 36 kHz to more than 57 kHz wide. A module whose crystal error moves the meter outside that band needs a saved offset, found by a scan.
 
-BW formula: $\text{BW} = \frac{F_{xosc}}{8 \cdot (4 + \text{CHANBW\_M}) \cdot 2^{\text{CHANBW\_E}}}$
-
-`0x66` → CHANBW_E=1, CHANBW_M=2, DRATE_E=6 (data rate **unchanged**):
-
-$$\text{BW} = \frac{26{,}000}{8 \times 6 \times 2} = \mathbf{270.8 \text{ kHz}}$$
-
-### Why ±BW/4 for FOC?
-
-$$\text{FOC\_LIMIT} = \pm\frac{270.8}{4} = \pm 67.7 \text{ kHz} \approx \pm 156 \text{ ppm at 433 MHz}$$
-
-This just covers the development module's 154 ppm error. Any in-spec CC1101 (≤40 ppm → ≤17 kHz) is covered with huge margin.
-
-### Noise floor cost
-
-The RADIAN signal occupies only ~15 kHz (Carson's rule: 2 × (deviation + bit_rate/2) = 2 × (5.157 + 1.2) ≈ 12.7 kHz). Widening the filter from 58 kHz to 270 kHz adds:
-
-$$\Delta \text{noise} = 10 \log_{10}\left(\frac{270}{58}\right) \approx +6.7 \text{ dB}$$
-
-The observed link margin at normal installation distance is ~27 dB (signal −82 dBm vs. noise floor −109 dBm), so the 6.7 dB cost is well within budget.
-
-### Practical result
-
-With the 270 kHz filter and ±67.7 kHz FOC, the CC1101 **locks onto the meter at the nominal 433.82 MHz with no software scan**. Frequency scanning is now a fallback for extreme drift only.
+**History.** In July 2026 (`0ae5c4c`) the start-up value of `MDMCFG4` changed from `0xF6` to `0x66` (270 kHz) and `FOCCFG` from `0x1D` (±BW/8) to `0x1E` (±BW/4). The aim was ±67.7 kHz of automatic correction, so that the radio would lock onto the meter at 433.82 MHz with no scan. The receive stages already wrote their own 58 kHz values and still do, so the wider filter never took effect while receiving. Some code comments in `cc1101.cpp` still describe the 270 kHz plan.
 
 ---
 
-## 4. Frequency calibration system (after this work)
+## 3. Frequency calibration layers
 
 There are two layers, applied in sequence:
 
 ```
-Layer 1: stored offset (coarse, survives reboots)
-  ↓  applied at boot via cc1101_init(baseFreq + storedOffset)
+Layer 1: saved offset (coarse, survives reboots)
+  ↓  applied via cc1101_init(baseFreq + savedOffset)
 
-Layer 2: CC1101 FOC (±67.7 kHz hardware, corrects within ~1 receive frame)
+Layer 2: CC1101 FOC (about ±14.5 kHz in hardware, during each receive)
   ↓  automatic, no firmware involvement
 ```
 
@@ -90,7 +51,7 @@ read at frame sync shows -1 or 0 at any tuning, so it cannot follow drift.
 
 ### Where the offset lives
 
-The CC1101 has **no non-volatile memory**. Its FREQ registers are volatile and reprogrammed from scratch on every `cc1101_init()` call. The offset is stored by the ESP8266 firmware in **flash (emulated EEPROM)** via the `StorageAbstraction` layer. It persists across power cuts, reboots, and OTA updates.
+The CC1101 has **no non-volatile memory**. Its FREQ registers are volatile and reprogrammed from scratch on every `cc1101_init()` call. The firmware stores the offset in the ESP's **flash** through the `StorageAbstraction` layer: emulated EEPROM on ESP8266, Preferences on ESP32 and ESPHome's preferences in the ESPHome build. It persists across power cuts, reboots and OTA updates.
 
 ### FREQEST resolution
 
@@ -100,7 +61,7 @@ FREQEST is used only to rank scan candidates. It does not guarantee sub-kilohert
 
 ---
 
-## 5. Deep frequency scan (fallback)
+## 4. Deep frequency scan (fallback)
 
 Both targets use staged acquisition, a bounded local refinement and repeated
 verification. ESPHome calibration profiles are independent per meter.
@@ -114,6 +75,21 @@ verification. ESPHome calibration profiles are independent per meter.
 
 The scanner uses integer frequency words and a bounded finer acquisition fallback.
 See the [current scan policy](../ESPHOME/README.md#frequency-scans-in-multi-meter-setups).
+
+Every acquisition, refinement and verification read is a full wake-up and `0x40`
+request, so each one the meter hears advances its read counter and uses some of its
+battery. In the #230 capture sweeps, requests the meter did not answer left the counter
+unchanged. At 433.82 MHz a Deep Scan that never hears the meter sends 211 requests and
+a recovery scan 244 (33 local, then the full Deep Scan). A scan that finds the meter
+sends the acquisition steps up to the first response plus usually 15 to 18 more: up to
+12 refinement reads, three candidate reads and, when a calibration is already saved,
+three at that. If the candidate fails verification and differs from the last refinement
+answer, three more reads check that last answer before resuming acquisition. Clipped
+windows and fewer decoded samples reduce the refinement count. Each false start adds
+another refinement and the acquisition steps to the next response, plus three candidate
+reads if that refinement decoded anything. A scan gives up after the third response it
+cannot confirm. The final log line and status message give the number sent (#249). A
+subsequent confirmation reading is separate.
 
 ### Phase 1: Acquisition (coarse pass)
 
@@ -132,10 +108,13 @@ probability of an on-frequency timing miss has been established.
 
 ```
 sample four steps either side of the first response, clipped in whole steps
-read each setting twice
+read each setting once
+repeat up to three decoded settings: the last to answer and the two best remaining by absolute FREQEST
+walk the repeated settings upwards so the last answer remains close to verification (#179)
 rank successful decodes, then average absolute FREQEST
 break ties towards the latest sample, nearest where the meter last answered (#179)
 require at least two successes in three candidate verification reads
+if that fails, verify the last refinement answer if it was not already the candidate
 compare with three reads at an existing calibration before replacing it
 resume the sweep if nothing here can be reproduced, at most twice per scan
 ```
@@ -174,7 +153,7 @@ The offset is not adjusted again until the next scan.
 
 ---
 
-## 6. Fast scan removal
+## 5. Fast scan removal
 
 The old Fast Scan API was removed. Coarse acquisition now forms the first stage
 of Deep Scan, with one finer fallback so a coarse miss is not terminal.
@@ -193,7 +172,7 @@ of Deep Scan, with one finer fallback so a coarse miss is not terminal.
 
 ---
 
-## 7. AGC — known limitation (separate issue)
+## 6. AGC: known limitation (separate issue)
 
 `AGCCTRL2 = 0xC7` locks the receiver near maximum gain. At close range this saturates the front-end: RSSI reads a flat −31 dBm plateau across ~40 kHz, frames are received but every CRC fails — classic overload, not a frequency problem.
 
@@ -201,11 +180,11 @@ Tracked as [GitHub issue #109](https://github.com/genestealer/everblu-meters-esp
 
 ---
 
-## 8. Historical changes
+## 7. Historical changes
 
 | File | Change |
 |---|---|
-| `src/core/cc1101.cpp` | `MDMCFG4 0xF6→0x66` (270 kHz BW), `FOCCFG 0x1D→0x1E` (±BW/4 FOC). Shared by both builds. |
+| `src/core/cc1101.cpp` | Start-up `MDMCFG4 0xF6→0x66` (270 kHz BW), `FOCCFG 0x1D→0x1E` (±BW/4 FOC). Shared by both builds. The receive stages kept 58 kHz (section 2). |
 | `src/services/frequency_manager.cpp/.h` | Removed `performFastFrequencyScan()`. Added `scanRangeMHz`/`scanStepMHz` params to `performDeepFrequencyScan()`. Two-phase scan algorithm. Zoom step clamped to hardware minimum. |
 | `src/services/meter_reader.cpp/.h` | `performFrequencyScan(bool)` → `performFrequencyScan()`. Auto-scan-on-failure uses narrow `(0.020f, 0.001f)` call. |
 | `src/main.cpp` | Removed `performFastFrequencyScan()`, `fast_scan` MQTT handler, HA "Fast Scan" button discovery. `performDeepFrequencyScan()` parameterised. |
@@ -218,7 +197,7 @@ Tracked as [GitHub issue #109](https://github.com/genestealer/everblu-meters-esp
 
 ---
 
-## 9. Commits (develop branch)
+## 8. Commits (develop branch)
 
 | Hash | Description |
 |---|---|

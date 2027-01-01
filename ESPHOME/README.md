@@ -40,6 +40,7 @@ An ESPHome external component that reads Itron EverBlu Cyble Enhanced water and 
   - [Alarms, leak, backflow and meter details](#alarms-leak-backflow-and-meter-details)
   - [Monthly history](#monthly-history)
   - [Control buttons](#control-buttons)
+  - [Optional read-only diagnostics](#optional-read-only-diagnostics)
   - [Sensor options](#sensor-options)
 - [Several meters on one board](#several-meters-on-one-board)
   - [Frequency scans in multi-meter setups](#frequency-scans-in-multi-meter-setups)
@@ -62,8 +63,7 @@ An ESPHome external component that reads Itron EverBlu Cyble Enhanced water and 
 | [ESPHome and Home Assistant](docs/ESPHOME_HOME_ASSISTANT_INTEGRATION.md) | Templates for the meter's history, utility meters and dashboards |
 | [Upgrading](docs/UPGRADING.md) | Changes to check when you update from an older version |
 | [Troubleshooting](../docs/TROUBLESHOOTING.md) | What to do when the meter does not answer or readings look wrong |
-| [Developer guide](docs/DEVELOPER_GUIDE.md) | How the component is built, its code style and linting |
-| [Build notes](docs/ESPHOME_BUILD_NOTES.md) | How `ESPHOME-release/` is prepared from the shared source |
+| [Developer guide](docs/DEVELOPER_GUIDE.md) | How the component is built, how `ESPHOME-release/` is prepared, its code style and linting |
 
 ## Quick start
 
@@ -72,7 +72,7 @@ There are two ways to set up a meter:
 1. **With the packages** (recommended). Your device YAML keeps what the ESPHome Device Builder wrote and loads ready-made settings from this repository. [Get started with ESPHome](../docs/getting-started/esphome.md) shows each step.
 2. **With a complete YAML file** that you write and change yourself. Start from one of the [example configurations](#example-configurations).
 
-Both fetch the component from this repository's `main` branch each time ESPHome builds the firmware, at most once a day (`refresh: 1d`). To build from a local copy of the repository instead, see the [build notes](docs/ESPHOME_BUILD_NOTES.md).
+Both fetch the component from this repository's `main` branch each time ESPHome builds the firmware, at most once a day (`refresh: 1d`). To build from a local copy of the repository instead, set `type: local` and `path:` to its `ESPHOME-release` folder in `external_components:` (see [Component structure](docs/DEVELOPER_GUIDE.md#component-structure) for how that folder is made).
 
 ### The packages
 
@@ -154,12 +154,12 @@ By default the packages and the component both come from `main`, so a rebuild pi
 ```yaml
 substitutions:
   meter_code: "21-1234567-180"
-  everblu_ref: v3.8.0          # the component
+  everblu_ref: v4.0.0          # the component
 
 packages:
   everblu:
     url: https://github.com/genestealer/everblu-meters-esp8266-improved
-    ref: v3.8.0                # the package files
+    ref: v4.0.0                # the package files
     files:
       - ESPHOME/packages/esp32-devkit.yaml
       - ESPHOME/packages/water-meter.yaml
@@ -370,7 +370,7 @@ All are optional: leave one out and it is not created. The packages include most
 
 | Key | What it shows |
 | --- | --- |
-| `status` | What the component is doing: `Ready`, `Reading successful`, `Retry scheduled`, `Failed after max retries`, `Reading stopped`, `Confirming new calibration`, `Auto frequency scan after failed reads`, scan progress messages or `Error` |
+| `status` | What the component is doing: `Ready`, `Reading successful`, `Retry scheduled`, `Failed after max retries`, `Reading stopped`, `Confirming new calibration`, `Auto frequency scan after failed reads`, scan progress messages, the result of a frequency scan with the number of wake-ups it sent or `Error` |
 | `error` | The last error, or `None` after a successful reading |
 | `radio_state` | The CC1101: `Idle`, `Reading`, `Frequency Scanning` or `unavailable`. `Error` means a scan ended with a radio or storage fault |
 | `timestamp` | Time of the last successful reading |
@@ -472,7 +472,34 @@ The values are in pulses. On a meter at 1 L per pulse they are litres. It update
 | `scan_button` | Search within 20 kHz either side of this meter's saved frequency, then run a Deep Scan if nothing answers |
 | `deep_scan_button` | Search 200 kHz either side of this meter's `frequency`, then fine-tune around the first answer |
 | `reset_frequency_button` | Clear this meter's saved offset |
-| `diagnostic_report_button` | Write one block to the log with the pins, an SPI self-test, the key CC1101 settings and the GDO0 and GDO2 levels. It works even when the radio never started. Press it first when reporting a problem |
+| `diagnostic_report_button` | Write one block to the log with the pins, an SPI self-test, the key CC1101 settings, the GDO0 and GDO2 levels and this meter's last frequency scan with the number of wake-ups it sent. It works even when the radio never started. Press it first when reporting a problem |
+
+### Optional read-only diagnostics
+
+Add only the button and result keys you need to the `everblu_meter:` entry for that meter. For example:
+
+```yaml
+read_wake_profile_button:
+  name: "Read Meter Wake Profile"
+wake_profile:
+  name: "Meter Wake Profile"
+extra_read_status:
+  name: "Optional Read Status"
+```
+
+| Button key | Required result keys | What the button reads |
+| --- | --- | --- |
+| `read_wake_profile_button` | `wake_profile` | Opening and closing hours in meter time, weekday mask and weekday names. This is separate from the reader's `reading_schedule` |
+| `read_current_flow_button` | `current_flow_raw` | The raw unsigned flow value as text. Its units and scaling are not confirmed |
+| `read_full_fdr_button` | `fdr_archive` and `fdr_archive_metadata` | The full stored consumption archive and its encoding settings. See the [archive format](../docs/MQTT_TOPICS.md#full-fdr-archive) |
+| `try_frame1_button` | `frame1_reading` | One experimental `0x70` frame 1 read for a module that does not answer `0x40`. The result is separate from the normal volume and history sensors |
+
+The optional `extra_read_status` text sensor reports the last button attempt. Errors are also logged. A failed read leaves the last good result unchanged. A module may not support one of the reads or may refuse it with the access field set to zero.
+
+These buttons do not change the meter's clock, configuration or stored frequency offset. They do not run at boot or alongside scheduled reads. Use them sparingly while the meter is awake: each press costs one wake-up, or up to two for Full FDR. There are no retries or scans.
+
+Use the native API or local automations. The component never publishes these buttons over ESPHome's `mqtt:` component, because a retained command could repeat a read; their results are published as usual.
+With `web_server:` enabled, optional read buttons require ESPHome 2026.11.0 or later. Set them to `internal: true` for local automations and leave `include_internal` off.
 
 ### Sensor options
 
@@ -519,10 +546,12 @@ Deep Scan follows the same policy in ESPHome and standalone MQTT:
 1. Search ±200 kHz at nominal 10 kHz intervals: the whole range a saved offset can take.
 2. If the complete pass finds nothing, repeat once at nominal 2.5 kHz intervals.
 3. From a successful hit, sample nine settings spanning ±9.5 kHz around it at
-  approximately 2.380 kHz intervals, twice each.
+  approximately 2.380 kHz intervals, once each. Repeat up to three decoded settings:
+  the last to answer and the two best remaining by absolute FREQEST.
 4. Rank by successful decodes, then average absolute FREQEST. Break ties towards the
   latest sample. Require at least two of three confirmation reads before saving;
-  compare against three reads at an existing calibration before replacing it.
+  if confirmation fails, check the last refinement answer if it is different.
+  Compare against three reads at an existing calibration before replacing it.
 
 The scan deliberately does not map the edges of the band the meter answers over. Field
 logs show the meter decoding across a span far wider than the tuning resolution, and a
@@ -535,7 +564,10 @@ The scanner uses integer CC1101 register steps: approximately 9.918 kHz for
 coarse acquisition and 2.380 kHz for the fallback pass and refinement.
 These are tuning resolutions, not guarantees of carrier-estimation accuracy.
 Each read takes several seconds, so a scan that has to search the full range still
-takes minutes, but the cost after the first response is fixed. Stop is handled
+takes minutes. After the first answer, the scan usually sends 15 to 18 more
+`0x40` requests for refinement and verification. A failed candidate can add three
+requests to check the last refinement answer; false starts and a later confirmation
+reading add more. The meter may hear a different number. Stop is handled
 between complete radio transactions. The phase and meter identity appear in the log.
 
 `auto_scan_on_failure` uses the Scan policy at most once per failure streak, re-armed by

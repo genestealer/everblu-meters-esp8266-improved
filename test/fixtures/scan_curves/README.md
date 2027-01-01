@@ -4,7 +4,7 @@ Each CSV here records one frequency scan on a real meter: where the scan asked, 
 
 ## Making one
 
-Turn on `debug_cc1101` only if you also want raw frames; the scan steps are logged at the normal level. Run a deep scan (the **Deep Frequency Scan** button over MQTT, or `deep_scan_button` in ESPHome), or the capture sweep from the temporary `agent/freq-sweep` branch (its `CAPTURE_SWEEP.md`), which steps evenly across the band in both directions and logs what each read got. Save the log, then:
+Turn on `debug_cc1101` only if you also want raw frames; the scan steps are logged at the normal level. Run a deep scan (the **Deep Frequency Scan** button over MQTT, or `deep_scan_button` in ESPHome). The maintainer's two sweeps below came from a temporary capture-sweep build for #230, no longer kept, which stepped evenly across the band in both directions and logged what each read got. Save the log, then:
 
 ```powershell
 python scripts/extract-meter-fixture.py --input scan.log --scan-output test/fixtures/scan_curves --name-prefix <who>_<yyyy-mm-dd>_<what>

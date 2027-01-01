@@ -37,6 +37,7 @@ void test_diagnostics_park_the_radio_and_put_it_back_in_rx(void);
 void test_diagnostics_leave_an_idle_radio_idle(void);
 void test_report_states_the_configuration_it_was_given(void);
 void test_report_distinguishes_a_gas_meter_and_an_uninitialised_reader(void);
+void test_report_handles_a_missing_last_scan_in_a_supplied_context(void);
 void test_report_falls_back_to_the_pins_the_driver_is_using(void);
 void test_report_works_without_any_context(void);
 void test_cc1101_cs_overrides_the_esp32_chip_select(void);
@@ -83,6 +84,51 @@ void test_parse_meter_report_without_the_tail(void);
 void test_parse_meter_report_meter_type_is_empty_for_an_unprintable_id(void);
 void test_receive_recovers_a_radio_that_ignores_the_first_rx_strobe(void);
 void test_receive_gives_up_on_a_radio_that_never_enters_rx(void);
+void test_read_captures_a_full_reply_as_before(void);
+void test_read_stops_a_short_reply_at_its_length_byte(void);
+void test_read_parses_only_up_to_the_length_byte(void);
+void test_read_keeps_the_full_capture_for_a_length_byte_below_an_acknowledgement(void);
+void test_read_reports_a_one_byte_reply_as_no_reading(void);
+void test_read_takes_the_acknowledgement_then_the_data_frame(void);
+void test_read_listens_again_after_an_acknowledgement_in_the_data_window(void);
+void test_read_does_not_listen_again_for_a_damaged_acknowledgement(void);
+void test_read_does_not_listen_again_for_another_meters_acknowledgement(void);
+void test_read_listens_again_only_once(void);
+void test_read_follows_the_length_byte_when_the_reply_arrives_a_few_bytes_at_a_time(void);
+void test_read_keeps_looking_for_a_length_byte_behind_samples_that_do_not_decode(void);
+void test_read_keeps_the_full_capture_when_no_length_byte_decodes_in_64_bytes(void);
+void test_read_reports_a_capture_that_decodes_to_nothing_as_corrupted(void);
+void test_read_keeps_the_full_capture_for_a_length_byte_above_the_longest_reply(void);
+void test_read_keeps_the_raw_bytes_already_read_when_the_length_byte_comes_late(void);
+void test_read_rejects_a_one_byte_reply_from_another_meter(void);
+void test_read_sends_no_request_when_the_transmit_fifo_stops_draining(void);
+void test_read_request_sends_each_request_whole(void);
+void test_read_request_stops_when_the_fifo_runs_dry_between_the_parts(void);
+void test_read_request_gives_up_on_the_rest_when_the_fifo_stops_draining(void);
+void test_read_request_takes_a_139_byte_reply(void);
+void test_read_request_takes_the_pr165_synthetic_frames(void);
+void test_read_request_captures_a_block_reply_to_its_length(void);
+void test_read_request_reports_the_meters_error_code(void);
+void test_read_request_rejects_a_reply_from_another_meter(void);
+void test_read_request_rejects_an_acknowledgement_or_a_frame_too_long_for_the_buffer(void);
+void test_read_request_of_an_unknown_kind_sends_nothing(void);
+void test_read_request_reports_the_link_quality(void);
+void test_extra_read_wake_profile_keeps_meter_hours_and_weekdays(void);
+void test_extra_read_wake_profile_rejects_unknown_hours(void);
+void test_extra_read_wake_profile_rejects_opening_after_closing(void);
+void test_extra_read_labels_name_every_kind(void);
+void test_extra_read_wake_profile_can_report_no_listening_days(void);
+void test_extra_read_preserves_the_raw_flow_uint32(void);
+void test_extra_read_rejects_another_blocks_layout(void);
+void test_extra_read_reports_short_status_codes_without_returning_data(void);
+void test_extra_read_keeps_short_refusal_distinct_from_unknown_data_status(void);
+void test_extra_read_full_fdr_joins_both_frames_in_storage_order(void);
+void test_extra_read_full_fdr_does_not_send_frame8_after_refusal(void);
+void test_extra_read_full_fdr_formats_nothing_when_the_meter_is_silent(void);
+void test_extra_read_full_fdr_does_not_replace_an_archive_with_one_part(void);
+void test_extra_read_frame1_is_one_attempt_without_a_0x40_read(void);
+void test_extra_read_frame1_has_no_fallback_when_the_meter_is_silent(void);
+void test_extra_read_rejects_unknown_kind_without_transmitting(void);
 
 void setUp(void)
 {
@@ -93,7 +139,11 @@ void setUp(void)
     cc1101_set_tx_stop_bits(3);
 }
 
-void tearDown(void) {}
+void tearDown(void)
+{
+    // A test that captured the log and then failed an assertion never got to detach it.
+    NativeSerial::capture() = nullptr;
+}
 
 int main(int, char **)
 {
@@ -130,6 +180,7 @@ int main(int, char **)
     RUN_TEST(test_diagnostics_leave_an_idle_radio_idle);
     RUN_TEST(test_report_states_the_configuration_it_was_given);
     RUN_TEST(test_report_distinguishes_a_gas_meter_and_an_uninitialised_reader);
+    RUN_TEST(test_report_handles_a_missing_last_scan_in_a_supplied_context);
     RUN_TEST(test_report_falls_back_to_the_pins_the_driver_is_using);
     RUN_TEST(test_report_works_without_any_context);
     RUN_TEST(test_cc1101_cs_overrides_the_esp32_chip_select);
@@ -175,6 +226,51 @@ int main(int, char **)
     RUN_TEST(test_parse_meter_report_meter_type_is_empty_for_an_unprintable_id);
     RUN_TEST(test_receive_recovers_a_radio_that_ignores_the_first_rx_strobe);
     RUN_TEST(test_receive_gives_up_on_a_radio_that_never_enters_rx);
+    RUN_TEST(test_read_captures_a_full_reply_as_before);
+    RUN_TEST(test_read_stops_a_short_reply_at_its_length_byte);
+    RUN_TEST(test_read_parses_only_up_to_the_length_byte);
+    RUN_TEST(test_read_keeps_the_full_capture_for_a_length_byte_below_an_acknowledgement);
+    RUN_TEST(test_read_reports_a_one_byte_reply_as_no_reading);
+    RUN_TEST(test_read_takes_the_acknowledgement_then_the_data_frame);
+    RUN_TEST(test_read_listens_again_after_an_acknowledgement_in_the_data_window);
+    RUN_TEST(test_read_does_not_listen_again_for_a_damaged_acknowledgement);
+    RUN_TEST(test_read_does_not_listen_again_for_another_meters_acknowledgement);
+    RUN_TEST(test_read_listens_again_only_once);
+    RUN_TEST(test_read_follows_the_length_byte_when_the_reply_arrives_a_few_bytes_at_a_time);
+    RUN_TEST(test_read_keeps_looking_for_a_length_byte_behind_samples_that_do_not_decode);
+    RUN_TEST(test_read_keeps_the_full_capture_when_no_length_byte_decodes_in_64_bytes);
+    RUN_TEST(test_read_reports_a_capture_that_decodes_to_nothing_as_corrupted);
+    RUN_TEST(test_read_keeps_the_full_capture_for_a_length_byte_above_the_longest_reply);
+    RUN_TEST(test_read_keeps_the_raw_bytes_already_read_when_the_length_byte_comes_late);
+    RUN_TEST(test_read_rejects_a_one_byte_reply_from_another_meter);
+    RUN_TEST(test_read_sends_no_request_when_the_transmit_fifo_stops_draining);
+    RUN_TEST(test_read_request_sends_each_request_whole);
+    RUN_TEST(test_read_request_stops_when_the_fifo_runs_dry_between_the_parts);
+    RUN_TEST(test_read_request_gives_up_on_the_rest_when_the_fifo_stops_draining);
+    RUN_TEST(test_read_request_takes_a_139_byte_reply);
+    RUN_TEST(test_read_request_takes_the_pr165_synthetic_frames);
+    RUN_TEST(test_read_request_captures_a_block_reply_to_its_length);
+    RUN_TEST(test_read_request_reports_the_meters_error_code);
+    RUN_TEST(test_read_request_rejects_a_reply_from_another_meter);
+    RUN_TEST(test_read_request_rejects_an_acknowledgement_or_a_frame_too_long_for_the_buffer);
+    RUN_TEST(test_read_request_of_an_unknown_kind_sends_nothing);
+    RUN_TEST(test_read_request_reports_the_link_quality);
+    RUN_TEST(test_extra_read_wake_profile_keeps_meter_hours_and_weekdays);
+    RUN_TEST(test_extra_read_wake_profile_rejects_unknown_hours);
+    RUN_TEST(test_extra_read_wake_profile_rejects_opening_after_closing);
+    RUN_TEST(test_extra_read_labels_name_every_kind);
+    RUN_TEST(test_extra_read_wake_profile_can_report_no_listening_days);
+    RUN_TEST(test_extra_read_preserves_the_raw_flow_uint32);
+    RUN_TEST(test_extra_read_rejects_another_blocks_layout);
+    RUN_TEST(test_extra_read_reports_short_status_codes_without_returning_data);
+    RUN_TEST(test_extra_read_keeps_short_refusal_distinct_from_unknown_data_status);
+    RUN_TEST(test_extra_read_full_fdr_joins_both_frames_in_storage_order);
+    RUN_TEST(test_extra_read_full_fdr_does_not_send_frame8_after_refusal);
+    RUN_TEST(test_extra_read_full_fdr_formats_nothing_when_the_meter_is_silent);
+    RUN_TEST(test_extra_read_full_fdr_does_not_replace_an_archive_with_one_part);
+    RUN_TEST(test_extra_read_frame1_is_one_attempt_without_a_0x40_read);
+    RUN_TEST(test_extra_read_frame1_has_no_fallback_when_the_meter_is_silent);
+    RUN_TEST(test_extra_read_rejects_unknown_kind_without_transmitting);
 
     return UNITY_END();
 }

@@ -89,6 +89,8 @@ public:
         int successfulReads = 0;      // Reads accumulated toward the threshold
         float cumulativeError = 0.0f; // Accumulated FREQEST error in MHz
         char storageKey[24] = "freq_offset"; // Per-meter persistence key
+        const char *lastScanResult = nullptr; // This meter's last scan result, a string literal (#249)
+        uint16_t lastScanWakeUps = 0;         // Wake-ups that scan sent
         ~Calibration();
     };
 
@@ -243,6 +245,25 @@ public:
     static ScanOutcome lastScanOutcome();
 
     /**
+     * @brief Meter wake-ups used by the running scan, or by the last one once it ends
+     *
+     * Every scan step is a full wake-up and read. Each one the meter hears advances its
+     * read counter and uses some of its battery, so scan results report the count (#249).
+     */
+    static uint16_t scanWakeUps();
+
+    /**
+     * @brief Describe a meter's last scan for the Diagnostic Report (#249)
+     *
+     * Writes the scan result with its wake-up count, as the scan reported it when it
+     * ended, or "none since start-up".
+     */
+    static void describeLastScan(const Calibration &calibration, char *buffer, size_t size);
+
+    /** @brief The same for the active calibration (the MQTT build's only meter). */
+    static void describeLastScan(char *buffer, size_t size);
+
+    /**
      * @brief Advance the scan by one step
      *
      * Performs at most one radio transaction per call. No-op when no scan is running.
@@ -269,6 +290,7 @@ private:
         Idle,
         Acquire,
         Refine,
+        RepeatCandidates,
         VerifyCandidate,
         VerifyStored,
         Finalise
@@ -285,6 +307,14 @@ private:
         int attempts = 0;  // Reads performed
         int successes = 0; // Reads that decoded
         int error = 0;     // Sum of |FREQEST| over the successful reads
+    };
+
+    static constexpr int REFINE_REPEATS = 3; // Best decoded samples to repeat
+
+    struct RefinementCandidate
+    {
+        int32_t word = 0;
+        int16_t error = 0;
     };
 
     /**
@@ -313,11 +343,16 @@ private:
         bool finerFallback = false; // One finer acquisition pass is still available
         bool quietPrevious = false; // Saved g_echo_debug_quiet (RAII cannot span loops)
         bool acceptCandidate = false;
+        uint16_t wakeUps = 0;        // Meter reads sent so far, one wake-up each (#249)
         float previousOffset = 0.0f; // Known-good offset snapshot (quality guard, issue #104)
         Quality sample;              // Repeat reads at the frequency under test
         Quality bestQuality;         // Quality of the best candidate so far
         Quality candidateQuality;    // Verification result for the candidate
         Quality storedQuality;       // Verification result for the existing calibration
+        RefinementCandidate repeatCandidates[REFINE_REPEATS];
+        RefinementCandidate lastRefinement;
+        uint8_t repeatCount = 0;
+        uint8_t repeatIndex = 0;
     };
 
     // Fallback calibration used by begin(); multi-meter hosts supply their own.
@@ -346,7 +381,6 @@ private:
     // resolution, so refinement only has to escape a marginal corner of that band
     // rather than locate the carrier. A short window either side is enough.
     static constexpr int REFINE_SPAN = 4; // Steps each side of the first response, ~+-9.5 kHz
-    static constexpr int REFINE_READS = 2; // Reads per refinement frequency
     // Each false start costs another refinement window, so the budget is what stops a
     // meter that answers once and sleeps from restarting the sweep indefinitely.
     static constexpr int MAX_FALSE_STARTS = 2;
@@ -361,10 +395,13 @@ private:
     static bool readAt(float frequency, tmeter_data &data);
     static void record(Quality &quality, const tmeter_data &data);
     static bool better(const Quality &candidate, const Quality &previous);
+    // message must be a string literal: the meter keeps the pointer for the Diagnostic Report.
     static void finishScan(ScanOutcome outcome, const char *message);
+    static void formatScanResult(char *buffer, size_t size, const char *message, uint16_t wakeUps);
     static void stepAcquire();
     static void advanceOutward();
     static void stepRefine();
+    static void stepRepeatCandidates();
     static bool resumeAcquisition();
     static void stepVerify();
 

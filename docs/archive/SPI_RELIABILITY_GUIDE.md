@@ -1,5 +1,7 @@
 # SPI Communication Reliability Guide: CC1101 ↔ ESP8266
 
+> **Archived 1 January 2027.** Kept as a record of the issue #20 investigation; it does not describe the current code. Current guides: [HARDWARE.md](../HARDWARE.md) and [TROUBLESHOOTING.md](../TROUBLESHOOTING.md).
+
 ## Issue #20: Why Some ESP8266s Corrupt Data While Others Work Fine
 
 **Critical Discovery**: The VLA (Variable-Length Array) stack overflow bug explains the inconsistent behavior reported in [Issue #20](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/20).
@@ -443,7 +445,7 @@ After implementing fixes:
 3. **CRC Validation**: Log all CRC failures
 
    ```cpp
-   if (!validate_radian_crc(...)) {
+   if (!radian_validate_crc(...)) {
      echo_debug(1, "CRC FAIL - SPI crruption likely\n");
      // Log to MQTT for analysis
    }

@@ -76,8 +76,9 @@ static const uint8_t debug_out = (uint8_t)(DEBUG_CC1101);
 #define FALSE false
 #endif
 
-// Transmit loop limit: see cc1101_tx_loop_limit(). The request is 39 bytes with 3
-// stop bits and 36 with 2; the limit allows for the longer one.
+// Transmit loop limit: see cc1101_tx_loop_limit(). The 0x40 request is 39 bytes
+// with 3 stop bits and 36 with 2; the limit allows for the longer one. A 0x70 or
+// 0x6A request (up to 55 bytes) needs about 6 more passes, well within the spare.
 #define TX_REQUEST_MAX_BYTES 39
 #define TX_LOOP_SPARE_PASSES 81
 /*---------------------------[CC1100 - R/W offsets]------------------------------*/
@@ -309,7 +310,7 @@ void cc1101_set_rx_attenuation(int db)
 #elif defined(DISABLE_GDO2_FIFO_MANAGEMENT)
 #define GET_GDO2_PIN() (-1)
 #else
-#error "BREAKING CHANGE (v3.0.0): CC1101 GDO2 hardware-assisted FIFO management is now enabled by default. Wire CC1101 GDO2 to a free GPIO and add '#define GDO2 <pin>' to include/private.h (see the README Hardware section and docs/GDO2_FIFO_MANAGEMENT.md). To keep the legacy SPI-polling behaviour instead, add '#define DISABLE_GDO2_FIFO_MANAGEMENT' to include/private.h."
+#error "BREAKING CHANGE (v3.0.0): CC1101 GDO2 hardware-assisted FIFO management is now enabled by default. Wire CC1101 GDO2 to a free GPIO and add '#define GDO2 <pin>' to include/private.h (see the GDO2 section of docs/HARDWARE.md). To keep the legacy SPI-polling behaviour instead, add '#define DISABLE_GDO2_FIFO_MANAGEMENT' to include/private.h."
 #endif
 #endif
 
@@ -1019,6 +1020,7 @@ const char *cc1101_print_diagnostic_report(const cc1101_report_context_t *ctx)
   REPORT_APPEND("  GDO0 level: %s (expect LOW while idle), GDO2 level: %s\n", gdo0_level, gdo2_level);
   REPORT_APPEND("  GDO0 wiring self-test: %s\n", gdo0_verdict);
   REPORT_APPEND("  GDO2 fault count: %lu\n", (unsigned long) cc1101_get_gdo2_timeout_count());
+  REPORT_APPEND("  Last frequency scan: %s\n", (ctx->last_scan_text != NULL) ? ctx->last_scan_text : "unknown");
   REPORT_APPEND("  Meter reader initialised: %s\n", ctx->meter_initialised ? "yes" : "no");
   REPORT_APPEND("===== end of report =====");
 
@@ -1707,6 +1709,10 @@ uint8_t decode_4bitpbit_serial(uint8_t *rxBuffer, int l_total_byte, uint8_t *dec
    - rx_tmo_ms: Receive timeout in milliseconds
    - rxBuffer: Buffer to store received raw data
    - rxBuffer_size: Size of the receive buffer
+   - follow_length: Size the capture from the frame's own length byte, from
+     the acknowledgement's 18 bytes up to size_byte; size_byte is then the
+     longest frame expected (#198). A length outside that range is taken as
+     noise and the capture stays sized for size_byte.
 
    Returns:
    - Number of bytes received (raw, encoded data)
@@ -1715,7 +1721,8 @@ uint8_t decode_4bitpbit_serial(uint8_t *rxBuffer, int l_total_byte, uint8_t *dec
    Note: The received data is 4x larger than the decoded size due to oversampling
    and needs to be processed by decode_4bitpbit_serial() to extract actual data.
 */
-int receive_radian_frame(int size_byte, int rx_tmo_ms, uint8_t *rxBuffer, int rxBuffer_size, int8_t *frequency_estimate = nullptr)
+int receive_radian_frame(int size_byte, int rx_tmo_ms, uint8_t *rxBuffer, int rxBuffer_size, int8_t *frequency_estimate = nullptr,
+                         bool follow_length = false)
 {
   uint8_t l_byte_in_rx = 0;
   uint16_t l_total_byte = 0;
@@ -1858,12 +1865,18 @@ int receive_radian_frame(int size_byte, int rx_tmo_ms, uint8_t *rxBuffer, int rx
     echo_debug(debug_out, "[ERROR] Timeout waiting for GDO0 (frame start)\n");
     return 0;
   }
-  // Fixed-length capture sized from the expected frame (4x oversampled). This
-  // reads exactly one frame's worth and returns promptly, which keeps the tight
+  // Capture sized from the expected frame (4x oversampled) and, when following
+  // the reply's length byte, cut down to that frame once the byte decodes. This
+  // reads one frame's worth and returns promptly, which keeps the tight
   // ACK-then-data reply timing the meter expects. (An earlier capture-to-end
   // experiment lingered on noise and broke reads - see git history.)
   uint16_t l_expected_bytes = l_radian_frame_size_byte * 4;
   bool l_use_gdo2 = (GET_GDO2_PIN() >= 0);
+  // Enough samples for the length byte (about 3 bytes on air), and the most
+  // to wait for it before keeping the size_byte capture.
+  const uint16_t l_peek_from = 16;
+  const uint16_t l_peek_until = 64;
+  bool l_length_known = !follow_length;
   while ((l_total_byte < l_expected_bytes) && (l_tmo < rx_tmo_ms))
   {
     delay(5);
@@ -1893,6 +1906,29 @@ int receive_radian_frame(int size_byte, int rx_tmo_ms, uint8_t *rxBuffer, int rx
       {
         SPIReadBurstReg(RX_FIFO_ADDR, &rxBuffer[l_total_byte], l_byte_in_rx); // Pull data
         l_total_byte += l_byte_in_rx;
+      }
+    }
+
+    // Variable-length replies: once the length byte is in, capture that frame
+    // rather than the longest one expected.
+    if (!l_length_known && l_total_byte >= l_peek_from)
+    {
+      uint8_t l_frame_len = 0;
+      if (radian_peek_frame_length(rxBuffer, l_total_byte, &l_frame_len))
+      {
+        l_length_known = true;
+        if (l_frame_len >= RADIAN_ACK_FRAME_LEN && l_frame_len <= size_byte)
+        {
+          l_expected_bytes = radian_rx_capture_bytes(l_frame_len, (uint8_t)size_byte);
+          if (l_expected_bytes < l_total_byte)
+            l_expected_bytes = l_total_byte;
+        }
+        if (debug_out)
+          LOG_D("everblu_meter", "[CC1101] Length byte %u: capturing %u raw bytes", (unsigned)l_frame_len, (unsigned)l_expected_bytes);
+      }
+      else if (l_total_byte >= l_peek_until)
+      {
+        l_length_known = true;
       }
     }
   }
@@ -2000,11 +2036,43 @@ int receive_radian_frame(int size_byte, int rx_tmo_ms, uint8_t *rxBuffer, int rx
    but for read-only operation, this is not required.
 */
 
-struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_serial)
+// A checked acknowledgement from the meter that was asked (protocol section 3).
+static bool is_ack_from_meter(const uint8_t *frame, uint8_t size, uint8_t meter_year, uint32_t meter_serial)
+{
+  return radian_validate_crc(frame, size) && radian_reply_kind(frame, size) == RadianReplyKind::Ack &&
+         radian_frame_is_from_meter(frame, size, meter_year, meter_serial);
+}
+
+// Write the rest of a request that did not fit in the room the drain wait
+// leaves, as the TX FIFO drains. False if the FIFO ran dry or never made room.
+static bool write_request_rest(uint8_t *rest, uint8_t len)
+{
+  for (uint8_t wait_count = 0; wait_count < 100; wait_count++) // ~500 ms
+  {
+    const uint8_t txbytes_reg = halRfReadReg(TXBYTES_ADDR);
+    if (txbytes_reg & 0x80)
+      return false; // TXFIFO_UNDERFLOW
+    if (64 - (txbytes_reg & 0x7F) >= len)
+    {
+      SPIWriteBurstReg(TX_FIFO_ADDR, rest, len);
+      return true;
+    }
+    delay(5);
+    if (wait_count % 10 == 9)
+      FEED_WDT();
+  }
+  return false;
+}
+
+// One exchange with the meter: the wake-up and the request, then the
+// acknowledgement and data windows. On success reply holds the CRC-checked
+// frame (reply_size decoded bytes; its length byte says where it ends). The
+// caller checks what kind of frame it is and which meter sent it.
+static ReadFailure radian_exchange(uint8_t meter_year, uint32_t meter_serial, RadianRequest request,
+                                   uint8_t *&reply, uint8_t &reply_size, int8_t &data_frequency_estimate)
 {
   // Avoid leading newline so ESPHome log doesn't emit an empty line first
   echo_debug(1, "[METER] Starting meter read sequence...\n");
-  struct tmeter_data sdata;
   uint8_t marcstate = 0xFF;
   uint8_t wupbuffer[] = {0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55};
   uint8_t wup2send = wakeup_blocks_for_ms(_wakeup_duration_ms);
@@ -2015,12 +2083,11 @@ struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_s
   static uint8_t meter_data[300]; // Make static to avoid stack overflow
   uint8_t meter_data_size = 0;
 
-  memset(&sdata, 0, sizeof(sdata));
   memset(rxBuffer, 0, sizeof(rxBuffer));     // Clear static buffer
   memset(meter_data, 0, sizeof(meter_data)); // Clear static buffer
 
   uint8_t txbuffer[100];
-  const int txlen = Make_Radian_Master_req(txbuffer, meter_year, meter_serial, _tx_stop_bits);
+  const int txlen = Make_Radian_Request(txbuffer, request, meter_year, meter_serial, _tx_stop_bits);
 #ifdef EVERBLU_NATIVE_REAL_CC1101
   if (cc1101_test_change_request != nullptr)
     cc1101_test_change_request(txbuffer, txlen);
@@ -2032,8 +2099,7 @@ struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_s
   if (!radian_send_allowed_encoded(txbuffer, (size_t)txlen, _tx_stop_bits))
   {
     LOG_E("everblu_meter", "[METER] Send guard refused the request, nothing sent (firmware bug)");
-    sdata.failure = ReadFailure::SendRefused;
-    return sdata;
+    return ReadFailure::SendRefused;
   }
 
   echo_debug(1, "[METER] Transmitting wake-up + interrogation (Year=%d, Serial=%lu, wake-up %u ms, %u stop bits)...\n",
@@ -2216,7 +2282,12 @@ struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_s
       }
       if (fifo_ready)
       {
-        SPIWriteBurstReg(TX_FIFO_ADDR, txbuffer, txlen);
+        // There is room for 39 bytes, the whole 0x40 request. A longer request
+        // goes in two parts, the rest as the FIFO drains.
+        const int first = txlen > 39 ? 39 : txlen;
+        SPIWriteBurstReg(TX_FIFO_ADDR, txbuffer, (uint8_t)first);
+        if (first < txlen && !write_request_rest(txbuffer + first, (uint8_t)(txlen - first)))
+          LOG_W("everblu_meter", "[METER] The request was not sent whole: the transmit FIFO had no room in time");
         if (debug_out && 0)
         {
           echo_debug(debug_out, "txbuffer:\n");
@@ -2269,7 +2340,12 @@ struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_s
   // delay(30); //43ms de bruit
   /*34ms 0101...01  14.25ms 000...000  14ms 1111...11111  83.5ms de data acquitement*/
   echo_debug(1, "[METER] Waiting for ACK frame (18-byte frame, 150ms timeout)...\n");
-  if (!receive_radian_frame(0x12, 150, rxBuffer, sizeof(rxBuffer)))
+  // With debug_cc1101 the acknowledgement is decoded here (quick) and logged
+  // after the data frame: logging it now would delay listening for the data.
+  uint8_t ack[RADIAN_ACK_FRAME_LEN + 2];
+  uint8_t ack_size = 0;
+  rxBuffer_size = receive_radian_frame(0x12, 150, rxBuffer, sizeof(rxBuffer));
+  if (!rxBuffer_size)
   {
     echo_debug(1, "[METER] No ACK frame received (meter may be asleep/out of range)\n");
     echo_debug(debug_out, "[METER] Meter acknowledgement frame timeout\n");
@@ -2277,12 +2353,39 @@ struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_s
   else
   {
     echo_debug(1, "[METER] ACK frame received\n");
+    if (debug_out)
+      ack_size = radian_decode_4bitpbit_to_end(rxBuffer, rxBuffer_size, ack, sizeof(ack));
   }
   // delay(30); //50ms de 111111  , mais on a 7+3ms de printf et xxms calculs
   /*34ms 0101...01  14.25ms 000...000  14ms 1111...11111  582ms de data avec l'index */
-  echo_debug(1, "[METER] Waiting for data frame (124-byte frame, 1000ms timeout)...\n");
-  int8_t data_frequency_estimate = 0;
-  rxBuffer_size = receive_radian_frame(0x7C, 1000, rxBuffer, sizeof(rxBuffer), &data_frequency_estimate);
+  const uint8_t longest_reply = radian_request_longest_reply(request);
+  echo_debug(1, "[METER] Waiting for data frame (up to %u bytes, 1000ms timeout)...\n", (unsigned)longest_reply);
+  // The capture follows the reply's length byte (#198). When the acknowledgement
+  // window missed the acknowledgement, it arrives here instead and the data
+  // frame follows it, so listen once more.
+  for (uint8_t window = 0; window < 2; window++)
+  {
+    rxBuffer_size = receive_radian_frame(longest_reply, 1000, rxBuffer, sizeof(rxBuffer), &data_frequency_estimate, true);
+    if (!rxBuffer_size)
+      break;
+    meter_data_size = decode_4bitpbit_serial(rxBuffer, rxBuffer_size, meter_data);
+    if (meter_data_size == 0 || meter_data[0] != RADIAN_ACK_FRAME_LEN)
+      break;
+    // The meter holds mark after its acknowledgement, so decode to the end.
+    meter_data_size = radian_decode_4bitpbit_to_end(rxBuffer, rxBuffer_size, meter_data, 200);
+    if (window > 0 || !is_ack_from_meter(meter_data, meter_data_size, meter_year, meter_serial))
+      break;
+    LOG_I("everblu_meter", "[METER] Acknowledgement heard in the data window, listening again for the data frame");
+  }
+  if (debug_out && ack_size > 0)
+  {
+    // Separate format strings keep the text in flash on the ESP8266.
+    if (is_ack_from_meter(ack, ack_size, meter_year, meter_serial))
+      LOG_D("everblu_meter", "[CC1101] Acknowledgement window decoded %u bytes, a valid acknowledgement from this meter:", (unsigned)ack_size);
+    else
+      LOG_D("everblu_meter", "[CC1101] Acknowledgement window decoded %u bytes, not a valid acknowledgement from this meter:", (unsigned)ack_size);
+    show_in_hex_one_line(ack, ack_size);
+  }
   if (rxBuffer_size)
   {
     echo_debug(1, "[METER] Data frame received - decoding %d raw bytes...\n", rxBuffer_size);
@@ -2293,8 +2396,6 @@ struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_s
       echo_debug(debug_out, "[CC1101] Raw pre-decode RX buffer (%d oversampled bytes):\n", rxBuffer_size);
       show_in_hex_array(rxBuffer, rxBuffer_size);
     }
-
-    meter_data_size = decode_4bitpbit_serial(rxBuffer, rxBuffer_size, meter_data);
     // If debug enabled, print the decoded (post-serial-decoding) meter data so we can inspect fields (timestamp etc.)
     echo_debug(1, "[METER] Decoded %d bytes from %d raw bytes\n", meter_data_size, rxBuffer_size);
 
@@ -2337,19 +2438,9 @@ struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_s
     int frame_rssi_dbm = cc1100_rssi_convert2dbm(halRfReadReg(RSSI_ADDR));
     if (validate_radian_crc(meter_data, meter_data_size))
     {
-      if (radian_reply_is_from_meter(meter_data, meter_data_size, meter_year, meter_serial))
-      {
-        echo_debug(1, "[METER] CRC valid - parsing meter data\n");
-        sdata = parse_meter_report(meter_data, meter_data_size);
-      }
-      else
-      {
-        // A good frame, but not a data reply to us from the meter we asked
-        // (protocol 2.1, 2.3 and 4.1): bytes 1 to 13 above show which part differs.
-        LOG_E("everblu_meter", "[METER] Reply is not data from meter %02u-%07lu to this reader - discarding frame",
-              (unsigned)meter_year, (unsigned long)meter_serial);
-        sdata.failure = ReadFailure::ParseRejected;
-      }
+      reply = meter_data;
+      reply_size = meter_data_size;
+      return ReadFailure::None;
     }
     else
     {
@@ -2371,8 +2462,7 @@ struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_s
       }
       // Record that a reply frame WAS received but failed CRC (corrupted), so
       // the caller can report "corrupted frame" rather than "no response".
-      sdata.failure = ReadFailure::CrcFailed;
-      meter_data_size = 0;
+      return ReadFailure::CrcFailed;
     }
   }
   else
@@ -2382,13 +2472,105 @@ struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_s
     echo_debug(1, "[METER] If this persists, try improving antenna placement or running a frequency scan to recalibrate the radio.\n");
     echo_debug(1, "[METER] A scan runs automatically after repeated failures unless disabled (AUTO_SCAN_ON_FAILURE_ENABLED / auto_scan_on_failure); for a full re-scan see AUTO_SCAN_ENABLED / CLEAR_EEPROM_ON_BOOT.\n");
     echo_debug(debug_out, "[METER] Meter data frame timeout\n");
-    sdata.failure = ReadFailure::NoReply;
+    return ReadFailure::NoReply;
+  }
+}
+
+// A good frame, but not a data reply to us from the meter we asked
+// (protocol 2.1, 2.3 and 4.1): bytes 1 to 13 above show which part differs.
+static void log_not_from_meter(uint8_t meter_year, uint32_t meter_serial)
+{
+  LOG_E("everblu_meter", "[METER] Reply is not data from meter %02u-%07lu to this reader - discarding frame",
+        (unsigned)meter_year, (unsigned long)meter_serial);
+}
+
+struct tmeter_data get_meter_data_for_meter(uint8_t meter_year, uint32_t meter_serial)
+{
+  struct tmeter_data sdata;
+  memset(&sdata, 0, sizeof(sdata));
+  uint8_t *meter_data = nullptr;
+  uint8_t meter_data_size = 0;
+  int8_t data_frequency_estimate = 0;
+
+  sdata.failure = radian_exchange(meter_year, meter_serial, RadianRequest::Read40, meter_data, meter_data_size,
+                                  data_frequency_estimate);
+  if (sdata.failure == ReadFailure::SendRefused)
+  {
+    return sdata;
+  }
+  if (sdata.failure == ReadFailure::None)
+  {
+    const RadianReplyKind kind = radian_reply_kind(meter_data, meter_data_size);
+    if (kind == RadianReplyKind::Error && radian_frame_is_from_meter(meter_data, meter_data_size, meter_year, meter_serial))
+    {
+      // 0x40 has no error replies (protocol 5.5): a one-byte answer is a failed read.
+      LOG_W("everblu_meter", "[METER] Meter answered with a one-byte reply (code %u) instead of a reading - discarding frame",
+            (unsigned)meter_data[RADIAN_PAYLOAD_OFFSET]);
+      sdata.failure = ReadFailure::ParseRejected;
+    }
+    else if (kind == RadianReplyKind::Data && radian_reply_is_from_meter(meter_data, meter_data_size, meter_year, meter_serial))
+    {
+      echo_debug(1, "[METER] CRC valid - parsing meter data\n");
+      // Only the frame: the bytes after its CRC are noise (protocol 4.1).
+      sdata = parse_meter_report(meter_data, meter_data[0]);
+    }
+    else
+    {
+      log_not_from_meter(meter_year, meter_serial);
+      sdata.failure = ReadFailure::ParseRejected;
+    }
   }
   sdata.rssi = halRfReadReg(RSSI_ADDR);                              // Read RSSI value from CC1101
   sdata.rssi_dbm = cc1100_rssi_convert2dbm(halRfReadReg(RSSI_ADDR)); // Read RSSI value from CC1101 and convert to dBm
   sdata.lqi = halRfReadReg(LQI_ADDR) & 0x7F;                         // Read LQI value from CC1101 (mask bit 7 = CRC_OK; bits 6:0 are the LQI)
   sdata.freqest = data_frequency_estimate;
   return sdata;
+}
+
+struct radian_read_result cc1101_read_request(uint8_t meter_year, uint32_t meter_serial, RadianRequest request,
+                                              uint8_t *frame, size_t frame_size)
+{
+  struct radian_read_result result;
+  memset(&result, 0, sizeof(result));
+  uint8_t *reply = nullptr;
+  uint8_t reply_size = 0;
+
+  result.failure = radian_exchange(meter_year, meter_serial, request, reply, reply_size, result.freqest);
+  if (result.failure == ReadFailure::SendRefused)
+  {
+    return result;
+  }
+  if (result.failure == ReadFailure::None)
+  {
+    const RadianReplyKind kind = radian_reply_kind(reply, reply_size);
+    if (!radian_frame_is_from_meter(reply, reply_size, meter_year, meter_serial))
+    {
+      log_not_from_meter(meter_year, meter_serial);
+      result.failure = ReadFailure::ParseRejected;
+    }
+    else if (kind == RadianReplyKind::Error)
+    {
+      // 0x70 and 0x6A: the meter refused the request with a code (protocol 5.5).
+      result.error_reply = true;
+      result.error_code = reply[RADIAN_PAYLOAD_OFFSET];
+      LOG_W("everblu_meter", "[METER] Meter refused the request with error code %u", (unsigned)result.error_code);
+      result.failure = ReadFailure::ParseRejected;
+    }
+    else if (kind == RadianReplyKind::Data && frame != nullptr && reply[0] <= frame_size)
+    {
+      memcpy(frame, reply, reply[0]);
+      result.length = reply[0];
+    }
+    else
+    {
+      log_not_from_meter(meter_year, meter_serial);
+      result.failure = ReadFailure::ParseRejected;
+    }
+  }
+  result.rssi = halRfReadReg(RSSI_ADDR);
+  result.rssi_dbm = cc1100_rssi_convert2dbm(halRfReadReg(RSSI_ADDR));
+  result.lqi = halRfReadReg(LQI_ADDR) & 0x7F;
+  return result;
 }
 
 struct tmeter_data get_meter_data(void)

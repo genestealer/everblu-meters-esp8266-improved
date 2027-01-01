@@ -112,6 +112,12 @@ public:
     void setAdaptiveThreshold(int threshold) { m_calibration.adaptiveThreshold = threshold > 0 ? threshold : 1; }
     bool shouldPerformAutoScan() const { return m_calibration.autoScan && !m_calibration.hasStored; }
 
+    /** @brief This meter's last scan result with its wake-up count, for the Diagnostic Report (#249). */
+    void describeLastScan(char *buffer, size_t size) const
+    {
+        FrequencyManager::describeLastScan(m_calibration, buffer, size);
+    }
+
     /**
      * @brief Check whether a deep frequency scan is currently running
      * @return true while the scan state machine is being stepped
@@ -147,6 +153,10 @@ public:
      * @return true if reading active
      */
     bool isReadingInProgress() const { return m_readingInProgress; }
+    static bool isAnyReadingInProgress() { return s_readersReading > 0; }
+    // True while any meter's read sequence (retries included) or a frequency
+    // scan holds the shared radio. The ESPHome optional reads refuse then.
+    static bool isRadioBusy() { return FrequencyManager::isScanInProgress() || isAnyReadingInProgress(); }
 
     /**
      * @brief Check if CC1101 radio initialized successfully

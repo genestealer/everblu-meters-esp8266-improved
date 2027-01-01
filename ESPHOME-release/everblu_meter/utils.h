@@ -12,6 +12,7 @@
 
 #include <Arduino.h>
 #include "crc_kermit.h"
+#include "radian_request.h"
 
 /**
  * @brief Display buffer contents in hexadecimal format (multi-line)
@@ -128,6 +129,17 @@ int encode2serial_1_3(uint8_t *inputBuffer, int inputBufferLen, uint8_t *outputB
  */
 int Make_Radian_Master_req(uint8_t *outputBuffer, uint8_t year, uint32_t serial, uint8_t stopBits = 3);
 
+/**
+ * @brief Build the line-coded frame for a read request (radian_request.h)
+ *
+ * The sync pattern, then the frame from radian_build_request() line-coded with
+ * @p stopBits stop bits, as Make_Radian_Master_req() does for 0x40, which is
+ * this with RadianRequest::Read40.
+ *
+ * @param outputBuffer At least 64 bytes: a 30-byte request with 3 stop bits takes 55
+ * @return Length in bytes, or 0 for an unknown request
+ */
+int Make_Radian_Request(uint8_t *outputBuffer, RadianRequest request, uint8_t year, uint32_t serial, uint8_t stopBits = 3);
 /**
  * @brief Convert 433 MHz meter RSSI to percentage
  *

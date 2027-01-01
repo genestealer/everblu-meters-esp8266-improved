@@ -476,6 +476,7 @@ void test_report_states_the_configuration_it_was_given(void)
     ctx.cs_pin_text = "managed by the ESPHome SPI bus";
     ctx.gdo0_pin_text = "GPIO27 (inverted)";
     ctx.gdo2_pin_text = "GPIO26";
+    ctx.last_scan_text = "Deep scan failed - no meter response (211 wake-ups sent)";
 
     const char *report = cc1101_print_diagnostic_report(&ctx);
     TEST_ASSERT_NOT_NULL(report);
@@ -493,6 +494,8 @@ void test_report_states_the_configuration_it_was_given(void)
     assertReportContains(report, "PARTNUM: 0x00 (expect 0x00), VERSION: 0x14 (expect 0x04 or 0x14)");
     assertReportContains(report, "MARCSTATE: 0x0D (RX)");
     assertReportContains(report, "GDO0 wiring self-test: passed");
+    // Each scan step wakes the meter, so a report shows what the last scan cost (#249).
+    assertReportContains(report, "Last frequency scan: Deep scan failed - no meter response (211 wake-ups sent)\n");
     assertReportContains(report, "Meter reader initialised: yes");
     assertReportContains(report, "===== end of report =====");
 }
@@ -511,6 +514,18 @@ void test_report_distinguishes_a_gas_meter_and_an_uninitialised_reader(void)
     const char *report = cc1101_print_diagnostic_report(&ctx);
     assertReportContains(report, "serial=123456, Gas)");
     assertReportContains(report, "Meter reader initialised: no");
+}
+
+void test_report_handles_a_missing_last_scan_in_a_supplied_context(void)
+{
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kTestFrequency));
+    cc1101_report_context_t ctx = makeReportContext();
+    ctx.last_scan_text = nullptr;
+
+    const char *report = cc1101_print_diagnostic_report(&ctx);
+    assertReportContains(report, "Last frequency scan: unknown\n");
+    assertReportContains(report, "Meter reader initialised: yes");
 }
 
 void test_report_falls_back_to_the_pins_the_driver_is_using(void)
@@ -554,6 +569,7 @@ void test_report_works_without_any_context(void)
     TEST_ASSERT_NOT_NULL(report);
     assertReportContains(report, "Meter Code: unknown (year=0, serial=0, Water)");
     assertReportContains(report, "SPI Link Self-Test: PASSED");
+    assertReportContains(report, "Last frequency scan: unknown\n");
     assertReportContains(report, "===== end of report =====");
 }
 

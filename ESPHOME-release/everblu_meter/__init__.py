@@ -13,6 +13,7 @@ using the RADIAN protocol over 433 MHz with a CC1101 transceiver.
 # pyright: reportArgumentType=false
 
 import logging
+import re
 
 from esphome import pins
 import esphome.codegen as cg
@@ -28,8 +29,12 @@ import esphome.config_validation as cv
 from esphome.const import (
     CONF_FREQUENCY,
     CONF_ID,
+    CONF_INCLUDE_INTERNAL,
+    CONF_INTERNAL,
+    CONF_MQTT_ID,
     CONF_NUMBER,
     CONF_TIME_ID,
+    CONF_WEB_SERVER,
     DEVICE_CLASS_BATTERY,
     DEVICE_CLASS_CONNECTIVITY,
     DEVICE_CLASS_PROBLEM,
@@ -43,8 +48,10 @@ from esphome.const import (
     UNIT_MINUTE,
     UNIT_PERCENT,
     Framework,
+    __version__ as ESPHOME_VERSION,
 )
 from esphome.core import CORE
+import esphome.final_validate as fv
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -62,6 +69,10 @@ EverbluMeterComponent = everblu_meter_ns.class_(
 EverbluMeterTriggerButton = everblu_meter_ns.class_(
     "EverbluMeterTriggerButton", button.Button
 )
+EverbluMeterExtraReadButton = everblu_meter_ns.class_(
+    "EverbluMeterExtraReadButton", button.Button
+)
+ExtraReadKind = cg.global_ns.namespace("MeterExtraReads").enum("Kind", is_class=True)
 
 # Configuration keys
 CONF_METER_CODE = "meter_code"
@@ -140,9 +151,32 @@ CONF_SCAN_BUTTON = "scan_button"
 CONF_RESET_FREQUENCY_BUTTON = "reset_frequency_button"
 CONF_STOP_READING_BUTTON = "stop_reading_button"
 CONF_DIAGNOSTIC_REPORT_BUTTON = "diagnostic_report_button"
+CONF_READ_WAKE_PROFILE_BUTTON = "read_wake_profile_button"
+CONF_READ_CURRENT_FLOW_BUTTON = "read_current_flow_button"
+CONF_READ_FULL_FDR_BUTTON = "read_full_fdr_button"
+CONF_TRY_FRAME1_BUTTON = "try_frame1_button"
+CONF_WAKE_PROFILE = "wake_profile"
+CONF_CURRENT_FLOW_RAW = "current_flow_raw"
+CONF_FDR_ARCHIVE = "fdr_archive"
+CONF_FDR_ARCHIVE_METADATA = "fdr_archive_metadata"
+CONF_FRAME1_READING = "frame1_reading"
+CONF_EXTRA_READ_STATUS = "extra_read_status"
 CONF_RX_ATTENUATION = "rx_attenuation"
 CONF_WAKEUP_DURATION = "wakeup_duration"
 CONF_TX_STOP_BITS = "tx_stop_bits"
+
+EXTRA_READ_ENTITIES = {
+    CONF_READ_WAKE_PROFILE_BUTTON: (ExtraReadKind.WakeProfile, (CONF_WAKE_PROFILE,)),
+    CONF_READ_CURRENT_FLOW_BUTTON: (
+        ExtraReadKind.CurrentFlow,
+        (CONF_CURRENT_FLOW_RAW,),
+    ),
+    CONF_READ_FULL_FDR_BUTTON: (
+        ExtraReadKind.FullFdr,
+        (CONF_FDR_ARCHIVE, CONF_FDR_ARCHIVE_METADATA),
+    ),
+    CONF_TRY_FRAME1_BUTTON: (ExtraReadKind.Frame1, (CONF_FRAME1_READING,)),
+}
 
 # Meter types
 METER_TYPE_WATER = "water"
@@ -600,6 +634,22 @@ CONFIG_SCHEMA = (
                 icon="mdi:clipboard-text-search-outline",
                 entity_category="diagnostic",
             ),
+            **{
+                cv.Optional(key): button.button_schema(
+                    EverbluMeterExtraReadButton, entity_category="diagnostic"
+                )
+                for key in EXTRA_READ_ENTITIES
+            },
+            **{
+                cv.Optional(key): text_sensor.text_sensor_schema(
+                    entity_category="diagnostic"
+                )
+                for _, sensor_keys in EXTRA_READ_ENTITIES.values()
+                for key in sensor_keys
+            },
+            cv.Optional(CONF_EXTRA_READ_STATUS): text_sensor.text_sensor_schema(
+                entity_category="diagnostic"
+            ),
         }
     )
     .extend(cv.polling_component_schema("24h"))
@@ -626,7 +676,7 @@ def validate_gdo2_required(config):
             "  - To keep the legacy SPI-polling behaviour: remove 'gdo2_pin:' and keep "
             "'disable_gdo2_fifo_management: true'.\n"
             "\n"
-            "See ESPHOME/README.md (Wiring) and docs/GDO2_FIFO_MANAGEMENT.md for details.",
+            "See ESPHOME/README.md (Wiring) and the GDO2 section of docs/HARDWARE.md for details.",
             path=[CONF_DISABLE_GDO2],
         )
     if not disabled and not has_pin:
@@ -642,7 +692,7 @@ def validate_gdo2_required(config):
             "  2. To keep the legacy SPI-polling behaviour instead, opt out explicitly:\n"
             "         disable_gdo2_fifo_management: true\n"
             "\n"
-            "See ESPHOME/README.md (Wiring) and docs/GDO2_FIFO_MANAGEMENT.md for full details.",
+            "See ESPHOME/README.md (Wiring) and the GDO2 section of docs/HARDWARE.md for full details.",
             path=[CONF_GDO2_PIN],
         )
     return config
@@ -687,6 +737,57 @@ def validate_pins(config):
     return config
 
 
+def validate_extra_reads(config):
+    for button_key, (_, sensor_keys) in EXTRA_READ_ENTITIES.items():
+        for key in sensor_keys:
+            if button_key in config and key not in config:
+                raise cv.Invalid(f"'{button_key}' requires '{key}'", path=[button_key])
+            if button_key not in config and key in config:
+                raise cv.Invalid(f"'{key}' requires '{button_key}'", path=[key])
+    if CONF_EXTRA_READ_STATUS in config and not any(
+        key in config for key in EXTRA_READ_ENTITIES
+    ):
+        raise cv.Invalid(
+            "'extra_read_status' needs an optional read button",
+            path=[CONF_EXTRA_READ_STATUS],
+        )
+    return config
+
+
+def validate_extra_read_transport(config):
+    web_server = fv.full_config.get().get(CONF_WEB_SERVER)
+    if web_server is not None:
+        # Older releases only hide internal entities in the UI, not from web requests.
+        version = re.fullmatch(r"(\d+)\.(\d+)\.(\d+).*", ESPHOME_VERSION)
+        hides_internal = version is not None and (
+            tuple(map(int, version.groups())) > (2026, 11, 0)
+            or ESPHOME_VERSION == "2026.11.0"
+        )
+        for key in EXTRA_READ_ENTITIES:
+            if key in config and (
+                not hides_internal
+                or web_server.get(CONF_INCLUDE_INTERNAL, False)
+                or not config[key].get(CONF_INTERNAL, False)
+            ):
+                raise cv.Invalid(
+                    "'web_server' would expose this optional read button. Disable it "
+                    "or use ESPHome 2026.11.0 or later with an internal button "
+                    "and 'include_internal' off.",
+                    path=[key],
+                )
+    return config
+
+
+FINAL_VALIDATE_SCHEMA = validate_extra_read_transport
+
+
+def _without_mqtt(conf):
+    # ESPHome only creates an MQTT companion for an entity with an mqtt_id.
+    # Dropping it keeps the optional read buttons off the mqtt: component, where
+    # a retained command would repeat a read on every reconnect.
+    return {name: value for name, value in conf.items() if name != CONF_MQTT_ID}
+
+
 CONFIG_SCHEMA = cv.All(
     CONFIG_SCHEMA,
     # dump_config() and the diagnostic report render pin summaries with the buffer-based
@@ -697,6 +798,7 @@ CONFIG_SCHEMA = cv.All(
     validate_gdo2_required,
     validate_esp32_framework,
     validate_pins,
+    validate_extra_reads,
 )
 
 
@@ -1006,3 +1108,19 @@ async def to_code(config):
         btn = await button.new_button(config[CONF_DIAGNOSTIC_REPORT_BUTTON])
         cg.add(btn.set_parent(var))
         cg.add(btn.set_diagnostic(True))
+
+    if any(key in config for key in EXTRA_READ_ENTITIES):
+        cg.add_build_flag("-DUSE_EVERBLU_EXTRA_READS")
+        for key, (kind, (result_key, *_)) in EXTRA_READ_ENTITIES.items():
+            if (conf := config.get(key)) is not None:
+                btn = await button.new_button(_without_mqtt(conf))
+                cg.add(btn.set_parent(var))
+                cg.add(btn.set_kind(kind))
+                sens = await text_sensor.new_text_sensor(config[result_key])
+                cg.add(var.set_extra_read_sensor(kind, sens))
+        if (conf := config.get(CONF_FDR_ARCHIVE_METADATA)) is not None:
+            sens = await text_sensor.new_text_sensor(conf)
+            cg.add(var.set_fdr_archive_metadata_sensor(sens))
+        if (conf := config.get(CONF_EXTRA_READ_STATUS)) is not None:
+            sens = await text_sensor.new_text_sensor(conf)
+            cg.add(var.set_extra_read_status_sensor(sens))

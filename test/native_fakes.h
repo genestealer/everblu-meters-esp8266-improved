@@ -299,6 +299,15 @@ private:
 };
 
 // ---------------------------------------------------------------------------
+// WiFi serial mirror
+// ---------------------------------------------------------------------------
+
+/// Tests that check what reaches the Wi-Fi serial monitor point this at their own
+/// buffer. The fake WiFiSerial appends every byte it is given, then passes it on
+/// to the Serial shim as the real one passes it to the USB port.
+std::string *&wifiSerialCapture();
+
+// ---------------------------------------------------------------------------
 // Shared setup
 // ---------------------------------------------------------------------------
 

@@ -94,6 +94,18 @@ struct NativeCC1101
     uint32_t txOnAir = 0;   ///< Bytes clocked out on air (not flushed with SFTX)
     bool txActive = false;  ///< STX issued and the FIFO has not underflowed yet
     bool txUnderflow = false;
+    bool txOverflow = false; ///< A byte was written to a full TX FIFO and lost
+    /**
+     * When non-zero, the FIFO runs dry as soon as the driver reads TXBYTES with
+     * this many bytes written: what a stalled ESP looks like between two writes.
+     */
+    size_t underflowAtTxLogSize = 0;
+    /**
+     * When non-zero, the FIFO stops draining once this many bytes have been
+     * written, while the radio still reports TX: a transmitter that has stopped
+     * clocking data out. Nothing underflows, so the FIFO never makes room again.
+     */
+    size_t txStallAtTxLogSize = 0;
     /**
      * On-air rate in tenths of a byte per millisecond.
      *
@@ -126,6 +138,19 @@ struct NativeCC1101
      */
     bool rxRewindOnFlush = true;
     /**
+     * One reply per receive window, in order.
+     *
+     * When set, each window the driver opens (it writes PKTLEN = 1 to start its
+     * sync stage) replaces rxFrame with the next entry, and with nothing once
+     * they run out. This is how a meter's acknowledgement and data frame, which
+     * are separate transmissions, reach separate windows. Empty: rxFrame serves
+     * every window, as before.
+     */
+    std::vector<std::vector<uint8_t>> rxWindows;
+    size_t rxWindowIndex = 0;
+    /** rxPos at every SFRX, oldest first: how far each receive stage drained the reply. */
+    std::vector<size_t> rxPosAtFlush;
+    /**
      * How many more SRX strobes should leave the radio wedged.
      *
      * A CC1101 sitting in RXFIFO_OVERFLOW ignores SRX until the FIFO is flushed.
@@ -133,6 +158,14 @@ struct NativeCC1101
      * and re-strobe recovers, and one that never comes back.
      */
     uint16_t rxEntryFailures = 0;
+    /**
+     * When non-zero, the most bytes one RXBYTES read reports waiting.
+     *
+     * Zero hands the driver up to a full FIFO at each poll. A small value is a
+     * reply arriving a few bytes at a time, so the driver sees the start of the
+     * frame before the rest of it.
+     */
+    size_t rxChunk = 0;
 
     size_t rxRemaining() const { return rxFrame.size() - rxPos; }
 
@@ -177,10 +210,26 @@ inline uint8_t readRegister(NativeCC1101 &device, uint8_t address, bool is_statu
         case 0x35: // MARCSTATE
             return device.marcstate;
         case 0x3A: // TXBYTES
+            if (device.underflowAtTxLogSize != 0 && device.txLog.size() >= device.underflowAtTxLogSize &&
+                !device.txUnderflow)
+            {
+                device.txOnAir += device.txBytes;
+                device.txBytes = 0;
+                device.txActive = false;
+                device.txUnderflow = true;
+                device.marcstate = 0x16;
+                device.chipState = kChipStateTxUnderflow;
+            }
             return (uint8_t)((device.txUnderflow ? 0x80 : 0x00) | device.txBytes);
         case 0x3B: // RXBYTES
-            return (uint8_t)(device.rxRemaining() > kCc1101FifoSize ? kCc1101FifoSize
-                                                                    : device.rxRemaining());
+        {
+            size_t waiting = device.rxRemaining() > kCc1101FifoSize ? kCc1101FifoSize : device.rxRemaining();
+            if (device.rxChunk != 0 && waiting > device.rxChunk)
+            {
+                waiting = device.rxChunk;
+            }
+            return (uint8_t)waiting;
+        }
         default:
             // Status registers that are not modelled read as zero rather than as
             // something that could be mistaken for a real measurement.
@@ -207,6 +256,10 @@ inline uint8_t statusByte(const NativeCC1101 &device, bool is_read)
 inline void advanceTransmit(NativeCC1101 &device, unsigned long elapsed_ms)
 {
     if (!device.txActive)
+    {
+        return;
+    }
+    if (device.txStallAtTxLogSize != 0 && device.txLog.size() >= device.txStallAtTxLogSize)
     {
         return;
     }
@@ -315,6 +368,7 @@ inline void applyTransaction(NativeCC1101 &device, uint8_t *buffer, size_t lengt
             device.chipState = kChipStateIdle;
             break;
         case 0x3A: // SFRX - rewind the reply so the next receive starts clean
+            device.rxPosAtFlush.push_back(device.rxPos);
             if (device.rxRewindOnFlush)
             {
                 device.rxPos = 0;
@@ -376,10 +430,20 @@ inline void applyTransaction(NativeCC1101 &device, uint8_t *buffer, size_t lengt
             {
                 device.txBytes++;
             }
+            else
+            {
+                device.txOverflow = true;
+            }
         }
         else if (reg < 0x3E)
         {
             device.config[reg] = buffer[i];
+            if (reg == 0x06 && buffer[i] == 1 && !device.rxWindows.empty()) // PKTLEN = 1: a new receive window
+            {
+                const size_t next = device.rxWindowIndex++;
+                device.rxFrame = next < device.rxWindows.size() ? device.rxWindows[next] : std::vector<uint8_t>();
+                device.rxPos = 0;
+            }
         }
         buffer[i] = applyFault(device, statusByte(device, false), false);
     }
@@ -426,6 +490,15 @@ inline void nativeCC1101Install()
     nativeCC1101().reset();
     nativeSpiSetHandler(&nativeCC1101Transfer);
     nativeClockSetTickHandler(&nativeCC1101Tick);
+}
+
+/** Arm one oversampled reply per receive window (see NativeCC1101::rxWindows). */
+inline void nativeCC1101ArmWindows(const std::vector<std::vector<uint8_t>> &windows)
+{
+    nativeCC1101().rxWindows = windows;
+    nativeCC1101().rxWindowIndex = 0;
+    nativeCC1101().rxFrame.clear();
+    nativeCC1101().rxPos = 0;
 }
 
 /** Arm the simulated meter with an oversampled reply captured from real hardware. */
