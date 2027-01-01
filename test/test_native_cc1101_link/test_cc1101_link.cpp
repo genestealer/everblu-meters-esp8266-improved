@@ -516,6 +516,18 @@ void test_report_distinguishes_a_gas_meter_and_an_uninitialised_reader(void)
     assertReportContains(report, "Meter reader initialised: no");
 }
 
+void test_report_handles_a_missing_last_scan_in_a_supplied_context(void)
+{
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kTestFrequency));
+    cc1101_report_context_t ctx = makeReportContext();
+    ctx.last_scan_text = nullptr;
+
+    const char *report = cc1101_print_diagnostic_report(&ctx);
+    assertReportContains(report, "Last frequency scan: unknown\n");
+    assertReportContains(report, "Meter reader initialised: yes");
+}
+
 void test_report_falls_back_to_the_pins_the_driver_is_using(void)
 {
     // The standalone build has no pin objects to describe, so it passes nothing and the

@@ -37,6 +37,7 @@ void test_diagnostics_park_the_radio_and_put_it_back_in_rx(void);
 void test_diagnostics_leave_an_idle_radio_idle(void);
 void test_report_states_the_configuration_it_was_given(void);
 void test_report_distinguishes_a_gas_meter_and_an_uninitialised_reader(void);
+void test_report_handles_a_missing_last_scan_in_a_supplied_context(void);
 void test_report_falls_back_to_the_pins_the_driver_is_using(void);
 void test_report_works_without_any_context(void);
 void test_cc1101_cs_overrides_the_esp32_chip_select(void);
@@ -163,6 +164,7 @@ int main(int, char **)
     RUN_TEST(test_diagnostics_leave_an_idle_radio_idle);
     RUN_TEST(test_report_states_the_configuration_it_was_given);
     RUN_TEST(test_report_distinguishes_a_gas_meter_and_an_uninitialised_reader);
+    RUN_TEST(test_report_handles_a_missing_last_scan_in_a_supplied_context);
     RUN_TEST(test_report_falls_back_to_the_pins_the_driver_is_using);
     RUN_TEST(test_report_works_without_any_context);
     RUN_TEST(test_cc1101_cs_overrides_the_esp32_chip_select);

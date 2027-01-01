@@ -634,6 +634,21 @@ void test_freq_scan_counts_every_meter_wake_up(void)
     TEST_ASSERT_EQUAL((int)fakeRadio().calls.size(), (int)FrequencyManager::scanWakeUps());
 }
 
+void test_freq_scan_keeps_its_report_without_a_status_callback(void)
+{
+    beginManager();
+    fakeRadio().carrierFrequency = 0.0f;
+    FrequencyManager::performDeepFrequencyScan(0.020f, 0.0025f, nullptr);
+
+    TEST_ASSERT_TRUE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::NotFound);
+    TEST_ASSERT_EQUAL((int)fakeRadio().calls.size(), (int)FrequencyManager::scanWakeUps());
+    const std::string expected =
+        "Deep scan failed - no meter response (" + std::to_string(fakeRadio().calls.size()) + " wake-ups sent)";
+    char text[96];
+    FrequencyManager::describeLastScan(text, sizeof(text));
+    TEST_ASSERT_EQUAL_STRING(expected.c_str(), text);
+}
+
 // A stopped scan reports what it used so far, and the next scan counts from zero.
 void test_freq_scan_wake_up_count_is_per_scan(void)
 {
