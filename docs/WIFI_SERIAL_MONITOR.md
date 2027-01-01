@@ -2,7 +2,7 @@
 
 ## Overview
 
-This project includes a WiFi-based serial monitor for the standalone MQTT firmware. It mirrors `Serial` output over WiFi via a TCP server, so you can monitor your device remotely without a USB connection. Every log line reaches it, including frequency scans, the history printout, the schedule, storage and NTP messages: the logging macros in `logging.h` write through the monitor whichever file they are in. `main.cpp`, `meter_reader.cpp`, `utils.cpp` and `cc1101.cpp` include `wifi_serial.h`, so their direct `Serial` output is mirrored too.
+This project includes a WiFi-based serial monitor for the standalone MQTT firmware. It mirrors `Serial` output over WiFi via a TCP server, so you can monitor your device remotely without a USB connection. Every line from the firmware's logging macros reaches it, including frequency scans, the history printout, the schedule, storage and NTP messages, whichever file they are in. `main.cpp`, `meter_reader.cpp`, `utils.cpp` and `cc1101.cpp` include `wifi_serial.h`, so their direct `Serial` output is mirrored too. Libraries print to USB serial only: for example the MQTT client's own debug messages do not reach the monitor.
 
 ## Features
 

@@ -507,4 +507,6 @@ void test_schedule_log_lines_reach_the_wifi_serial_monitor_once(void)
     TEST_ASSERT_EQUAL_size_t(1, countOf(wifi, tsWarning));
     TEST_ASSERT_EQUAL_size_t(1, countOf(usb, logWarning));
     TEST_ASSERT_EQUAL_size_t(1, countOf(usb, tsWarning));
+    // Nothing, the timestamps included, goes to the UART without reaching the monitor.
+    TEST_ASSERT_EQUAL_STRING(usb.c_str(), wifi.c_str());
 }

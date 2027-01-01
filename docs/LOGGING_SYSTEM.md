@@ -2,7 +2,7 @@
 
 ## Overview
 
-The firmware implements a unified logging system that works consistently across both MQTT standalone mode and ESPHome integration mode. This ensures logs are visible whether connected via USB serial or WiFi: in ESPHome every log reaches the network log; in MQTT mode logs go to USB serial and some of them also to the WiFi serial monitor (see below).
+The firmware implements a unified logging system that works consistently across both MQTT standalone mode and ESPHome integration mode. This ensures logs are visible whether connected via USB serial or WiFi: in ESPHome every log reaches the network log; in MQTT mode logs go to USB serial and also to the WiFi serial monitor when it is on (see below).
 
 ## Architecture
 
@@ -66,7 +66,7 @@ LOG_E("Storage", "Failed to save offset: %f MHz", offset);
 
 ### MQTT Mode Only
 
-- **`src/main.cpp`** - Uses `TS_PRINTF()` / `TS_PRINTLN()` from `src/core/logging.h`, which add a timestamp and write to `Serial`
+- **`src/main.cpp`** - Uses `TS_PRINTF()` / `TS_PRINTLN()` from `src/core/logging.h`, which add a timestamp and write to `everblu_log_stream()`
   - Only runs in MQTT mode (never compiled for ESPHome)
 
 ## Why This Matters
