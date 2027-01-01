@@ -94,8 +94,17 @@ void test_read_listens_again_after_an_acknowledgement_in_the_data_window(void);
 void test_read_does_not_listen_again_for_a_damaged_acknowledgement(void);
 void test_read_does_not_listen_again_for_another_meters_acknowledgement(void);
 void test_read_listens_again_only_once(void);
+void test_read_follows_the_length_byte_when_the_reply_arrives_a_few_bytes_at_a_time(void);
+void test_read_keeps_looking_for_a_length_byte_behind_samples_that_do_not_decode(void);
+void test_read_keeps_the_full_capture_when_no_length_byte_decodes_in_64_bytes(void);
+void test_read_reports_a_capture_that_decodes_to_nothing_as_corrupted(void);
+void test_read_keeps_the_full_capture_for_a_length_byte_above_the_longest_reply(void);
+void test_read_keeps_the_raw_bytes_already_read_when_the_length_byte_comes_late(void);
+void test_read_rejects_a_one_byte_reply_from_another_meter(void);
+void test_read_sends_no_request_when_the_transmit_fifo_stops_draining(void);
 void test_read_request_sends_each_request_whole(void);
 void test_read_request_stops_when_the_fifo_runs_dry_between_the_parts(void);
+void test_read_request_gives_up_on_the_rest_when_the_fifo_stops_draining(void);
 void test_read_request_takes_a_139_byte_reply(void);
 void test_read_request_takes_the_pr165_synthetic_frames(void);
 void test_read_request_captures_a_block_reply_to_its_length(void);
@@ -106,6 +115,8 @@ void test_read_request_of_an_unknown_kind_sends_nothing(void);
 void test_read_request_reports_the_link_quality(void);
 void test_extra_read_wake_profile_keeps_meter_hours_and_weekdays(void);
 void test_extra_read_wake_profile_rejects_unknown_hours(void);
+void test_extra_read_wake_profile_rejects_opening_after_closing(void);
+void test_extra_read_labels_name_every_kind(void);
 void test_extra_read_wake_profile_can_report_no_listening_days(void);
 void test_extra_read_preserves_the_raw_flow_uint32(void);
 void test_extra_read_rejects_another_blocks_layout(void);
@@ -127,7 +138,11 @@ void setUp(void)
     cc1101_set_tx_stop_bits(3);
 }
 
-void tearDown(void) {}
+void tearDown(void)
+{
+    // A test that captured the log and then failed an assertion never got to detach it.
+    NativeSerial::capture() = nullptr;
+}
 
 int main(int, char **)
 {
@@ -220,8 +235,17 @@ int main(int, char **)
     RUN_TEST(test_read_does_not_listen_again_for_a_damaged_acknowledgement);
     RUN_TEST(test_read_does_not_listen_again_for_another_meters_acknowledgement);
     RUN_TEST(test_read_listens_again_only_once);
+    RUN_TEST(test_read_follows_the_length_byte_when_the_reply_arrives_a_few_bytes_at_a_time);
+    RUN_TEST(test_read_keeps_looking_for_a_length_byte_behind_samples_that_do_not_decode);
+    RUN_TEST(test_read_keeps_the_full_capture_when_no_length_byte_decodes_in_64_bytes);
+    RUN_TEST(test_read_reports_a_capture_that_decodes_to_nothing_as_corrupted);
+    RUN_TEST(test_read_keeps_the_full_capture_for_a_length_byte_above_the_longest_reply);
+    RUN_TEST(test_read_keeps_the_raw_bytes_already_read_when_the_length_byte_comes_late);
+    RUN_TEST(test_read_rejects_a_one_byte_reply_from_another_meter);
+    RUN_TEST(test_read_sends_no_request_when_the_transmit_fifo_stops_draining);
     RUN_TEST(test_read_request_sends_each_request_whole);
     RUN_TEST(test_read_request_stops_when_the_fifo_runs_dry_between_the_parts);
+    RUN_TEST(test_read_request_gives_up_on_the_rest_when_the_fifo_stops_draining);
     RUN_TEST(test_read_request_takes_a_139_byte_reply);
     RUN_TEST(test_read_request_takes_the_pr165_synthetic_frames);
     RUN_TEST(test_read_request_captures_a_block_reply_to_its_length);
@@ -232,6 +256,8 @@ int main(int, char **)
     RUN_TEST(test_read_request_reports_the_link_quality);
     RUN_TEST(test_extra_read_wake_profile_keeps_meter_hours_and_weekdays);
     RUN_TEST(test_extra_read_wake_profile_rejects_unknown_hours);
+    RUN_TEST(test_extra_read_wake_profile_rejects_opening_after_closing);
+    RUN_TEST(test_extra_read_labels_name_every_kind);
     RUN_TEST(test_extra_read_wake_profile_can_report_no_listening_days);
     RUN_TEST(test_extra_read_preserves_the_raw_flow_uint32);
     RUN_TEST(test_extra_read_rejects_another_blocks_layout);
