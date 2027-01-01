@@ -385,7 +385,7 @@ Battery: 0 months (impossible)
 ## Additional Resources
 
 - [PAYLOAD_ANALYSIS.md](PAYLOAD_ANALYSIS.md) - Complete byte-by-byte breakdown
-- [API_DOCUMENTATION.md](../API_DOCUMENTATION.md) - Parsing function documentation
+- [API_DOCUMENTATION.md](API_DOCUMENTATION.md) - Parsing function documentation
 - [ESPHOME_INTEGRATION_GUIDE.md](../../ESPHOME/docs/ESPHOME_INTEGRATION_GUIDE.md) - ESPHome setup
 - [GitHub Issues](https://github.com/genestealer/everblu-meters-esp8266-improved/issues) - Community support
 

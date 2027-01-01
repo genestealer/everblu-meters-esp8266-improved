@@ -63,8 +63,7 @@ An ESPHome external component that reads Itron EverBlu Cyble Enhanced water and 
 | [ESPHome and Home Assistant](docs/ESPHOME_HOME_ASSISTANT_INTEGRATION.md) | Templates for the meter's history, utility meters and dashboards |
 | [Upgrading](docs/UPGRADING.md) | Changes to check when you update from an older version |
 | [Troubleshooting](../docs/TROUBLESHOOTING.md) | What to do when the meter does not answer or readings look wrong |
-| [Developer guide](docs/DEVELOPER_GUIDE.md) | How the component is built, its code style and linting |
-| [Build notes](docs/ESPHOME_BUILD_NOTES.md) | How `ESPHOME-release/` is prepared from the shared source |
+| [Developer guide](docs/DEVELOPER_GUIDE.md) | How the component is built, how `ESPHOME-release/` is prepared, its code style and linting |
 
 ## Quick start
 
@@ -73,7 +72,7 @@ There are two ways to set up a meter:
 1. **With the packages** (recommended). Your device YAML keeps what the ESPHome Device Builder wrote and loads ready-made settings from this repository. [Get started with ESPHome](../docs/getting-started/esphome.md) shows each step.
 2. **With a complete YAML file** that you write and change yourself. Start from one of the [example configurations](#example-configurations).
 
-Both fetch the component from this repository's `main` branch each time ESPHome builds the firmware, at most once a day (`refresh: 1d`). To build from a local copy of the repository instead, see the [build notes](docs/ESPHOME_BUILD_NOTES.md).
+Both fetch the component from this repository's `main` branch each time ESPHome builds the firmware, at most once a day (`refresh: 1d`). To build from a local copy of the repository instead, set `type: local` and `path:` to its `ESPHOME-release` folder in `external_components:` (see [Component structure](docs/DEVELOPER_GUIDE.md#component-structure) for how that folder is made).
 
 ### The packages
 

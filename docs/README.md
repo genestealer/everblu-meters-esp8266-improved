@@ -39,8 +39,6 @@ These pages are written for beginners and cover both builds.
 | Page | Contents |
 | --- | --- |
 | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Common failures and fixes |
-| [SPI_RELIABILITY_GUIDE.md](SPI_RELIABILITY_GUIDE.md) | Why some ESP8266 boards corrupted SPI data (issue #20) and the fixes |
-| [GDO2_FIFO_MANAGEMENT.md](GDO2_FIFO_MANAGEMENT.md) | GDO2 as the CC1101 FIFO threshold signal |
 
 ## How it works
 
@@ -52,15 +50,13 @@ These pages are written for beginners and cover both builds.
 | [HISTORICAL_DATA.md](HISTORICAL_DATA.md) | Format of the 13-month history |
 | [FREQUENCY_CALIBRATION_SYSTEM.md](FREQUENCY_CALIBRATION_SYSTEM.md) | Frequency scans and calibration |
 | [LOGGING_SYSTEM.md](LOGGING_SYSTEM.md) | The shared logging layer for MQTT and ESPHome builds |
-| [API_DOCUMENTATION.md](API_DOCUMENTATION.md) | Functions and types in `src/` |
 
 ## Develop and test
 
 | Page | Contents |
 | --- | --- |
 | [Contributing](../CONTRIBUTING.md) | How to set up, test and open a pull request |
-| [ESPHome developer guide](../ESPHOME/docs/DEVELOPER_GUIDE.md) | Architecture of the ESPHome component |
-| [ESPHome build notes](../ESPHOME/docs/ESPHOME_BUILD_NOTES.md) | Preparing the ESPHome release component |
+| [ESPHome developer guide](../ESPHOME/docs/DEVELOPER_GUIDE.md) | Architecture of the ESPHome component and how `ESPHOME-release/` is prepared |
 | [ESPHOME_TESTING_CHECKLIST.md](ESPHOME_TESTING_CHECKLIST.md) | Checks that the ESPHome integration works across different setups |
 | [METER_CAPTURE_AND_CI_TESTING.md](METER_CAPTURE_AND_CI_TESTING.md) | Capturing meter frames and replaying them in CI |
 | [Host tests](../test/README.md) | The PlatformIO native unit tests |

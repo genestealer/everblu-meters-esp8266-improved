@@ -310,7 +310,7 @@ void cc1101_set_rx_attenuation(int db)
 #elif defined(DISABLE_GDO2_FIFO_MANAGEMENT)
 #define GET_GDO2_PIN() (-1)
 #else
-#error "BREAKING CHANGE (v3.0.0): CC1101 GDO2 hardware-assisted FIFO management is now enabled by default. Wire CC1101 GDO2 to a free GPIO and add '#define GDO2 <pin>' to include/private.h (see the README Hardware section and docs/GDO2_FIFO_MANAGEMENT.md). To keep the legacy SPI-polling behaviour instead, add '#define DISABLE_GDO2_FIFO_MANAGEMENT' to include/private.h."
+#error "BREAKING CHANGE (v3.0.0): CC1101 GDO2 hardware-assisted FIFO management is now enabled by default. Wire CC1101 GDO2 to a free GPIO and add '#define GDO2 <pin>' to include/private.h (see the GDO2 section of docs/HARDWARE.md). To keep the legacy SPI-polling behaviour instead, add '#define DISABLE_GDO2_FIFO_MANAGEMENT' to include/private.h."
 #endif
 #endif
 

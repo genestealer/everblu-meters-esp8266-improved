@@ -1,5 +1,7 @@
 # GDO2 as CC1101 FIFO Threshold Signal
 
+> **Archived 1 January 2027.** Kept as a record of how GDO2 support was designed; it does not describe the current code. Current guide: [HARDWARE.md](../HARDWARE.md#gdo2).
+
 |                        |                                                                                                                                                                                                                                             |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Issue**              | [#83](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/83) (TX FIFO - implemented) · [#84](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/84) (RX FIFO + dynamic reconfiguration - implemented) |

@@ -1,5 +1,7 @@
 # API Documentation
 
+> **Archived 1 January 2027.** Kept as a record; it does not describe the current code. Much of it documents functions that no longer exist. Current reference: the comments in the header files under `src/`.
+
 This document provides comprehensive API documentation for the Everblu Cyble water/gas meter reader project.
 
 ## Table of Contents
@@ -673,5 +675,5 @@ void loop() {
 ## References
 
 - [CC1101 Datasheet](https://www.ti.com/product/CC1101)
-- [RADIAN Protocol Implementation Notes](../README.md)
-- [Frequency calibration system](FREQUENCY_CALIBRATION_SYSTEM.md)
+- [RADIAN Protocol Implementation Notes](../../README.md)
+- [Frequency calibration system](../FREQUENCY_CALIBRATION_SYSTEM.md)
