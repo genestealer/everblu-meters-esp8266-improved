@@ -12,6 +12,12 @@ Releases are created manually by tagging commits with version tags matching `v*.
 - Keep PR coverage explicit per release so branch-only work is auditable against merge history.
 - Add new versions below, not above this section.
 
+## [Unreleased]
+
+### Changed
+
+- **The `review-pr` skill checks its findings and looks for two more kinds of problem** (`.github/skills/review-pr/SKILL.md`). Each Critical, Required or Optional finding now goes to a fresh agent that sees only that finding and confirms or refutes it from the code. The review agent also looks for error paths that fail silently and for changes that undo an earlier fix (`git log -L` on the lines removed or rewritten). The ideas come from Anthropic's `code-review` and `pr-review-toolkit` plugins, rewritten for this repository.
+
 ## [v4.0.0] - 2027-01-01
 
 ### AI Metadata

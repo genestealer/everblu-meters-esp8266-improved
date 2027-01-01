@@ -5,7 +5,7 @@ description: Review a pull request locally with an independent review agent inst
 
 # Review a PR locally
 
-**Origin:** written for this repository on 2026-12-26. Copilot reviews on GitHub use a separate budget, so this replaces them. The review method is [code-review-and-quality](../code-review-and-quality/SKILL.md); this skill adds independence (a fresh agent that never saw the code being written) and this repo's checks.
+**Origin:** written for this repository on 2026-12-26. Copilot reviews on GitHub use a separate budget, so this replaces them. The review method is [code-review-and-quality](../code-review-and-quality/SKILL.md); this skill adds independence (a fresh agent that never saw the code being written) and this repo's checks. On 2027-01-01 three ideas from Anthropic's `code-review` and `pr-review-toolkit` plugins ([anthropics/claude-plugins-official](https://github.com/anthropics/claude-plugins-official), Apache-2.0) were added in our own words: a fresh agent confirms each finding, a history check and a silent-failure check.
 
 The main agent never reviews the PR itself. It starts a review agent, then checks what comes back.
 
@@ -61,6 +61,8 @@ Repo checks (do all of them)
 4. State: for every flag, counter or state the change adds or alters, find every place that sets, clears and reads it, including stop, cancel, failure, retry, timeout and reboot.
 5. ESPHOME-release/ is generated from ESPHOME/components/everblu_meter/ and src/. Flag any change made only there.
 6. Added text: UK English, no em dashes, no Oxford commas.
+7. Silent failures: for every error path the change adds or alters (no reply, bad CRC or length, timeout, SPI or storage failure, MQTT publish, parse error), check that the failure is logged and reaches the user (the ESPHome status or Last Error sensor, the MQTT status topic). Report a fallback that hides it: a default or stale value published as a fresh reading, a function that returns success after a failure, an ignored return value or a retry with no limit.
+8. History: for the conditions, guards, timeouts and constants the change deletes or rewrites in src/ and ESPHOME/components/, run git log -L <start>,<end>:<file> origin/<base> and read the commits that added them, with their CHANGELOG.md entries and linked issues. Report a change that removes a fix for a reported bug or a workaround without saying why.
 
 Evidence
 - Run the host tests for the areas changed, for example `pio test -e native -f test_native_meter_reader`. Tool paths: <PlatformIO, GCC and Python (pytest, esphome) paths, or "on PATH">.
@@ -83,11 +85,32 @@ Finally remove the worktree: git worktree remove "$env:TEMP\review-pr<N>" (witho
 
 The review agent can be wrong, and an agent has reported tests as passed that never ran. For each finding:
 
-1. Open the cited file and line at the head SHA and confirm the problem is real. Drop what you cannot confirm and say how many were dropped.
-2. For each test or mutation result, open its log file. Drop results without a log.
-3. Confirm the worktrees were removed (`git worktree list`). Leftover `.git/worktrees/<name>` folders are usually read-only rather than locked: clear the attribute, delete them and run `git worktree prune`.
-4. Run `git status --short` in the main checkout and compare it with the output from step 1. A review agent once wrote a mutation into the main checkout through a relative path. If anything changed, find out what and tell the user before doing anything else.
-5. If the report does not confirm it followed `code-review-and-quality` (report item 5), or lists no steps, run the review again.
+1. For every Critical, Required or Optional finding, start a fresh verification agent with the template below, one per finding, in parallel. It gets only that finding, not the verdict or the other findings, so it judges the claim from the code. Drop a finding it refutes with a code quote. Check Nit and FYI findings yourself.
+2. For each finding still left, open the cited file and line at the head SHA and confirm the problem is real. Drop what you cannot confirm. Say how many findings were dropped, and how many of those a verification agent refuted.
+3. For each test or mutation result, open its log file. Drop results without a log.
+4. Confirm the worktrees were removed (`git worktree list`). Leftover `.git/worktrees/<name>` folders are usually read-only rather than locked: clear the attribute, delete them and run `git worktree prune`.
+5. Run `git status --short` in the main checkout and compare it with the output from step 1. A review agent once wrote a mutation into the main checkout through a relative path. If anything changed, find out what and tell the user before doing anything else.
+6. If the report does not confirm it followed `code-review-and-quality` (report item 5), or lists no steps, run the review again.
+
+Verification agent prompt (fill in; never shorten):
+
+````text
+Check one finding from a review of pull request #<N> in genestealer/everblu-meters-esp8266-improved.
+Base: <base branch>. Head: <head SHA>. Title: <title>.
+PR description:
+<body>
+
+Finding (<severity>) at <file>:<line>: <what is wrong>
+Evidence given: <code quote or test output>
+
+You are checking one claim, not reviewing the PR. Do not edit files, create worktrees, run builds, commit or comment on GitHub. Do not open private-notes/ or chat transcripts.
+From the main checkout at <path>, read the code at the head with git show <head SHA>:<file> and git grep -n <pattern> <head SHA>. Follow callers, callees and #ifdef paths as far as you need. Compare with git show origin/<base>:<file> to see whether this PR introduced it.
+Reply with:
+1. Confirmed, refuted or unsure.
+2. Introduced by this PR, or already there.
+3. One or two sentences of reasoning, with the file, line and quoted code that settle it.
+Say refuted only when you can quote code that shows the finding is wrong.
+````
 
 ## 4. Report to the user
 
