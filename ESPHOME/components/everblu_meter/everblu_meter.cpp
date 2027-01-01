@@ -72,6 +72,74 @@ void EverbluMeterTriggerButton::press_action() {
   }
 }
 
+#ifdef USE_EVERBLU_EXTRA_READS
+void EverbluMeterExtraReadButton::press_action() {
+  if (this->parent_ == nullptr) {
+    ESP_LOGW(TAG, "Optional read button pressed but parent not set");
+    return;
+  }
+  this->parent_->request_extra_read(this->kind_);
+}
+
+void EverbluMeterComponent::publish_extra_read_status_(MeterExtraReads::Kind kind, const char *detail, bool success) {
+  char status[120];
+  snprintf(status, sizeof(status), "%s: %s", MeterExtraReads::label(kind), detail);
+  if (success) {
+    ESP_LOGI(TAG, "%s", status);
+  } else {
+    ESP_LOGW(TAG, "%s", status);
+  }
+  if (this->extra_read_status_sensor_ != nullptr)
+    this->extra_read_status_sensor_->publish_state(status);
+}
+
+void EverbluMeterComponent::request_extra_read(MeterExtraReads::Kind kind) {
+  static bool active = false;
+  // Publishing a result or status can call back into another button synchronously.
+  if (active) {
+    ESP_LOGW(TAG, "Optional read ignored: another optional read is in progress");
+    return;
+  }
+  active = true;
+  this->perform_extra_read_(kind);
+  active = false;
+}
+
+void EverbluMeterComponent::perform_extra_read_(MeterExtraReads::Kind kind) {
+  const auto index = static_cast<size_t>(kind);
+  if (index >= static_cast<size_t>(MeterExtraReads::Kind::Count) || this->extra_read_sensors_[index] == nullptr ||
+      (kind == MeterExtraReads::Kind::FullFdr && this->fdr_archive_metadata_sensor_ == nullptr)) {
+    this->publish_extra_read_status_(kind, "No result sensor configured", false);
+    return;
+  }
+  if (this->meter_reader_ == nullptr || !this->meter_initialized_) {
+    this->publish_extra_read_status_(kind, "Meter reader not ready", false);
+    return;
+  }
+  if (FrequencyManager::isScanInProgress() || MeterReader::isAnyReadingInProgress()) {
+    this->publish_extra_read_status_(kind, "Radio operation in progress", false);
+    return;
+  }
+
+  this->apply_radio_context();
+  if (!cc1101_init(this->meter_reader_->getTunedFrequency())) {
+    this->publish_extra_read_status_(kind, "CC1101 not responding", false);
+    return;
+  }
+
+  MeterExtraReads::FormattedReading reading;
+  const auto result = MeterExtraReads::readAndFormat(kind, this->meter_year_, this->meter_serial_, reading);
+  if (result.ok()) {
+    if (kind == MeterExtraReads::Kind::FullFdr)
+      this->fdr_archive_metadata_sensor_->publish_state(reading.metadata);
+    this->extra_read_sensors_[index]->publish_state(reading.value);
+  }
+  char detail[96];
+  MeterExtraReads::formatResult(result, detail, sizeof(detail));
+  this->publish_extra_read_status_(kind, detail, result.ok());
+}
+#endif
+
 void EverbluMeterComponent::setup() {
   ESP_LOGCONFIG(TAG, "Setting up");
 

@@ -42,6 +42,10 @@
 #include "adapters/implementations/esphome_time_provider.h"
 #include "adapters/implementations/esphome_data_publisher.h"
 
+#ifdef USE_EVERBLU_EXTRA_READS
+#include "services/meter_extra_reads.h"
+#endif
+
 namespace esphome {
 namespace everblu_meter {
 
@@ -67,6 +71,21 @@ class EverbluMeterTriggerButton final : public button::Button {
   bool is_stop_{false};
   bool is_diagnostic_{false};
 };
+
+#ifdef USE_EVERBLU_EXTRA_READS
+class EverbluMeterExtraReadButton final : public button::Button {
+ public:
+  void set_parent(EverbluMeterComponent *parent) { this->parent_ = parent; }
+  void set_kind(MeterExtraReads::Kind kind) { this->kind_ = kind; }
+
+ protected:
+  void press_action() override;
+
+ private:
+  EverbluMeterComponent *parent_{nullptr};
+  MeterExtraReads::Kind kind_{MeterExtraReads::Kind::Count};
+};
+#endif
 
 class EverbluMeterComponent final : public PollingComponent,
                                     public spi::SPIDevice<spi::BIT_ORDER_MSB_FIRST, spi::CLOCK_POLARITY_LOW,
@@ -174,6 +193,15 @@ class EverbluMeterComponent final : public PollingComponent,
   void request_stop_reading();
   void request_diagnostic_report();
 
+#ifdef USE_EVERBLU_EXTRA_READS
+  void set_extra_read_sensor(MeterExtraReads::Kind kind, text_sensor::TextSensor *sensor) {
+    this->extra_read_sensors_[static_cast<size_t>(kind)] = sensor;
+  }
+  void set_fdr_archive_metadata_sensor(text_sensor::TextSensor *sensor) { this->fdr_archive_metadata_sensor_ = sensor; }
+  void set_extra_read_status_sensor(text_sensor::TextSensor *sensor) { this->extra_read_status_sensor_ = sensor; }
+  void request_extra_read(MeterExtraReads::Kind kind);
+#endif
+
  protected:
   // Configuration
   std::string meter_code_{};
@@ -204,6 +232,14 @@ class EverbluMeterComponent final : public PollingComponent,
   void apply_radio_context();
   void initialize_meter_reader_();
   bool gdo0_error_logged_{false};  // One-shot flag to prevent log flooding
+
+#ifdef USE_EVERBLU_EXTRA_READS
+  void perform_extra_read_(MeterExtraReads::Kind kind);
+  void publish_extra_read_status_(MeterExtraReads::Kind kind, const char *detail, bool success);
+  text_sensor::TextSensor *extra_read_sensors_[static_cast<size_t>(MeterExtraReads::Kind::Count)]{};
+  text_sensor::TextSensor *fdr_archive_metadata_sensor_{nullptr};
+  text_sensor::TextSensor *extra_read_status_sensor_{nullptr};
+#endif
 
   // Boot-time SPI link probe result, captured in setup() and reported by dump_config()
   // so a dead or mis-wired bus is visible in the config block every user copies, without

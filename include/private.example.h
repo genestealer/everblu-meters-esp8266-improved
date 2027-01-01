@@ -146,6 +146,10 @@
 // 0:           raw MQTT topics only
 #define ENABLE_HA_DISCOVERY 1
 
+// Enable the manual read-only wake profile, raw flow, FDR and frame 1 commands.
+// No optional requests are sent at boot or on the reading schedule.
+#define ENABLE_OPTIONAL_READS 0
+
 // Meter number prefix in entity IDs
 // 1 (default): include the meter serial (e.g. "123456_everblu_meter_value").
 //              Use this for several meters on one broker.

@@ -477,7 +477,7 @@ struct radian_read_result
  * (checked by the send allow-list first), the acknowledgement and the data
  * frame, captured to its own length up to radian_request_longest_reply(). A
  * data reply from the meter that was asked is copied into @p frame; the caller
- * parses it (radian_parser.h). Nothing in either build calls this yet (#198).
+ * parses it (radian_parser.h). The optional reads use this in both builds.
  *
  * @param frame      Gets the checked frame, length byte first.
  * @param frame_size Size of @p frame: 139 bytes holds any reply.
