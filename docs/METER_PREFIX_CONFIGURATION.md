@@ -58,7 +58,7 @@ If you have a single meter and want to keep your Home Assistant history intact:
 
 - `everblu_meter_value` (instead of `1234567_everblu_meter_value`)
 - `everblu_meter_counter` (instead of `1234567_everblu_meter_counter`)
-- `everblu_meter_battery` (instead of `1234567_everblu_meter_battery`)
+- `battery` (instead of `1234567_battery`)
 
 **Advantages:**
 
@@ -98,12 +98,13 @@ MQTT **topic names** ARE affected by this setting:
 
 ### Home Assistant Entity IDs
 
-Entity IDs are affected - the prefix is removed from the entity identifier:
+Entity IDs are affected - the prefix is removed from the entity identifier. Each discovery message carries the unique ID (`uniq_id`) and the entity ID Home Assistant should give a new entity: `def_ent_id` (`default_entity_id`, Home Assistant 2025.10 and later, with the domain in front) and `obj_id` (`object_id`, for versions before 2025.10). Each Home Assistant version ignores the key it does not use.
 
 **With prefix enabled (`ENABLE_METER_PREFIX_IN_ENTITY_IDS = 1`):**
 
 ```
 uniq_id: 1234567_everblu_meter_value
+def_ent_id: sensor.1234567_everblu_meter_value
 obj_id: 1234567_everblu_meter_value
 ```
 
@@ -111,8 +112,11 @@ obj_id: 1234567_everblu_meter_value
 
 ```
 uniq_id: everblu_meter_value
+def_ent_id: sensor.everblu_meter_value
 obj_id: everblu_meter_value
 ```
+
+Home Assistant uses these only when it first creates an entity. After that it keeps the entity ID in its entity registry, keyed by the unique ID, so an existing entity keeps its ID through firmware updates. Firmware before v4.0.0 sent only `obj_id`, which Home Assistant 2026.4 no longer reads, so entities first created on Home Assistant 2026.4 or later by that firmware have IDs built from the device and entity names instead, such as `sensor.everblu_meter_1234567_reading_total`. They keep those IDs after the update. To use the IDs shown here, rename the entities in Home Assistant (**Settings > Devices & services > Entities**, then the entity's settings); renaming keeps their history.
 
 ### Device Identification
 
@@ -172,7 +176,7 @@ In your `automations.yaml` or templates, you'd use entities like:
 
 ```yaml
 entity_id: sensor.everblu_meter_value
-entity_id: sensor.everblu_meter_battery
+entity_id: sensor.everblu_meter_counter
 entity_id: binary_sensor.everblu_meter_active_reading
 ```
 
@@ -183,12 +187,12 @@ For multiple meters, use the prefixed entity IDs:
 ```yaml
 # Meter 1234567
 entity_id: sensor.1234567_everblu_meter_value
-entity_id: sensor.1234567_everblu_meter_battery
+entity_id: sensor.1234567_everblu_meter_counter
 
 # Meter 2777550
 
 entity_id: sensor.2777550_everblu_meter_value
-entity_id: sensor.2777550_everblu_meter_battery
+entity_id: sensor.2777550_everblu_meter_counter
 ```
 
 ## Troubleshooting
@@ -236,7 +240,7 @@ entity_id: sensor.2777550_everblu_meter_battery
 - **Affected Functions:**
   - `buildDeviceJson()` - Device identifier in Home Assistant
   - `buildDiscoveryJson()` - Entity ID generation for sensors
-  - `publishDiscoveryMessage()` - Discovery topic path
+  - `publishDiscoveryMessage()` - Discovery topic path, and `def_ent_id` and `obj_id` from each payload's `uniq_id` (`src/core/ha_discovery.h`)
   - `publishHADiscovery()` - All manual discovery JSON generation
   - Topic initialization - `mqttBaseTopic` and `mqttLwtTopic`
 

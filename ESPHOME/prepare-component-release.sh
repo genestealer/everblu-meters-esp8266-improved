@@ -52,6 +52,7 @@ echo "Removing standalone-only files..."
 rm -f "$RELEASE_DIR/main.cpp"
 rm -f "$RELEASE_DIR/adapters/implementations/define_config_provider.h"
 rm -f "$RELEASE_DIR/core/delayed_calls.h"
+rm -f "$RELEASE_DIR/core/ha_discovery.h"
 
 # Flatten headers and sources into a single folder for ESPHome
 echo "Flattening sources into a single folder..."
