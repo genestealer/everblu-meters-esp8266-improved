@@ -20,7 +20,7 @@ Once a day, on the days in your schedule. You can also press the reading button 
 
 Each reading makes the meter's radio transmit, which uses some battery. The module is designed to send a reading every day to the company's own network, so one reading a day is a light load. The battery sensor shows how many months the meter expects its battery to last.
 
-Frequency scans are the exception. Every step of a scan wakes the meter like a reading, and a scan can take from about 20 to over 200 steps. Only scan when readings fail and never on a timer or from an automation. See [What a scan costs the meter](frequency.md#what-a-scan-costs-the-meter).
+Frequency scans are the exception. Every step of a scan asks for a reading, and a scan can take from about 15 to over 200 steps. Each request the meter hears wakes it. Only scan when readings fail and never on a timer or from an automation. See [What a scan costs the meter](frequency.md#what-a-scan-costs-the-meter).
 
 ## Why is my reading in litres, or in m³?
 
