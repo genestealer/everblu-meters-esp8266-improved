@@ -265,6 +265,9 @@ jobs:
           - id: invalid-meter-code
             config: .ci/esphome/everblu_meter/test.invalid-meter-code.yaml
             expect: "year section must be exactly 2 digits"
+          - id: invalid-extra-read
+            config: .ci/esphome/everblu_meter/test.invalid-extra-read.yaml
+            expect: "requires 'fdr_archive_metadata'"
 
     name: ${{ matrix.id }}
     steps:

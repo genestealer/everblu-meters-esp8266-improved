@@ -35,6 +35,7 @@
 #include "services/meter_history.h"      // Shared historical data processing (JSON + serial)
 #include "services/frequency_manager.h" // Shared frequency calibration (scan/adaptive/storage)
 #include "services/meter_clock.h"       // Meter clock offset and corrected wake window
+#include "services/meter_extra_reads.h" // Optional one-shot diagnostics and FDR archive
 #include "services/read_outcome.h"      // Retry, cooldown and recovery decisions after a read
 #if defined(ESP8266)
 #include <ESP8266WiFi.h> // Wi-Fi library for ESP8266
@@ -383,6 +384,10 @@ const char *readingSchedule = DEFAULT_READING_SCHEDULE;
 #define ENABLE_HA_DISCOVERY 1
 #endif
 
+#ifndef ENABLE_OPTIONAL_READS
+#define ENABLE_OPTIONAL_READS 0
+#endif
+
 // Buffer sizes for MQTT topics are intentionally conservative for future-proofing.
 // Current worst-case payloads are significantly smaller than these buffers.
 // Parsed at runtime from METER_CODE by parseMeterCode() called at the start of setup()
@@ -434,6 +439,24 @@ static bool publishSub(const char *suffix, const char *payload, bool retain = fa
   snprintf(topicBuffer, sizeof(topicBuffer), "%s/%s", mqttBaseTopic, suffix);
   return mqtt.publish(topicBuffer, payload, retain);
 }
+
+#if ENABLE_OPTIONAL_READS
+struct ExtraReadTopic
+{
+  MeterExtraReads::Kind kind;
+  const char *command;
+  const char *state;
+  const char *buttonName;
+  const char *sensorName;
+};
+
+static constexpr ExtraReadTopic kExtraReadTopics[] = {
+    {MeterExtraReads::Kind::WakeProfile, "wake_profile", "wake_profile", "Read Wake Profile", "Meter Wake Profile"},
+    {MeterExtraReads::Kind::CurrentFlow, "current_flow", "current_flow_raw", "Read Current Flow", "Raw Current Flow"},
+    {MeterExtraReads::Kind::FullFdr, "full_fdr", "fdr_archive", "Read Full FDR", "FDR Archive"},
+    {MeterExtraReads::Kind::Frame1, "try_frame1", "frame1_reading", "Try Frame 1", "Frame 1 Reading"},
+};
+#endif
 
 // ============================================================================
 // Meter Type Configuration
@@ -1338,6 +1361,29 @@ static void publishDiscoveryMessage(const char *domain, const char *entity, cons
   delay(5);
 }
 
+#if ENABLE_OPTIONAL_READS && ENABLE_HA_DISCOVERY
+static void publishExtraReadDiscovery()
+{
+  for (const auto &entry : kExtraReadTopics)
+  {
+    const String buttonId = String("everblu_meter_read_") + entry.command;
+    const String entityId = getMeterPrefix() + buttonId;
+    String config = "{\"name\":\"" + String(entry.buttonName) + "\",\"uniq_id\":\"" + entityId;
+    config += "\",\"obj_id\":\"" + entityId + "\",\"avty_t\":\"" + String(mqttBaseTopic) + "/status";
+    config += "\",\"cmd_t\":\"" + String(mqttBaseTopic) + "/extra_read\",\"pl_prs\":\"" + String(entry.command);
+    config += "\",\"ent_cat\":\"diagnostic\",\"dev\":{" + buildDeviceJson() + "}}";
+    publishDiscoveryMessage("button", buttonId.c_str(), config);
+    const String sensorId = String("everblu_meter_") + entry.state;
+    publishDiscoveryMessage("sensor", sensorId.c_str(),
+                            buildDiscoveryJson(entry.sensorName, entry.state, nullptr, nullptr, nullptr, nullptr, "diagnostic"));
+  }
+  publishDiscoveryMessage("sensor", "everblu_meter_fdr_archive_metadata",
+                          buildDiscoveryJson("FDR Archive Metadata", "fdr_archive_metadata", nullptr, nullptr, nullptr, nullptr, "diagnostic"));
+  publishDiscoveryMessage("sensor", "everblu_meter_extra_read_status",
+                          buildDiscoveryJson("Optional Read Status", "extra_read_status", nullptr, nullptr, nullptr, nullptr, "diagnostic"));
+}
+#endif
+
 // Function: publishHADiscovery
 // Description: Publishes all Home Assistant MQTT discovery messages with serial-specific entity IDs
 void publishHADiscovery()
@@ -1579,6 +1625,84 @@ static bool refuseWhileBusy(const char *command, bool retriesBlock)
   return true;
 }
 
+#if ENABLE_OPTIONAL_READS
+static void publishExtraReadStatus(const char *label, const char *detail)
+{
+  char status[120];
+  snprintf(status, sizeof(status), "%s: %s", label, detail);
+  TS_PRINTF("[OPTIONAL READ] %s\n", status);
+  if (!publishSub("extra_read_status", status, true))
+    TS_PRINTLN("[WARN] Could not publish optional read status");
+}
+
+static void performExtraRead(const ExtraReadTopic &topic)
+{
+  const char *label = MeterExtraReads::label(topic.kind);
+  if (const char *reason = ReadOutcome::busyReason(FrequencyManager::isScanInProgress(), true, _retry))
+  {
+    publishExtraReadStatus(label, reason);
+    return;
+  }
+  if (g_confirmationQueued)
+  {
+    publishExtraReadStatus(label, "Busy: confirmation read queued");
+    return;
+  }
+  if (meterSerialStr[0] == '\0')
+  {
+    publishExtraReadStatus(label, "Meter identity not configured");
+    return;
+  }
+  if (!cc1101_init(FrequencyManager::getTunedFrequency()))
+  {
+    publishExtraReadStatus(label, "CC1101 not responding");
+    return;
+  }
+
+  MeterExtraReads::FormattedReading reading;
+  const auto result = MeterExtraReads::readAndFormat(topic.kind, g_meterYear, g_meterSerial, reading);
+  if (!result.ok())
+  {
+    char detail[96];
+    MeterExtraReads::formatResult(result, detail, sizeof(detail));
+    publishExtraReadStatus(label, detail);
+    return;
+  }
+  if ((topic.kind == MeterExtraReads::Kind::FullFdr && !publishSub("fdr_archive_metadata", reading.metadata, true)) ||
+      !publishSub(topic.state, reading.value, true))
+  {
+    publishExtraReadStatus(label, "Could not publish the reply");
+    return;
+  }
+  publishExtraReadStatus(label, "OK");
+}
+
+static void subscribeExtraReads()
+{
+  char topic[MQTT_TOPIC_BUFFER_SIZE];
+  snprintf(topic, sizeof(topic), "%s/extra_read", mqttBaseTopic);
+  // EspMQTTClient doesn't expose the retain bit to subscribers. Clear any
+  // retained command before subscribing so a reconnect does not replay it.
+  if (!mqtt.publish(topic, "", true))
+  {
+    publishExtraReadStatus("Optional read", "Could not clear the command topic before subscribing");
+    return;
+  }
+  if (!mqtt.subscribe(topic, [](const String &message) {
+    for (const auto &entry : kExtraReadTopics)
+    {
+      if (message == entry.command)
+      {
+        performExtraRead(entry);
+        return;
+      }
+    }
+    publishExtraReadStatus("Optional read", "Unknown command");
+  }))
+    publishExtraReadStatus("Optional read", "Could not subscribe to the command topic");
+}
+#endif
+
 // Function: onConnectionEstablished
 // Description: Handles MQTT connection establishment, including Home Assistant discovery and OTA setup.
 void onConnectionEstablished()
@@ -1772,10 +1896,17 @@ void onConnectionEstablished()
     if (refuseWhileBusy("Diagnostic report", true)) return;
     printDiagnosticReport(); });
 
+#if ENABLE_OPTIONAL_READS
+  subscribeExtraReads();
+#endif
+
   // Publish Home Assistant discovery only when enabled in compile-time config.
 #if ENABLE_HA_DISCOVERY
   TS_PRINTLN("[MQTT] Send Home Assistant discovery config.");
   publishHADiscovery();
+#if ENABLE_OPTIONAL_READS
+  publishExtraReadDiscovery();
+#endif
 #else
   TS_PRINTLN("[MQTT] Home Assistant discovery disabled by ENABLE_HA_DISCOVERY=0");
 #endif

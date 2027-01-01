@@ -40,6 +40,7 @@ An ESPHome external component that reads Itron EverBlu Cyble Enhanced water and 
   - [Alarms, leak, backflow and meter details](#alarms-leak-backflow-and-meter-details)
   - [Monthly history](#monthly-history)
   - [Control buttons](#control-buttons)
+  - [Optional read-only diagnostics](#optional-read-only-diagnostics)
   - [Sensor options](#sensor-options)
 - [Several meters on one board](#several-meters-on-one-board)
   - [Frequency scans in multi-meter setups](#frequency-scans-in-multi-meter-setups)
@@ -473,6 +474,30 @@ The values are in pulses. On a meter at 1 L per pulse they are litres. It update
 | `deep_scan_button` | Search 200 kHz either side of this meter's `frequency`, then fine-tune around the first answer |
 | `reset_frequency_button` | Clear this meter's saved offset |
 | `diagnostic_report_button` | Write one block to the log with the pins, an SPI self-test, the key CC1101 settings and the GDO0 and GDO2 levels. It works even when the radio never started. Press it first when reporting a problem |
+
+### Optional read-only diagnostics
+
+Add only the button and result keys you need to the `everblu_meter:` entry for that meter. For example:
+
+```yaml
+read_wake_profile_button:
+  name: "Read Meter Wake Profile"
+wake_profile:
+  name: "Meter Wake Profile"
+extra_read_status:
+  name: "Optional Read Status"
+```
+
+| Button key | Required result keys | What the button reads |
+| --- | --- | --- |
+| `read_wake_profile_button` | `wake_profile` | Opening and closing hours in meter time, weekday mask and weekday names. This is separate from the reader's `reading_schedule` |
+| `read_current_flow_button` | `current_flow_raw` | The raw unsigned flow value as text. Its units and scaling are not confirmed |
+| `read_full_fdr_button` | `fdr_archive` and `fdr_archive_metadata` | The full stored consumption archive and its encoding settings. See the [archive format](../docs/MQTT_TOPICS.md#full-fdr-archive) |
+| `try_frame1_button` | `frame1_reading` | One experimental `0x70` frame 1 read for a module that does not answer `0x40`. The result is separate from the normal volume and history sensors |
+
+The optional `extra_read_status` text sensor reports the last button attempt. Errors are also logged. A failed read leaves the last good result unchanged. A module may not support one of the reads or may refuse it with the access field set to zero.
+
+These buttons do not change the meter's clock, configuration or stored frequency offset. They do not run at boot or alongside scheduled reads. Use them sparingly while the meter is awake: each press costs one wake-up, or two for Full FDR. There are no retries or scans.
 
 ### Sensor options
 

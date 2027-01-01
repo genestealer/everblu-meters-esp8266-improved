@@ -1,0 +1,29 @@
+# Missing the metadata needed to decode an FDR archive.
+esphome:
+  name: ci-invalid-extra-read
+esp8266:
+  board: d1_mini
+logger:
+wifi:
+  ssid: CI-WIFI
+  password: CI-PASSWORD
+external_components:
+  - source:
+      type: local
+      path: ../../../ESPHOME-release
+    components: [everblu_meter]
+spi:
+  clk_pin: GPIO14
+  miso_pin: GPIO12
+  mosi_pin: GPIO13
+time:
+  - platform: sntp
+    id: ci_time
+everblu_meter:
+  meter_code: "21-1234567-180"
+  time_id: ci_time
+  cs_pin: GPIO15
+  gdo0_pin: GPIO5
+  gdo2_pin: GPIO4
+  read_full_fdr_button: {name: Read FDR Archive}
+  fdr_archive: {name: FDR Archive}

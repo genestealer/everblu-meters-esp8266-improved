@@ -119,6 +119,33 @@ Each command appears in Home Assistant as a button on the device.
 
 `trigger` (payload `update`) does the same as `trigger_force` but respects the retry cooldown.
 
+### Optional read-only commands
+
+Set `ENABLE_OPTIONAL_READS 1` in `include/private.h` and rebuild to enable these commands. Send the exact payload to `<base>/extra_read` **without the retain flag** or press its Home Assistant discovery button. The firmware clears any retained command before subscribing. Its MQTT credentials need publish and subscribe access to this command topic.
+
+| Button | Payload | Result topic suffix | Result |
+| --- | --- | --- | --- |
+| Read Wake Profile | `wake_profile` | `wake_profile` | JSON with `opening_hour` and `closing_hour` in meter time, the numeric `weekday_mask` and the `weekdays` it enables. Bit 0 represents Monday through bit 6 for Sunday. This does not change the reader's schedule |
+| Read Current Flow | `current_flow` | `current_flow_raw` | An unsigned decimal integer without a unit. Neither the units nor the scaling are confirmed |
+| Read Full FDR | `full_fdr` | `fdr_archive` and `fdr_archive_metadata` | The meter's full stored consumption archive and its encoding settings |
+| Try Frame 1 | `try_frame1` | `frame1_reading` | One experimental read for modules that ignore `0x40`. JSON with `index_pulses`, `reads_counter`, raw `battery_code` and `pulse_value`. This does not replace a normal read |
+
+The result topics and `extra_read_status` are retained. A failed radio read does not overwrite a previous good reading. Check `extra_read_status` for the latest attempt. The reader does not run these commands at boot, on a schedule or as a fallback. Each attempt costs one wake-up, or up to two for Full FDR. Use them sparingly while the meter is awake. A module can be silent, unsupported or refuse the read. The commands never send a non-zero time or access field and never retry.
+
+### Full FDR archive
+
+The format is the same for ESPHome and MQTT. `fdr_archive` is a 240-character Base64 string which decodes to 180 bytes. The first 92 bytes come from frame 8 (older) and the last 88 from frame 7 (newer). `fdr_archive_metadata` is a JSON object with:
+
+- `period`: 0 monthly, 1 weekly, 2 daily or 3 hourly.
+- `start_day` and `start_hour`: the stored history's interval settings in meter time.
+- `turn_factor_code`, `resolution` and `pulse_value`: the meter's scaling and value-width codes.
+- `global_index_pulses`: the cumulative index at the end of the newest interval.
+- `leak_days_hex`: the 14 leak-day bytes in hexadecimal, starting with the current month. The high bit is the stored flag.
+
+Metadata is published first, then the archive. These are separate updates, so they can show values from different reads until both updates arrive. `Full FDR: OK` is published after both.
+
+The archive is raw. The reader does not guess timestamps or turn its values into Home Assistant statistics. To decode it, use the widths, scaling and reserved values in the [RADIAN protocol description](protocol/RADIAN_READ_PROTOCOL.md#8-full-fdr-stored-consumption-history). It takes a separate meter clock reading to date the intervals. Thanks to mnbf9rca for the frame layout and storage order work in [PR #165](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/165).
+
 ## Diagnostic report
 
 The diagnostic report is one block of text you can copy and paste. It covers:

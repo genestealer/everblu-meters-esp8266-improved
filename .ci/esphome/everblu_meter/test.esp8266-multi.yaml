@@ -48,6 +48,16 @@ everblu_meter:
     frequency_offset: {name: First Offset, device_id: ci_meter_device_1}
     tuned_frequency: {name: First Tuned, device_id: ci_meter_device_1}
     frequency_estimate: {name: First Estimate}
+    read_wake_profile_button: {name: First Read Wake Profile}
+    wake_profile: {name: First Wake Profile}
+    read_current_flow_button: {name: First Read Current Flow}
+    current_flow_raw: {name: First Raw Flow}
+    read_full_fdr_button: {name: First Read FDR Archive}
+    fdr_archive: {name: First FDR Archive}
+    fdr_archive_metadata: {name: First FDR Metadata}
+    try_frame1_button: {name: First Try Frame 1}
+    frame1_reading: {name: First Frame 1 Reading}
+    extra_read_status: {name: First Optional Read Status}
   - id: second_meter
     meter_code: "22-8765432-228"
     frequency: 433.84

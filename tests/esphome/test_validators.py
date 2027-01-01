@@ -40,6 +40,24 @@ def _load_component():
 comp = _load_component()
 
 
+def test_optional_read_requires_its_result_entities():
+    config = {"read_full_fdr_button": {}, "fdr_archive": {}}
+    with pytest.raises(cv.Invalid, match="requires 'fdr_archive_metadata'"):
+        comp.validate_extra_reads(config)
+    config["fdr_archive_metadata"] = {}
+    assert comp.validate_extra_reads(config) == config
+
+
+def test_optional_read_result_requires_its_button():
+    with pytest.raises(cv.Invalid, match="requires 'read_wake_profile_button'"):
+        comp.validate_extra_reads({"wake_profile": {}})
+
+
+def test_optional_read_status_without_a_button_is_rejected():
+    with pytest.raises(cv.Invalid, match="needs an optional read button"):
+        comp.validate_extra_reads({"extra_read_status": {}})
+
+
 @pytest.fixture(autouse=True)
 def _reset_core():
     """Give each test a clean CORE with no platform/framework set."""
