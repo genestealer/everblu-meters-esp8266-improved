@@ -99,22 +99,12 @@ jobs:
         # out). gcovr merges those runs per source file, so the totals are sound
         # but per-line figures in #ifdef-heavy files read as the union of all of
         # them. Worth remembering when a coverage delta looks odd.
+        # Every file under src/ that a host test builds is reported; test code is
+        # not. ESPHOME/components/ is not built on the host, so it has no data.
         run: |
           gcovr \
             --root . \
-            --filter src/core/cc1101.cpp \
-            --filter src/core/crc_kermit.cpp \
-            --filter src/core/radian_parser.cpp \
-            --filter src/core/radian_send_guard.cpp \
-            --filter src/core/radian_decoder.cpp \
-            --filter src/core/utils.cpp \
-            --filter src/adapters/implementations/esphome_data_publisher.cpp \
-            --filter src/services/frequency_manager.cpp \
-            --filter src/services/meter_clock.cpp \
-            --filter src/services/meter_extra_reads.cpp \
-            --filter src/services/meter_history.cpp \
-            --filter src/services/meter_reader.cpp \
-            --filter src/services/schedule_manager.cpp \
+            --filter src/ \
             --object-directory .pio/build/ \
             --xml coverage.xml \
             --print-summary
@@ -124,6 +114,12 @@ jobs:
         uses: codecov/codecov-action@v7
         with:
           files: coverage.xml
+          # Upload only gcovr's merged report. Without these the uploader also
+          # searches for coverage files and runs gcov itself on every build,
+          # writing one .gcov per source path, so the last build to be processed
+          # can mark a line partial or missed that another build covers.
+          disable_search: true
+          plugins: noop
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: true
 
