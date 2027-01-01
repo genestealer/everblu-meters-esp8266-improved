@@ -609,6 +609,74 @@ void test_esphome_radio_use_scope_refuses_reads_scans_and_resets(void)
     TEST_ASSERT_EQUAL(1, (int)fakeRadio().calls.size());
 }
 
+namespace
+{
+    void pressEveryRadioButtonOnReading(const char *state)
+    {
+        if (std::strcmp(state, "Reading") != 0 || g_nestedInitCalls++ > 0) return;
+        g_nestedReader->triggerReading(false);
+        g_nestedReader->performFrequencyScan();
+        g_nestedReader->resetFrequencyOffset();
+    }
+
+    void readTheOtherMeter() { g_nestedReader->triggerReading(false); }
+}
+
+void test_esphome_radio_calls_pressed_as_a_read_starts_are_refused(void)
+{
+    // "Reading" is published after the reader switches to this meter's tuning and
+    // before the exchange. A read on another meter from there would leave the
+    // radio, the active reader and the calibration set to that meter.
+    fakeRadio().responses.push_back(FakeRadio::success());
+    FakeConfig otherConfig = g_config;
+    otherConfig.meterSerial = 654321;
+    RecordingPublisher otherPublisher;
+    StorageAbstraction::saveFloat("freq_21_0654321", -0.020f, 0xABCD);
+    MeterReader first(&g_config, &g_time, &g_publisher);
+    MeterReader second(&otherConfig, &g_time, &otherPublisher);
+    first.begin();
+    second.begin();
+    g_nestedReader = &second;
+    g_nestedInitCalls = 0;
+    g_publisher.onRadioState = pressEveryRadioButtonOnReading;
+
+    first.triggerReading(false);
+
+    TEST_ASSERT_EQUAL(1, g_nestedInitCalls);
+    TEST_ASSERT_EQUAL(1, (int)fakeRadio().calls.size());
+    TEST_ASSERT_EQUAL(123456, fakeRadio().calls[0].serial);
+    TEST_ASSERT_FALSE(second.isReadingInProgress());
+    TEST_ASSERT_FALSE(FrequencyManager::isScanInProgress());
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, -0.020f, second.getFrequencyOffset());
+    TEST_ASSERT_EQUAL(1, (int)g_publisher.readings.size());
+}
+
+void test_esphome_a_read_chained_from_a_reading_publishes_its_own_tuning(void)
+{
+    // An on_value automation may still read another meter once this meter's
+    // reading is out, but this meter must then publish its own offset.
+    fakeRadio().responses.push_back(FakeRadio::success());
+    g_config.frequency = 433.82f;
+    StorageAbstraction::saveFloat("freq_21_0123456", 0.060f, 0xABCD);
+    FakeConfig otherConfig = g_config;
+    otherConfig.meterSerial = 654321;
+    RecordingPublisher otherPublisher;
+    StorageAbstraction::saveFloat("freq_21_0654321", -0.020f, 0xABCD);
+    MeterReader first(&g_config, &g_time, &g_publisher);
+    MeterReader second(&otherConfig, &g_time, &otherPublisher);
+    first.begin();
+    second.begin();
+    g_nestedReader = &second;
+    g_publisher.onMeterReading = readTheOtherMeter;
+
+    first.triggerReading(false);
+
+    TEST_ASSERT_EQUAL(2, (int)fakeRadio().calls.size());
+    TEST_ASSERT_EQUAL(654321, fakeRadio().calls[1].serial);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.060f, g_publisher.frequencyOffsets.back());
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 433.88f, g_publisher.tunedFrequencies.back());
+}
+
 // ---------------------------------------------------------------------------
 // Wake window corrected for the meter clock
 // ---------------------------------------------------------------------------

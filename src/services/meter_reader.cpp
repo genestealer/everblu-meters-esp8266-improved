@@ -461,6 +461,9 @@ void MeterReader::triggerReading(bool isScheduled)
 
 void MeterReader::performReading()
 {
+    // A log line or publish between here and the end of the exchange can press a
+    // button on another meter, which would switch the reader and its calibration.
+    RadioUse radioUse;
     if (!activateCallbackContext()) return;
 
     if (!m_publisher->isReady())
@@ -486,15 +489,9 @@ void MeterReader::performReading()
           currentFreq, currentOffset * 1000.0);
 
     // Perform actual meter read
-    bool radioOk;
-    struct tmeter_data meter_data{};
+    if (!radioInitCallback(getTunedFrequency()))
     {
-        RadioUse radioUse;
-        radioOk = radioInitCallback(getTunedFrequency());
-        if (radioOk) meter_data = meterReadCallback();
-    }
-    if (!radioOk)
-    {
+        radioUse.release();
         s_radioConnected = false;
         handleFailedRead(ReadFailure::NotAttempted);
         // handleFailedRead() leaves the state as Reading or Idle, which reads as connected.
@@ -503,6 +500,8 @@ void MeterReader::performReading()
         return;
     }
     s_radioConnected = true;
+    struct tmeter_data meter_data = meterReadCallback();
+    radioUse.release();
 
     // Validate data. An index of 0 and a read counter of 0 are both real values,
     // so only the failure code marks a failed read.
@@ -599,8 +598,9 @@ void MeterReader::handleSuccessfulRead(const tmeter_data &data)
 
     // Publish updated statistics
     m_publisher->publishStatistics(m_totalReadAttempts, m_successfulReads, m_failedReads);
-    m_publisher->publishFrequencyOffset(FrequencyManager::getOffset());
-    m_publisher->publishTunedFrequency(FrequencyManager::getTunedFrequency());
+    // This meter's own tuning: an automation on the reading may already have read another meter.
+    m_publisher->publishFrequencyOffset(getFrequencyOffset());
+    m_publisher->publishTunedFrequency(getTunedFrequency());
 
     // Update status
     m_publisher->publishActiveReading(false);
@@ -859,6 +859,8 @@ void MeterReader::performFrequencyScan(bool deep)
         LOG_W("everblu_meter", "Frequency scan ignored: radio in use");
         return;
     }
+    // Until the scan flag is set, a log line or publish could start another meter's read.
+    RadioUse radioUse;
 
     if (!activateCallbackContext()) return;
     LOG_I("everblu_meter", "Starting frequency scan using meter %02u-%06lu (%s)...",
@@ -890,6 +892,7 @@ void MeterReader::performFrequencyScan(bool deep)
 void MeterReader::resetFrequencyOffset()
 {
     if (FrequencyManager::isScanInProgress() || m_readingInProgress || !m_initialized || isRadioInUse()) return;
+    RadioUse radioUse;
     if (!activateCallbackContext()) return;
 
     LOG_I("everblu_meter", "Resetting frequency offset to 0");
@@ -906,11 +909,8 @@ void MeterReader::resetFrequencyOffset()
 
     // Reinitialize radio with base frequency
     float baseFrequency = FrequencyManager::getBaseFrequency();
-    bool radio_ok;
-    {
-        RadioUse radioUse;
-        radio_ok = radioInitCallback(baseFrequency);
-    }
+    bool radio_ok = radioInitCallback(baseFrequency);
+    radioUse.release();
     s_radioConnected = radio_ok;
 
     if (radio_ok)

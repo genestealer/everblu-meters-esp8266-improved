@@ -156,20 +156,29 @@ public:
     static bool isAnyReadingInProgress() { return s_readersReading > 0; }
 
     /**
-     * @brief Marks the shared radio as in use for the lifetime of the object
+     * @brief Marks the shared radio as in use until released or destroyed
      *
-     * Held while a read exchange, a retune or another direct use of the radio is on
-     * the call stack. Reads, scans and frequency resets on any meter are refused
-     * while one is held, because ESPHome can run a button press synchronously from
-     * a log line printed in the middle of the exchange.
+     * Held from the moment a read, scan or reset switches the radio to its meter
+     * until the exchange or retune returns. Reads, scans and frequency resets on
+     * any meter are refused while one is held, because ESPHome can run a button
+     * press synchronously from a log line or a publish in that window.
      */
     class RadioUse
     {
     public:
         RadioUse() { s_radioUseDepth++; }
-        ~RadioUse() { s_radioUseDepth--; }
+        ~RadioUse() { release(); }
+        void release() noexcept
+        {
+            if (!m_held) return;
+            m_held = false;
+            s_radioUseDepth--;
+        }
         RadioUse(const RadioUse &) = delete;
         RadioUse &operator=(const RadioUse &) = delete;
+
+    private:
+        bool m_held = true;
     };
     static bool isRadioInUse() { return s_radioUseDepth > 0; }
 

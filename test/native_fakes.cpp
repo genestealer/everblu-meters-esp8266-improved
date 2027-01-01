@@ -391,6 +391,8 @@ void FakeTime::setUtc(int year, int month, int day, int hour, int minute, int se
 void RecordingPublisher::reset()
 {
     ready = true;
+    onRadioState = nullptr;
+    onMeterReading = nullptr;
     readings.clear();
     statuses.clear();
     radioStates.clear();
@@ -429,6 +431,7 @@ const std::string &RecordingPublisher::last(const std::vector<std::string> &v)
 void RecordingPublisher::publishMeterReading(const tmeter_data &data, const char *timestamp)
 {
     readings.push_back({data, timestamp ? timestamp : ""});
+    if (onMeterReading) onMeterReading();
 }
 
 void RecordingPublisher::publishHistory(const uint32_t *, bool historyAvailable)
@@ -458,6 +461,7 @@ void RecordingPublisher::publishStatusMessage(const char *message)
 void RecordingPublisher::publishRadioState(const char *state)
 {
     radioStates.push_back(state ? state : "");
+    if (onRadioState) onRadioState(state);
 }
 
 void RecordingPublisher::publishActiveReading(bool active)

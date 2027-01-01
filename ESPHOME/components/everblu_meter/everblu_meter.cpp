@@ -97,7 +97,7 @@ void EverbluMeterComponent::request_extra_read(MeterExtraReads::Kind kind) {
   // Publishing a result or status, or a log line from the driver, can press another
   // button synchronously. The scope refuses nested radio calls on every meter.
   if (MeterReader::isRadioInUse()) {
-    ESP_LOGW(TAG, "Optional read ignored: radio in use");
+    this->publish_extra_read_status_(kind, "Radio in use", false);
     return;
   }
   MeterReader::RadioUse radio_use;
