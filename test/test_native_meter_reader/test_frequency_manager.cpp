@@ -668,6 +668,26 @@ void test_freq_scan_wake_up_count_is_per_scan(void)
     TEST_ASSERT_EQUAL(2, (int)FrequencyManager::scanWakeUps());
 }
 
+// A request the send guard refused, or a read that never reached the radio, did
+// not wake the meter, so the count leaves it out (#271 review).
+void test_freq_scan_does_not_count_requests_that_were_not_sent(void)
+{
+    beginManager();
+    fakeRadio().responses = {FakeRadio::failure(ReadFailure::SendRefused),
+                             FakeRadio::failure(ReadFailure::NotAttempted),
+                             FakeRadio::failure(ReadFailure::NoReply)};
+    FrequencyManager::beginDeepFrequencyScan(0.020f, 0.0025f, recordScanStatus);
+    FrequencyManager::loopScan();
+    FrequencyManager::loopScan();
+    FrequencyManager::loopScan();
+    TEST_ASSERT_EQUAL(3, (int)fakeRadio().calls.size());
+    TEST_ASSERT_EQUAL(1, (int)FrequencyManager::scanWakeUps());
+
+    FrequencyManager::requestScanCancel();
+    FrequencyManager::loopScan();
+    TEST_ASSERT_EQUAL_STRING("Deep scan cancelled (1 wake-up sent)", g_scanMessages.back().c_str());
+}
+
 // The Diagnostic Report shows each meter's own last scan, as the scan reported it (#249).
 void test_freq_last_scan_is_described_per_meter(void)
 {

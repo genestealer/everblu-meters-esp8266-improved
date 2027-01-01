@@ -185,7 +185,8 @@ class EverbluMeterComponent final : public PollingComponent,
   void set_active_reading_sensor(binary_sensor::BinarySensor *sensor) { this->active_reading_sensor_ = sensor; }
   void set_radio_connected_sensor(binary_sensor::BinarySensor *sensor) { this->radio_connected_sensor_ = sensor; }
 
-  // External actions
+  // External actions. Those that use the radio run on the next loop pass (see
+  // everblu_meter.cpp); Stop Reading runs at once.
   void request_manual_read();
   void request_deep_scan();
   void request_scan();
@@ -232,6 +233,13 @@ class EverbluMeterComponent final : public PollingComponent,
   void apply_radio_context();
   void initialize_meter_reader_();
   bool gdo0_error_logged_{false};  // One-shot flag to prevent log flooding
+
+  // Bodies of the radio requests above, run from defer() on the next loop pass.
+  void run_manual_read_();
+  void run_deep_scan_();
+  void run_scan_();
+  void run_reset_frequency_();
+  void run_diagnostic_report_();
 
 #ifdef USE_EVERBLU_EXTRA_READS
   void perform_extra_read_(MeterExtraReads::Kind kind);

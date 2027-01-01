@@ -94,15 +94,7 @@ void EverbluMeterComponent::publish_extra_read_status_(MeterExtraReads::Kind kin
 }
 
 void EverbluMeterComponent::request_extra_read(MeterExtraReads::Kind kind) {
-  static bool active = false;
-  // Publishing a result or status can call back into another button synchronously.
-  if (active) {
-    ESP_LOGW(TAG, "Optional read ignored: another optional read is in progress");
-    return;
-  }
-  active = true;
-  this->perform_extra_read_(kind);
-  active = false;
+  this->defer([this, kind]() { this->perform_extra_read_(kind); });
 }
 
 void EverbluMeterComponent::perform_extra_read_(MeterExtraReads::Kind kind) {
@@ -445,7 +437,33 @@ void EverbluMeterComponent::loop() {
   }
 }
 
+// ESPHome runs a logger.on_message or on_value automation synchronously, inside
+// the code that logged or published. A button pressed from one would then start
+// radio work in the middle of another radio call, on this meter or another one,
+// and overwrite the shared receive buffers or retune the radio mid-exchange (#272
+// review). Running each radio request on the next loop pass keeps it out of any
+// other radio call; the busy checks in the run_*_() bodies then see the true state.
 void EverbluMeterComponent::request_manual_read() {
+  this->defer([this]() { this->run_manual_read_(); });
+}
+
+void EverbluMeterComponent::request_deep_scan() {
+  this->defer([this]() { this->run_deep_scan_(); });
+}
+
+void EverbluMeterComponent::request_scan() {
+  this->defer([this]() { this->run_scan_(); });
+}
+
+void EverbluMeterComponent::request_reset_frequency() {
+  this->defer([this]() { this->run_reset_frequency_(); });
+}
+
+void EverbluMeterComponent::request_diagnostic_report() {
+  this->defer([this]() { this->run_diagnostic_report_(); });
+}
+
+void EverbluMeterComponent::run_manual_read_() {
   if (this->meter_reader_ == nullptr || !this->meter_initialized_) {
     ESP_LOGW(TAG, "Manual read ignored: meter reader not ready");
     return;
@@ -460,7 +478,7 @@ void EverbluMeterComponent::request_manual_read() {
   this->meter_reader_->triggerReading(false);
 }
 
-void EverbluMeterComponent::request_deep_scan() {
+void EverbluMeterComponent::run_deep_scan_() {
   if (this->meter_reader_ == nullptr || !this->meter_initialized_) {
     ESP_LOGW(TAG, "Deep scan ignored: meter reader not ready");
     return;
@@ -475,7 +493,7 @@ void EverbluMeterComponent::request_deep_scan() {
   this->meter_reader_->performFrequencyScan();
 }
 
-void EverbluMeterComponent::request_scan() {
+void EverbluMeterComponent::run_scan_() {
   if (this->meter_reader_ == nullptr || !this->meter_initialized_) {
     ESP_LOGW(TAG, "Scan ignored: meter reader not ready");
     return;
@@ -490,7 +508,7 @@ void EverbluMeterComponent::request_scan() {
   this->meter_reader_->performFrequencyScan(false);
 }
 
-void EverbluMeterComponent::request_reset_frequency() {
+void EverbluMeterComponent::run_reset_frequency_() {
   if (this->meter_reader_ == nullptr || !this->meter_initialized_) {
     ESP_LOGW(TAG, "Reset frequency ignored: meter reader not ready");
     return;
@@ -515,7 +533,7 @@ void EverbluMeterComponent::request_stop_reading() {
   this->meter_reader_->stopReading();
 }
 
-void EverbluMeterComponent::request_diagnostic_report() {
+void EverbluMeterComponent::run_diagnostic_report_() {
   if (FrequencyManager::isScanInProgress()) {
     ESP_LOGW(TAG, "Diagnostic report ignored: frequency scan in progress");
     return;
@@ -612,7 +630,7 @@ void EverbluMeterComponent::dump_config() {
   char gdo0_text[GPIO_SUMMARY_MAX_LEN];
   char gdo2_text[GPIO_SUMMARY_MAX_LEN];
 
-  // Split across several calls for the same reason request_diagnostic_report() is: the
+  // Split across several calls for the same reason run_diagnostic_report_() is: the
   // logger truncates a single message at its transmit buffer (512 bytes by default),
   // including the line header. As one block this ran to ~480 characters and was cut off
   // mid-token at "SPI Link Self-Test: PASSED (P", losing the very field that was added so
