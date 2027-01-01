@@ -169,6 +169,7 @@ void test_freq_scan_wake_up_count_is_per_scan(void);
 void test_freq_last_scan_is_described_per_meter(void);
 void test_freq_scan_keeps_the_stored_offset_when_the_candidate_stops_answering(void);
 void test_freq_scan_saves_nothing_when_the_refinement_cannot_retune(void);
+void test_freq_scan_reports_a_radio_fault_when_restoring_the_tuning_fails(void);
 void test_freq_adaptive_tracking_waits_for_the_threshold(void);
 void test_freq_adaptive_tracking_applies_half_the_average_error(void);
 void test_freq_adaptive_tracking_cancels_symmetric_noise(void);
@@ -315,6 +316,7 @@ int main(int, char **)
     RUN_TEST(test_freq_last_scan_is_described_per_meter);
     RUN_TEST(test_freq_scan_keeps_the_stored_offset_when_the_candidate_stops_answering);
     RUN_TEST(test_freq_scan_saves_nothing_when_the_refinement_cannot_retune);
+    RUN_TEST(test_freq_scan_reports_a_radio_fault_when_restoring_the_tuning_fails);
     RUN_TEST(test_freq_adaptive_tracking_waits_for_the_threshold);
     RUN_TEST(test_freq_adaptive_tracking_applies_half_the_average_error);
     RUN_TEST(test_freq_adaptive_tracking_cancels_symmetric_noise);

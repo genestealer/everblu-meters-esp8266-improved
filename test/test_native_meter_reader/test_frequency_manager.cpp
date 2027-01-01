@@ -721,6 +721,43 @@ void test_freq_scan_saves_nothing_when_the_refinement_cannot_retune(void)
     TEST_ASSERT_EQUAL_STRING("Error", g_scanStates.back().c_str());
 }
 
+// A scan that found nothing, or was stopped, ends by retuning to the saved calibration.
+// When that retune fails the radio is at fault whatever the scan found, so it must show
+// Error rather than Idle.
+void test_freq_scan_reports_a_radio_fault_when_restoring_the_tuning_fails(void)
+{
+    const bool stops[] = {false, true};
+    for (bool stop : stops)
+    {
+        frequencyManagerSetUp();
+        beginManager();
+        FrequencyManager::saveFrequencyOffset(0.012f);
+        fakeRadio().carrierFrequency = 0.0f; // Meter never answers
+        // The sweep stays within 5 kHz of the base, so only the retune to the saved
+        // calibration lands here.
+        fakeRadio().onInit = [](float freq)
+        {
+            if (fabsf(freq - (BASE_FREQ + 0.012f)) < 0.0005f) fakeRadio().initSucceeds = false;
+        };
+
+        FrequencyManager::beginDeepFrequencyScan(0.005f, 0.0025f, recordScanStatus);
+        if (stop)
+        {
+            FrequencyManager::loopScan();
+            FrequencyManager::requestScanCancel();
+        }
+        while (FrequencyManager::isScanInProgress()) FrequencyManager::loopScan();
+
+        const char *context = stop ? "stopped scan" : "scan that found nothing";
+        TEST_ASSERT_TRUE_MESSAGE(FrequencyManager::lastScanOutcome() == FrequencyManager::ScanOutcome::Aborted,
+                                 context);
+        TEST_ASSERT_EQUAL_STRING_MESSAGE("Error", g_scanStates.back().c_str(), context);
+        const char *restoreFault = "Radio fault while restoring tuning (";
+        TEST_ASSERT_EQUAL_STRING_LEN_MESSAGE(restoreFault, g_scanMessages.back().c_str(), strlen(restoreFault),
+                                             context);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Adaptive tracking
 // ---------------------------------------------------------------------------
