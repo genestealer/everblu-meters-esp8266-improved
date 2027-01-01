@@ -12,6 +12,7 @@
 #include <unity.h>
 
 #include <cmath>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -714,6 +715,8 @@ void test_freq_scan_saves_nothing_when_the_refinement_cannot_retune(void)
     char lastScan[96];
     FrequencyManager::describeLastScan(lastScan, sizeof(lastScan));
     TEST_ASSERT_EQUAL_STRING(g_scanMessages.back().c_str(), lastScan);
+    const char *restoreFault = "Radio fault while restoring tuning (";
+    TEST_ASSERT_EQUAL_STRING_LEN(restoreFault, lastScan, strlen(restoreFault));
     // Unlike a Stop, a radio that cannot retune is a fault the user has to see.
     TEST_ASSERT_EQUAL_STRING("Error", g_scanStates.back().c_str());
 }
