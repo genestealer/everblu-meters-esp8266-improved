@@ -14,6 +14,10 @@ Releases are created manually by tagging commits with version tags matching `v*.
 
 ## [Unreleased]
 
+### Added
+
+- **Frequency scans say how many times they woke the meter** ([#249](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/249)). Every scan step is a full reading, and each one the meter hears adds one to its read counter and uses some of its battery. When a scan ends, its result in the log, the ESPHome `status` sensor and the MQTT `status_message` topic now ends with the number of wake-ups it sent, for example `Deep scan failed - no meter response (211 wake-ups sent)`. This covers every scan: Deep Scan, Frequency Scan, the automatic scan after failed reads and the scan at first start. The beginner frequency page, the FAQ and the troubleshooting page explain the cost, give the usual number of steps for each kind of scan and say not to run scans often. Nothing new is transmitted and scans behave as before.
+
 ### Changed
 
 - **Replies are captured to their own length** ([#198](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/198)). The receiver reads a reply's length byte while the reply arrives and captures that frame instead of a fixed 124 bytes, then parses only up to it. The full 124-byte 0x40 reply and the 18-byte acknowledgement are captured exactly as before, so a normal read does not change. A 0x40 reply without its optional tail (52 bytes) is no longer followed by noise that could be read as history. A one-byte reply is logged with its code and counted as a failed read. When the acknowledgement arrives late, in the window meant for the data frame, it is recognised and the firmware listens once more for the data frame instead of failing the read. With `debug_cc1101: true` (ESPHome) or `DEBUG_CC1101 1` (MQTT) the acknowledgement is decoded and its bytes are logged after the data frame, with whether it is a valid acknowledgement from the meter. Nothing new is transmitted: the send allow-list still allows only the 0x40 read.

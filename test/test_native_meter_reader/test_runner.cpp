@@ -164,6 +164,8 @@ void test_freq_scan_refuses_to_start_without_callbacks(void);
 void test_freq_loop_scan_does_nothing_when_no_scan_is_running(void);
 void test_freq_scan_reports_its_result_through_the_status_callback(void);
 void test_freq_scan_reports_a_failed_sweep_through_the_status_callback(void);
+void test_freq_scan_counts_every_meter_wake_up(void);
+void test_freq_scan_wake_up_count_is_per_scan(void);
 void test_freq_scan_keeps_the_stored_offset_when_the_candidate_stops_answering(void);
 void test_freq_scan_saves_nothing_when_the_refinement_cannot_retune(void);
 void test_freq_adaptive_tracking_waits_for_the_threshold(void);
@@ -307,6 +309,8 @@ int main(int, char **)
     RUN_TEST(test_freq_loop_scan_does_nothing_when_no_scan_is_running);
     RUN_TEST(test_freq_scan_reports_its_result_through_the_status_callback);
     RUN_TEST(test_freq_scan_reports_a_failed_sweep_through_the_status_callback);
+    RUN_TEST(test_freq_scan_counts_every_meter_wake_up);
+    RUN_TEST(test_freq_scan_wake_up_count_is_per_scan);
     RUN_TEST(test_freq_scan_keeps_the_stored_offset_when_the_candidate_stops_answering);
     RUN_TEST(test_freq_scan_saves_nothing_when_the_refinement_cannot_retune);
     RUN_TEST(test_freq_adaptive_tracking_waits_for_the_threshold);

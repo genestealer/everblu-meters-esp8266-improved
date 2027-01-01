@@ -6,7 +6,7 @@ The meter's radio sleeps most of the time to save its battery and only listens d
 
 ## Will my water or gas company notice?
 
-The meter counts every reading in a **read counter** (the Read Counter sensor). It goes up by one with each reading and wraps from 255 back to 0. Reading the meter daily pushes it higher than the company expects. Most companies never look at it. If yours does, they can read the dial by eye instead, or you can make extra readings until the counter wraps round to the value they expect. Note the counter on the first day so you have it.
+The meter counts every reading in a **read counter** (the Read Counter sensor). It goes up by one with each reading and wraps from 255 back to 0. Reading the meter daily pushes it higher than the company expects. Most companies never look at it. If yours does, they can read the dial by eye instead, or you can make extra readings until the counter wraps round to the value they expect. Note the counter on the first day so you have it. A frequency scan that finds the meter moves the counter by about 20 in one go (see [What a scan costs the meter](frequency.md#what-a-scan-costs-the-meter)).
 
 ## Is this legal?
 
@@ -20,13 +20,15 @@ Once a day, on the days in your schedule. You can also press the reading button 
 
 Each reading makes the meter's radio transmit, which uses some battery. The module is designed to send a reading every day to the company's own network, so one reading a day is a light load. The battery sensor shows how many months the meter expects its battery to last.
 
+Frequency scans are the exception. Every step of a scan wakes the meter like a reading, and a scan can take from about 20 to over 200 steps. Only scan when readings fail and never on a timer or from an automation. See [What a scan costs the meter](frequency.md#what-a-scan-costs-the-meter).
+
 ## Why is my reading in litres, or in m³?
 
 The reading is in litres when you set the meter type to water and in cubic metres (m³) when you set it to gas. The device uses the pulse value in each reading (how many litres one count of the meter is) to scale the count. If a gas reading is out by a factor of 10 or 100, see [gas meter configuration](../GAS_METER_CONFIGURATION.md).
 
 ## Do I need to scan for the frequency?
 
-Usually not. See [Frequency calibration in plain words](frequency.md).
+Usually not. See [Frequency calibration in plain words](frequency.md). Each scan wakes the meter many times, so do not run scans often.
 
 ## How far from the meter should the device be?
 

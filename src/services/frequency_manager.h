@@ -243,6 +243,14 @@ public:
     static ScanOutcome lastScanOutcome();
 
     /**
+     * @brief Meter wake-ups used by the running scan, or by the last one once it ends
+     *
+     * Every scan step is a full wake-up and read. Each one the meter hears advances its
+     * read counter and uses some of its battery, so scan results report the count (#249).
+     */
+    static uint16_t scanWakeUps();
+
+    /**
      * @brief Advance the scan by one step
      *
      * Performs at most one radio transaction per call. No-op when no scan is running.
@@ -313,6 +321,7 @@ private:
         bool finerFallback = false; // One finer acquisition pass is still available
         bool quietPrevious = false; // Saved g_echo_debug_quiet (RAII cannot span loops)
         bool acceptCandidate = false;
+        uint16_t wakeUps = 0;        // Meter reads sent so far, one wake-up each (#249)
         float previousOffset = 0.0f; // Known-good offset snapshot (quality guard, issue #104)
         Quality sample;              // Repeat reads at the frequency under test
         Quality bestQuality;         // Quality of the best candidate so far

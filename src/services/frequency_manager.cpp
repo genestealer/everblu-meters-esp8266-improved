@@ -261,6 +261,7 @@ void FrequencyManager::advanceOutward()
 
 bool FrequencyManager::isScanInProgress() { return s_scan.phase != ScanPhase::Idle; }
 FrequencyManager::ScanOutcome FrequencyManager::lastScanOutcome() { return s_lastScanOutcome; }
+uint16_t FrequencyManager::scanWakeUps() { return s_scan.wakeUps; }
 void FrequencyManager::requestScanCancel() { s_scanCancelRequested = true; }
 
 // Single exit point for the scan. Anything other than a verified result puts the
@@ -284,9 +285,18 @@ void FrequencyManager::finishScan(ScanOutcome outcome, const char *message)
     s_scan.phase = ScanPhase::Idle;
     s_scanCancelRequested = false;
     s_lastScanOutcome = outcome;
-    LOG_I("everblu_meter", "%s: %s, tuning %.6f MHz", s_calibration->storageKey, message, getTunedFrequency());
+    char result[96];
+    // A plain format string would sit in RAM on ESP8266.
+#if defined(ESP8266)
+    snprintf_P(result, sizeof(result), PSTR("%s (%u wake-up%s sent)"), message, (unsigned)s_scan.wakeUps,
+               s_scan.wakeUps == 1 ? "" : "s");
+#else
+    snprintf(result, sizeof(result), "%s (%u wake-up%s sent)", message, (unsigned)s_scan.wakeUps,
+             s_scan.wakeUps == 1 ? "" : "s");
+#endif
+    LOG_I("everblu_meter", "%s: %s, tuning %.6f MHz", s_calibration->storageKey, result, getTunedFrequency());
     if (s_scan.statusCallback)
-        s_scan.statusCallback(radioFault ? "Error" : "Idle", message);
+        s_scan.statusCallback(radioFault ? "Error" : "Idle", result);
 }
 
 // One radio transaction. A failed retune is a hardware fault rather than an RF miss,
@@ -299,6 +309,7 @@ bool FrequencyManager::readAt(float frequency, tmeter_data &data)
         return false;
     }
     delay(50);
+    s_scan.wakeUps++;
     data = s_meterReadCallback();
     LOG_I("everblu_meter", "Scan %.6f MHz: reads=%d RSSI=%d FREQEST=%d", frequency,
           data.reads_counter, data.rssi_dbm, data.freqest);
