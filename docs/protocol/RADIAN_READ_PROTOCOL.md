@@ -4,6 +4,8 @@ Status: published in v3.8.0 ([#194](https://github.com/genestealer/everblu-meter
 
 This note describes how an Itron EverBlu Cyble or Cyble Enhanced radio module is read over the 433 MHz RADIAN link: addressing, the read commands, frame layouts, field sizes, byte order and what "not available" values such as `0xFF` mean. It covers reading only. It is written in this project's own words (see [LEGAL_NOTICE.md](../LEGAL_NOTICE.md#protocol-research-in-this-repository)). The radio layer itself (wake-up, line coding, CRC and timing) is checked source by source in [RADIO_LAYER.md](../../research/2026-11-30_radio-layer-prior-art/RADIO_LAYER.md); section 3 here summarises it. Where this project's firmware differs from the protocol is listed in [FIRMWARE_DIFFERENCES.md](FIRMWARE_DIFFERENCES.md).
 
+The [reply field inventory](RADIAN_FIELD_INVENTORY.md) maps the reads this firmware sends to its parsers and published data. It also records the evidence and limits on changing the meter's listening schedule.
+
 ## Evidence and status
 
 Evidence comes in three levels:

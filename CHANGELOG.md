@@ -16,6 +16,7 @@ Releases are created manually by tagging commits with version tags matching `v*.
 
 ### Added
 
+- **Reply field inventory and listening-schedule finding** ([#188](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/188)). The protocol docs map each field in the firmware's reads to its evidence and parser, including raw and unpublished data. They distinguish evidence that an older Cyble RF's daily window is programmable from the unproven ability to change weekdays or the schedule on our meter.
 - **Read requests for 0x70 frames 1, 7 and 8 and 0x6A blocks 3 and 36** ([#198](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/198)). The requests for the optional reads below have exact send allow-list entries, with the time and access fields zero and never frame 0. The transmit loop writes a request longer than 39 bytes in two parts and the receiver follows replies up to 139 bytes.
 - **Read the meter's listening weekdays and hours on demand** ([#188](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/188)). Opt in to a separate wake-profile read in ESPHome or MQTT. It does not change the reader's schedule or the meter's settings.
 - **Read the raw current flow on demand** ([#198](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/198)). The result is unitless until the units and scaling are confirmed. This is disabled by default in both builds.
