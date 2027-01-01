@@ -42,7 +42,7 @@ The scan only works while the meter is awake, because every step asks the meter 
 | One scan after a reading fails every retry | On by default (`auto_scan_on_failure`) | Off in `private.example.h` (`AUTO_SCAN_ON_FAILURE_ENABLED 0`) |
 | Deep scan at first start, when no offset is saved | Off by default (`auto_scan`) | Off by default (`AUTO_SCAN_ENABLED`) |
 
-The scan after failed readings runs once when a reading fails all its retries and not again until the next good reading or the next scheduled reading. If the device cannot reach the meter for a while, for example while you are moving it, turn that scan off until readings work again.
+The scan after failed readings runs once when a reading fails all its retries and not again until the next good reading or the next scheduled reading. With scheduled readings turned off, the next manual reading arms it again instead. If the device cannot reach the meter for a while, for example while you are moving it, turn that scan off until readings work again.
 
 ## What a scan costs the meter
 
