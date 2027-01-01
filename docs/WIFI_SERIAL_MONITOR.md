@@ -38,7 +38,7 @@ The TCP port can be customized by defining `WIFI_SERIAL_PORT` before including `
 **IMPORTANT**: The WiFi serial monitor is **disabled by default** for security reasons:
 
 - **Unauthenticated Access**: Any device on your local network can connect without a password
-- **Unencrypted**: All serial output is sent in plain text over the network
+- **Unencrypted**: The mirrored output is sent in plain text over the network
 - **Sensitive Data Exposure**: Serial output may contain WiFi credentials, MQTT credentials, or internal system states
 - **Network Overhead**: Streaming serial output over WiFi adds overhead to the device
 
@@ -116,7 +116,7 @@ You'll see:
 
 ```
 === WiFi Serial Monitor Connected ===
-[followed by all Serial output]
+[followed by the mirrored Serial output]
 ```
 
 ## Implementation Details

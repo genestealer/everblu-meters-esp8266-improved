@@ -2,7 +2,7 @@
 
 ## Overview
 
-The firmware implements a unified logging system that works consistently across both MQTT standalone mode and ESPHome integration mode. This ensures logs are visible whether connected via USB serial or WiFi.
+The firmware implements a unified logging system that works consistently across both MQTT standalone mode and ESPHome integration mode. This ensures logs are visible whether connected via USB serial or WiFi: in ESPHome every log reaches the network log; in MQTT mode logs go to USB serial and some of them also to the WiFi serial monitor (see below).
 
 ## Architecture
 
@@ -165,7 +165,7 @@ LOG_I("MeterReader", "Read attempt %d/%d", retry, maxRetries);
 **Memory Usage:**
 
 - Minimal - macros compile to appropriate backend
-- Little runtime overhead in MQTT mode (`Serial`, or the WiFi serial monitor's ring buffer when it is on)
+- Little runtime overhead in MQTT mode (`Serial`, plus a copy into the WiFi serial monitor's ring buffer when it is on)
 - Slight overhead in ESPHome mode (logger buffer)
 
 **Firmware Size:**
