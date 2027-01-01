@@ -330,8 +330,10 @@ bool FrequencyManager::readAt(float frequency, tmeter_data &data)
         return false;
     }
     delay(50);
-    s_scan.wakeUps++;
     data = s_meterReadCallback();
+    // A refused or unattempted request never reached the meter, so it woke nothing.
+    if (data.failure != ReadFailure::SendRefused && data.failure != ReadFailure::NotAttempted)
+        s_scan.wakeUps++;
     LOG_I("everblu_meter", "Scan %.6f MHz: reads=%d RSSI=%d FREQEST=%d", frequency,
           data.reads_counter, data.rssi_dbm, data.freqest);
     return true;
