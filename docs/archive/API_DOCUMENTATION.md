@@ -1,6 +1,6 @@
 # API Documentation
 
-> **Archived 1 January 2027.** Kept as a record; it does not describe the current code. Much of it documents functions that no longer exist. Current reference: the comments in the header files under `src/`.
+> **Archived 1 January 2027.** Kept as a record; it does not describe the current code. Parts of it describe functions that have since been removed, renamed or moved into classes. Current reference: the comments in the header files under `src/`.
 
 This document provides comprehensive API documentation for the Everblu Cyble water/gas meter reader project.
 

@@ -39,9 +39,9 @@ Since v3.0.0 the driver uses GDO2 for hardware-assisted FIFO management. During 
 The pin is configured with an internal pull-up, so a disconnected GDO2 reads HIGH. On ESP8266 every GPIO except GPIO 16 has a pull-up. Two checks catch a wiring fault:
 
 - **At start-up** the firmware checks once that GDO2 reads LOW with the CC1101's transmit buffer empty and HIGH once it is filled (nothing is transmitted). If not, the log shows `GDO2 self-test FAILED (empty read=..., filled read=...; expected LOW then HIGH) - check GDO2 wiring/pin`. Reads may fail until it is fixed.
-- **During a read**, if GDO2 stays HIGH for 500 ms the log shows `GDO2 still HIGH after 500ms ... - check GDO2 wiring/pin or set the opt-out`.
+- **During a read**, if GDO2 stays HIGH for 500 ms the log shows `GDO2 still HIGH after 500ms ... - check GDO2 wiring/pin or set the opt-out`. During a frequency scan this line is not logged, but the fault is still counted.
 
-Both add one to the ESPHome `gdo2_timeouts` sensor. To fix either, check that GDO2 is wired to the pin you set, or use the opt-out above. The design notes from when GDO2 support was added are [archived](archive/GDO2_FIFO_MANAGEMENT.md).
+Both add one to the GDO2 fault count: the `gdo2_timeouts` sensor in ESPHome and the `GDO2 fault count` line of the Diagnostic Report in both builds. To fix either, check that GDO2 is wired to the pin you set, or use the opt-out above. The design notes from when GDO2 support was added are [archived](archive/GDO2_FIFO_MANAGEMENT.md).
 
 ## Board quick references
 
