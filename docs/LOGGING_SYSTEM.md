@@ -61,7 +61,7 @@ LOG_E("Storage", "Failed to save offset: %f MHz", offset);
 
 - **`src/core/cc1101.cpp`** - RF protocol implementation
   - Warnings and errors use `LOG_W` / `LOG_E`
-  - Other output uses `echo_debug()` from `src/core/utils.cpp`. About half of those lines always print; the verbose ones (hex dumps, timing) print only when `DEBUG_CC1101` (MQTT) or `debug_cc1101` (ESPHome) is on
+  - Most other output uses `echo_debug()` from `src/core/utils.cpp`. About half of those lines always print; the verbose ones (hex dumps, timing) print only when `DEBUG_CC1101` (MQTT) or `debug_cc1101` (ESPHome) is on
   - In the ESPHome build `echo_debug()` passes its text to `LOG_I`, so it reaches the network log too. In the MQTT build it writes to `Serial`
 
 ### MQTT Mode Only
@@ -125,8 +125,7 @@ LOG_E("Storage", "Failed to save offset: %f MHz", offset);
 | Status updates | ✓ Fast | ✓ Acceptable | Use LOG_* |
 | Meter summaries | ✓ Fast | ✓ Acceptable | Use LOG_* |
 | Historical data | ✓ Fast | ✓ Acceptable | Use LOG_* |
-| RF protocol | ✓ Critical | ❌ Too slow | Keep Serial |
-| SPI timing | ✓ Critical | ❌ Too slow | Keep Serial |
+| Inside a timed radio or SPI loop | Avoid | Avoid | Log before or after the timed part |
 
 ## Migration Guide
 
@@ -140,7 +139,7 @@ LOG_E("Storage", "Failed to save offset: %f MHz", offset);
 - User-facing summaries
 - Debugging info (non-critical)
 
-❌ **Keep as Serial.print():**
+❌ **Do not log inside:**
 
 - Time-critical loops
 - RF transmission/reception

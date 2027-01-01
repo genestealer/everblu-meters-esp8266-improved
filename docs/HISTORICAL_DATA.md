@@ -99,7 +99,7 @@ Topics sit under `everblu/cyble/<serial>/`, or `everblu/cyble/` with the meter p
 
 ### Accessing in Home Assistant
 
-The examples use `sensor.water_meter_value` for the Reading (Total) sensor. Replace it with your own entity ID, which you can find in **Developer Tools > States**.
+The examples use `sensor.water_meter_value` for the Reading (Total) sensor. Replace it with your own entity ID. The firmware suggests `sensor.<serial>_everblu_meter_value`, or `sensor.everblu_meter_value` with the meter prefix turned off; you can check yours in **Developer Tools > States**.
 
 #### 1. View in Developer Tools
 

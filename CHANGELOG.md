@@ -30,7 +30,7 @@ Releases are created manually by tagging commits with version tags matching `v*.
 
 ### Fixed
 
-- **Documentation brought up to date after the protocol refactor** ([#199](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/199)). The frequency pages now say the radio listens through a 58 kHz filter and corrects about 14.5 kHz by itself, not 270 kHz and 67.7 kHz: the wider filter was only ever set at start-up. The history page describes the current code, topics and JSON, the frame validation page checks the CRC by the reply's own length and the protocol pages record the paired full FDR read and the optional reads. The firmware differences page marks #246 and #247 as done. Old file paths, a deleted test branch, the ESPHome `meter_year`/`meter_serial` keys (now `meter_code`), the meter prefix issue link and the moved Sontex datasheet links are corrected.
+- **Documentation brought up to date after the protocol refactor** ([#199](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/199)). The frequency pages now say the radio listens through a 58 kHz filter and corrects about 14.5 kHz by itself, not 270 kHz and 67.7 kHz: the wider filter was only ever set at start-up. The history page describes the current code, topics and JSON, the frame validation page now says the CRC follows the reply's own length and the protocol pages record the paired full FDR read and the optional reads. The firmware differences page marks #246 and #247 as done. Old file paths, a deleted test branch, the ESPHome `meter_year`/`meter_serial` keys (now `meter_code`), the meter prefix issue link and the moved Sontex datasheet links are corrected.
 
 ## [v3.8.0] - 2026-12-30
 

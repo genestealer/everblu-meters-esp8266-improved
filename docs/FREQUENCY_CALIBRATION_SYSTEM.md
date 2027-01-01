@@ -44,6 +44,7 @@ Layer 1: saved offset (coarse, survives reboots)
 Layer 2: CC1101 FOC (about ±14.5 kHz in hardware, during each receive)
   ↓  automatic, no firmware involvement
 ```
+
 Adaptive FREQEST tracking used to be a third layer. It is turned off (#179): FREQEST
 read at frame sync shows -1 or 0 at any tuning, so it cannot follow drift.
 `ADAPTIVE_THRESHOLD` and `adaptive_threshold` have no effect. FREQEST is still published.

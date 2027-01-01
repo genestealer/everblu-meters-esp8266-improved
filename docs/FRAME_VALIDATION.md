@@ -46,7 +46,7 @@ The frame carries up to 13 monthly volume snapshots. A snapshot of `0` is a mont
 
 - any recorded snapshot is lower than the one before it
 - any increase between recorded months exceeds 500,000,000 pulses
-- the newest recorded snapshot is more than 1,000,000 units above the current volume
+- the newest recorded snapshot is more than 1,000,000 pulses above the current volume
 
 ## 6. Plausibility against history
 
