@@ -96,13 +96,14 @@ jobs:
         # --object-directory spans every native environment, which compile several
         # of these sources more than once under different preprocessor settings
         # (USE_ESPHOME on and off, DEBUG_CC1101 on and off, GDO2 wired or opted
-        # out). gcovr merges those runs per source file, so the totals are sound
+        # out). gcovr merges those runs per source file, so the line totals are sound
         # but per-line figures in #ifdef-heavy files read as the union of all of
         # them. Worth remembering when a coverage delta looks odd.
         # Every file under src/ that a host test builds is reported; test code is
         # not. ESPHOME/components/ is not built on the host, so it has no data.
-        # --exclude-throw-branches drops the exception edges GCC adds to calls
-        # that can throw: nothing here throws, so no test can take them.
+        # The host builds use -fno-exceptions (platformio.ini), as the device does;
+        # --exclude-throw-branches also drops any exception edge left in code
+        # inlined from library headers.
         run: |
           gcovr \
             --root . \

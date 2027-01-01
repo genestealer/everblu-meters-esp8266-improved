@@ -256,5 +256,6 @@ gcovr --root . --object-directory .pio/build/ --print-summary \
   --filter src/ --exclude-throw-branches
 ```
 
-`--exclude-throw-branches` leaves out the exception edges GCC adds to calls that
-can throw; nothing in `src/` throws, so no test can take them.
+The host builds use `-fno-exceptions`, as the device does, so calls carry no
+exception edges that no test could take; `--exclude-throw-branches` also drops any
+left in code inlined from library headers.
