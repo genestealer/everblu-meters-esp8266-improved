@@ -242,26 +242,17 @@ try {
     }
 
     if ($Coverage) {
-        # .pio/build/ spans both native environments, which compile several of
-        # these sources twice under different preprocessor settings (USE_ESPHOME
-        # on and off). gcovr merges the two runs per source file, so the totals
-        # are sound but per-line figures in #ifdef-heavy files read as the union
-        # of both configurations.
+        # .pio/build/ spans every native environment run above, which compile
+        # several of these sources more than once under different preprocessor
+        # settings. gcovr merges the runs per source file, so the totals are sound
+        # but per-line figures in #ifdef-heavy files read as the union of all of
+        # them. Same command as the CI coverage job (.github/workflows/coverage.yml).
         $gcovrArgs = @(
             "--root", ".",
             "--object-directory", ".pio/build/",
             "--print-summary",
-            "--filter", "src/core/crc_kermit.cpp",
-            "--filter", "src/core/radian_parser.cpp",
-            "--filter", "src/core/radian_send_guard.cpp",
-            "--filter", "src/core/radian_decoder.cpp",
-            "--filter", "src/core/utils.cpp",
-            "--filter", "src/adapters/implementations/esphome_data_publisher.cpp",
-            "--filter", "src/services/frequency_manager.cpp",
-            "--filter", "src/services/meter_clock.cpp",
-            "--filter", "src/services/meter_history.cpp",
-            "--filter", "src/services/meter_reader.cpp",
-            "--filter", "src/services/schedule_manager.cpp"
+            "--filter", "src/",
+            "--exclude-throw-branches"
         )
 
         # Prefer the console script, but fall back to the module: a virtual

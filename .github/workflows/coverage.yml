@@ -101,10 +101,13 @@ jobs:
         # them. Worth remembering when a coverage delta looks odd.
         # Every file under src/ that a host test builds is reported; test code is
         # not. ESPHOME/components/ is not built on the host, so it has no data.
+        # --exclude-throw-branches drops the exception edges GCC adds to calls
+        # that can throw: nothing here throws, so no test can take them.
         run: |
           gcovr \
             --root . \
             --filter src/ \
+            --exclude-throw-branches \
             --object-directory .pio/build/ \
             --xml coverage.xml \
             --print-summary

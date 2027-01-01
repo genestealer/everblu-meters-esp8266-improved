@@ -242,20 +242,19 @@ for the full list.
 
 ## Coverage
 
-CI collects coverage over the host-tested sources with gcovr. Locally:
+CI collects coverage over every file under `src/` that a host test builds, with
+gcovr, and uploads only that report to Codecov. Locally:
 
 ```bash
 pio test -e native
 pio test -e native_esphome
+pio test -e native_cc1101
+pio test -e native_cc1101_debug
+pio test -e native_cc1101_esp32
+pio test -e native_cc1101_legacy
 gcovr --root . --object-directory .pio/build/ --print-summary \
-  --filter src/core/crc_kermit.cpp \
-  --filter src/core/radian_parser.cpp \
-  --filter src/core/radian_send_guard.cpp \
-  --filter src/core/radian_decoder.cpp \
-  --filter src/core/utils.cpp \
-  --filter src/adapters/implementations/esphome_data_publisher.cpp \
-  --filter src/services/frequency_manager.cpp \
-  --filter src/services/meter_history.cpp \
-  --filter src/services/meter_reader.cpp \
-  --filter src/services/schedule_manager.cpp
+  --filter src/ --exclude-throw-branches
 ```
+
+`--exclude-throw-branches` leaves out the exception edges GCC adds to calls that
+can throw; nothing in `src/` throws, so no test can take them.
