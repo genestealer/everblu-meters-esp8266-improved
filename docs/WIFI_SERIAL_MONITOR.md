@@ -121,10 +121,10 @@ You'll see:
 
 ## Implementation Details
 
-### Files Added
+### Files
 
-- **`src/wifi_serial.h`**: Header file with function declarations
-- **`src/wifi_serial.cpp`**: Implementation of the WiFi serial server
+- **`src/core/wifi_serial.h`**: Header file with function declarations
+- **`src/core/wifi_serial.cpp`**: Implementation of the WiFi serial server
 
 ### Integration Points
 
@@ -168,7 +168,6 @@ This should not happen - USB Serial output is always preserved. If you experienc
 ## Technical Notes
 
 - **TCP No-Delay**: Nagle algorithm is disabled for lower latency
-- **Buffer Management**: Uses WiFiClient internal buffering (no additional buffers)
-- **Memory Impact**: Minimal - only one WiFiServer and one WiFiClient object
-- **Performance**: Connection handling is non-blocking and designed to minimize impact on the main application loop; however, individual write operations may block when TCP buffers are full or the connection is slow (see not
-e above)
+- **Buffer Management**: Output goes into an 8 KB ring buffer (`WIFI_SERIAL_TX_BUF_SIZE`) that `wifiSerialLoop()` sends to the client, so printing does not wait for the network
+- **Memory Impact**: See [Performance Impact](#performance-impact)
+- **Performance**: Connection handling is non-blocking and designed to minimise impact on the main application loop; however, individual write operations may block when TCP buffers are full or the connection is slow (see note above)

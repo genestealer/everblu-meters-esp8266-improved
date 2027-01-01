@@ -4,7 +4,7 @@
 
 This feature allows you to control whether the meter serial number is included as a prefix in MQTT entity IDs and Home Assistant entity names. This is essential for users running a single meter who want to preserve their existing Home Assistant history without interruption.
 
-**Issue Reference:** [#48 - Make meter number prefix optional](https://github.com/psykokwak-com/everblu-meters-esp8266-improved/issues/48)
+**Issue Reference:** [#44 - Optional meter-number prefix for entity IDs](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/44), added in PR #53
 
 ## Problem Statement
 
@@ -16,7 +16,7 @@ Upgrading to a new firmware version would change the entity ID format, causing H
 
 ## Solution
 
-A new configuration option `ENABLE_METER_PREFIX_IN_ENTITY_IDS` allows you to disable the meter serial prefix for single-meter setups while maintaining backward compatibility for multi-meter deployments.
+The configuration option `ENABLE_METER_PREFIX_IN_ENTITY_IDS` allows you to disable the meter serial prefix for single-meter setups while maintaining backward compatibility for multi-meter deployments.
 
 ## Configuration
 
@@ -94,7 +94,7 @@ If you have multiple EverBlu meters on the same MQTT broker:
 MQTT **topic names** ARE affected by this setting:
 
 - With prefix disabled: Uses `everblu/cyble` base topic (meter serial NOT in topic path)
-- With prefix enabled: Uses `everblu/cyble/{METER_SERIAL}` base topic
+- With prefix enabled: Uses `everblu/cyble/<serial>` base topic
 
 ### Home Assistant Entity IDs
 
@@ -249,7 +249,7 @@ entity_id: sensor.2777550_everblu_meter_battery
 ## FAQs
 
 **Q: Will this work with the ESPHome integration?**
-A: Yes, the ESPHome release uses the same configuration mechanism.
+A: No. The option is for the standalone MQTT firmware only. In ESPHome the entity names come from your YAML configuration.
 
 **Q: Can I change this setting after deployment?**
 A: Yes, but Home Assistant will see it as new entities. The old entities' history is preserved but associated with the old entity ID.
@@ -258,14 +258,14 @@ A: Yes, but Home Assistant will see it as new entities. The old entities' histor
 A: No, the prefix is determined at compile-time and has zero runtime overhead.
 
 **Q: What happens to my MQTT topics?**
-A: The base MQTT topic is affected by this setting. When the prefix is disabled, the base topic is `everblu/cyble`. When the prefix is enabled, the base topic becomes `everblu/cyble/{METER_SERIAL}`. Entity IDs and Home Assistant entity names follow the same prefix rule.
+A: The base MQTT topic is affected by this setting. When the prefix is disabled, the base topic is `everblu/cyble`. When the prefix is enabled, the base topic becomes `everblu/cyble/<serial>`. Entity IDs and Home Assistant entity names follow the same prefix rule.
 
 **Q: Can I use this for meter replacement?**
 A: Yes! If you replace your meter with a new one and want to preserve history, keep the prefix disabled and the new meter will use the same entity IDs.
 
 ## Related Issues
 
-- **Issue #48:** Make meter number prefix optional
+- **Issue #44:** Optional meter-number prefix for entity IDs (PR #53)
 - **Release:** v2.0+
 
 ## Support

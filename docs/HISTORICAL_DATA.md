@@ -22,36 +22,40 @@ The historical data is located in the meter's response payload at bytes [70-121]
 ### Example from Real Meter Data
 
 ```
-Current reading: 721,390 liters (October 30, 2025)
+Current reading: 721,390 L (30 October 2025)
 
 Historical readings (bytes 70-121):
-[70-73]:   583,606 liters  (End of Sept 2024)
-[74-77]:   590,305 liters  (End of Oct 2024)
-[78-81]:   597,686 liters  (End of Nov 2024)
-[82-85]:   605,696 liters  (End of Dec 2024)
-[86-89]:   614,107 liters  (End of Jan 2025)
-[90-93]:   621,401 liters  (End of Feb 2025)
-[94-97]:   629,195 liters  (End of Mar 2025)
-[98-101]:  639,030 liters  (End of Apr 2025)
-[102-105]: 652,789 liters  (End of May 2025)
-[106-109]: 667,441 liters  (End of Jun 2025)
-[110-113]: 684,214 liters  (End of Jul 2025)
-[114-117]: 700,917 liters  (End of Aug 2025)
-[118-121]: 713,744 liters  (End of Sept 2025)
+[70-73]:   583,606 L  (End of Sept 2024)
+[74-77]:   590,305 L  (End of Oct 2024)
+[78-81]:   597,686 L  (End of Nov 2024)
+[82-85]:   605,696 L  (End of Dec 2024)
+[86-89]:   614,107 L  (End of Jan 2025)
+[90-93]:   621,401 L  (End of Feb 2025)
+[94-97]:   629,195 L  (End of Mar 2025)
+[98-101]:  639,030 L  (End of Apr 2025)
+[102-105]: 652,789 L  (End of May 2025)
+[106-109]: 667,441 L  (End of Jun 2025)
+[110-113]: 684,214 L  (End of Jul 2025)
+[114-117]: 700,917 L  (End of Aug 2025)
+[118-121]: 713,744 L  (End of Sept 2025)
 ```
 
 ## Home Assistant Integration
 
+These topics are from the standalone MQTT firmware. The ESPHome build publishes the history as a text sensor instead: see [ESPHome and Home Assistant](../ESPHOME/docs/ESPHOME_HOME_ASSISTANT_INTEGRATION.md).
+
 ### MQTT Topics
+
+Topics sit under `everblu/cyble/<serial>/`, or `everblu/cyble/` with the meter prefix turned off (see [MQTT_TOPICS.md](MQTT_TOPICS.md)).
 
 #### State Topic
 
-- **Topic**: `everblu/cyble/liters`
+- **Topic**: `everblu/cyble/<serial>/liters`
 - **Value**: Current total volume reading (e.g., `721390`)
 
 #### Attributes Topic
 
-- **Topic**: `everblu/cyble/liters_attributes`
+- **Topic**: `everblu/cyble/<serial>/liters_attributes`
 - **Format**: JSON object with historical data
 
 ### JSON Attributes Structure
@@ -95,9 +99,11 @@ Historical readings (bytes 70-121):
 
 ### Accessing in Home Assistant
 
+The examples use `sensor.water_meter_value` for the Reading (Total) sensor. Replace it with your own entity ID, which you can find in **Developer Tools > States**.
+
 #### 1. View in Developer Tools
 
-Navigate to **Developer Tools > States** and find the `sensor.water_meter_value` entity. The attributes will be displayed in the "Attributes" section.
+Navigate to **Developer Tools > States** and find the Reading (Total) entity. The attributes will be displayed in the "Attributes" section.
 
 #### 2. Use in Templates
 
@@ -180,28 +186,13 @@ series:
 
 ## Code Implementation
 
-### Structure Update (`src/cc1101.h`)
+### Where the history is kept
 
-```cpp
-struct tmeter_data {
-  int liters;
-  int reads_counter;
-  int battery_left;
-  int time_start;
-  int time_end;
-  int rssi;
-  int rssi_dbm;
+`struct tmeter_data` in `src/core/cc1101.h` holds the history as `uint32_t history[13]` (index 0 oldest, 0 = month not recorded) with `bool history_available`.
 
-  int lqi;
-  int8_t freqest;
-  uint32_t history[13];        // NEW: Monthly historical readings
-  bool history_available;       // NEW: True if historical data extracted
-};
-```
+### Data Extraction (`src/core/cc1101.cpp`)
 
-### Data Extraction (`src/cc1101.cpp`)
-
-The `parse_meter_report()` function extracts historical data from bytes [70-121] of the decoded meter payload:
+The `parse_meter_report()` function extracts historical data from bytes [70-121] of the decoded meter payload, through the field table in `src/core/radian_parser.h`:
 
 ```cpp
 // History needs at least 12 monthly indexes (RADIAN_40_HISTORY_MIN_SIZE = 70 + 12 * 4 = 118 bytes).
@@ -217,7 +208,7 @@ if (size >= RADIAN_40_HISTORY_MIN_SIZE) {
 
 ### MQTT Publishing (`src/main.cpp`)
 
-After publishing the main liters value, the code constructs and publishes a JSON attributes message containing:
+After publishing the volume on the `liters` topic, the code builds the JSON with `MeterHistory::generateHistoryJson()` (`src/services/meter_history.cpp`) and publishes it on `liters_attributes`. It contains:
 
 - `history`: Array of the recorded monthly readings (up to 13)
 - `monthly_usage`: Calculated consumption for each month (difference between consecutive readings)
@@ -248,42 +239,27 @@ Based on user observation: *"713,744 was around the very start of the current mo
 
 ### First Month Usage
 
-The `monthly_usage[0]` is set to `0` because we don't have a baseline reading from before the oldest historical value. To calculate actual usage for that month, you would need 14 months of data.
+The oldest recorded month has no earlier reading to subtract from, so `monthly_usage` leaves it out and has one entry fewer than `history`. To calculate the usage for that month, you would need 14 months of data.
 
 ### Buffer Size Requirements
 
 Historical data extraction requires the decoded meter payload to be at least 118 bytes. If a shorter payload is received, `history_available` will be `false` and no attributes will be published.
 
-## Enhanced Meter Capabilities
+## More data in the meter
 
-The Itron EverBlu Cyble Enhanced meter actually stores much more data internally:
-
-- **181 consumption intervals** (hourly/daily/weekly/monthly)
-- **Peak flow rates with timestamps**
-- **Alarm logs with start/end times**
-- **Time-of-Use indexes**
-- **Backflow/leakage history**
-
-However, these enhanced features require **proprietary Itron commands** that are not part of the open-source RADIAN protocol implementation. The basic RADIAN protocol only exposes:
-
-- Current total volume
-- Battery remaining (months)
-- Read counter
-- Wake schedule (hours)
-
-- **13 monthly historical volumes** (no dates)
+The `0x40` reply carries the current index, battery, read counter, wake hours, alarm, leak and backflow data and the 13 monthly indexes, without dates. The meter keeps more, such as a longer consumption history (the full FDR) and its wake-up profile, which other read commands return. The firmware can fetch some of them with optional reads: see [MQTT_TOPICS.md](MQTT_TOPICS.md) and the [ESPHome README](../ESPHOME/README.md). The [protocol description](protocol/RADIAN_READ_PROTOCOL.md) lists what each read returns.
 
 ## Troubleshooting
 
 ### Attributes Not Appearing
 
-1. Verify the meter is transmitting a full payload:
-   - Enable debug mode (`debug_out = 1` in `cc1101.cpp`)
-   - Check serial output for: `> Decoded meter data size = 122`
-   - If size < 118, historical data won't be extracted
+1. Verify the meter is sending a full reply:
+   - Turn on radio debug output (`#define DEBUG_CC1101 1` in `private.h`)
+   - Check the serial output for `[CC1101] Full hex dump of decoded frame (124 bytes):`
+   - If the size is below 118, the history is not extracted
 
 2. Check MQTT messages:
-   - Subscribe to `everblu/cyble/liters_attributes` in MQTT Explorer
+   - Subscribe to `everblu/cyble/<serial>/liters_attributes` in MQTT Explorer
    - Verify JSON is being published after each meter read
 
 3. Restart Home Assistant:
@@ -298,23 +274,12 @@ If the historical values don't make sense:
 2. Check that `current_month_usage` = `current_liters - history[-1]` (on a water meter at 1 L per pulse; the history is always in pulses, while the liters topic is scaled)
 3. Ensure monthly_usage calculations are sequential increases (no decreases unless meter was replaced/reset)
 
-### JSON Buffer Overflow
+### JSON Buffer Size
 
-The `historyJson` buffer is sized at 800 bytes. For very large meter readings (>999,999,999 liters), the JSON might be truncated. Monitor serial output for warnings.
-
-## Future Enhancements
-
-Potential improvements for future versions:
-
-1. **Date Estimation**: Use the system date when each reading occurs to estimate historical month labels
-2. **Persistent Storage**: Store historical readings in EEPROM/SPIFFS to detect when months roll over
-3. **Change Detection**: Detect when `history[-1]` changes (new month boundary) and log/publish an event
-4. **Statistics Integration**: Integrate with Home Assistant's long-term statistics for better historical graphing
-5. **Enhanced Protocol**: Reverse engineer the proprietary Itron protocol to get actual timestamps and all 181 intervals
+The MQTT build formats the JSON into a 1,024-byte buffer, which holds 13 monthly values of any size.
 
 ## References
 
-- **RADIAN Protocol**: Itron proprietary, basis for Wireless M-Bus EN 13757-4 Mode F
-- **Meter Model**: Itron EverBlu Cyble Enhanced (e.g., 2020-0123456)
+- **RADIAN protocol**: [protocol description](protocol/RADIAN_READ_PROTOCOL.md), section 6.1 for the `0x40` reply
 - **Payload Bytes**: [70-121] contain 13 × uint32_t historical volumes (LSB first)
 - **Home Assistant MQTT Discovery**: [MQTT Sensor Documentation](https://www.home-assistant.io/integrations/sensor.mqtt/)

@@ -55,20 +55,19 @@ LOG_E("Storage", "Failed to save offset: %f MHz", offset);
 - **`src/core/utils.cpp`** - `printMeterDataSummary()`, signal quality functions
 - **`src/services/meter_reader.cpp`** - All orchestration and status messages
 - **`src/services/meter_history.cpp`** - Historical data printing
+- **`src/services/frequency_manager.cpp`** - Frequency scans and the saved offset
 
-### ⚠️ Still Using Direct Serial (Time-Critical)
+### Radio driver
 
 - **`src/core/cc1101.cpp`** - RF protocol implementation
-  - **Reason**: Time-critical RF operations require minimal latency
-  - ESPHome logger operations can add 10-3000ms blocking delay
-  - Would cause frame corruption and missed receptions
-  - **Status**: Intentionally kept as direct `Serial.print()` / `printf()`
+  - Warnings and errors use `LOG_W` / `LOG_E`
+  - Other output uses `echo_debug()` from `src/core/utils.cpp`. About half of those lines always print; the verbose ones (hex dumps, timing) print only when `DEBUG_CC1101` (MQTT) or `debug_cc1101` (ESPHome) is on
+  - In the ESPHome build `echo_debug()` passes its text to `LOG_I`, so it reaches the network log too. In the MQTT build it writes to `Serial`
 
-### 🔄 Legacy Serial (MQTT Mode Only)
+### MQTT Mode Only
 
-- **`src/main.cpp`** - Uses direct `Serial.printf()` throughout
+- **`src/main.cpp`** - Uses `TS_PRINTF()` / `TS_PRINTLN()` from `src/core/logging.h`, which add a timestamp and write to `Serial`
   - Only runs in MQTT mode (never compiled for ESPHome)
-  - No need to convert since it's mode-specific
 
 ## Why This Matters
 
