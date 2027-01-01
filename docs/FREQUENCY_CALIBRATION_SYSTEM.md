@@ -115,6 +115,15 @@ verification. ESPHome calibration profiles are independent per meter.
 The scanner uses integer frequency words and a bounded finer acquisition fallback.
 See the [current scan policy](../ESPHOME/README.md#frequency-scans-in-multi-meter-setups).
 
+Every acquisition, refinement and verification read is a full wake-up and `0x40`
+request, so each one the meter hears advances its read counter and uses some of its
+battery. In the #230 capture sweeps, requests the meter did not answer left the counter
+unchanged. At 433.82 MHz a Deep Scan that finds nothing sends 211 requests and a
+recovery scan 244 (33 local, then the full Deep Scan). A scan that finds the meter
+sends the acquisition steps up to the first response plus 21 to 24 more: 18 refinement
+reads, three candidate reads and, when a calibration is already saved, three at that.
+The final log line and status message give the number sent (#249).
+
 ### Phase 1: Acquisition (coarse pass)
 
 ```
