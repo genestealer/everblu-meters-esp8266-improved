@@ -230,11 +230,6 @@ public:
 
     bool ready = true;
 
-    // Optional hooks, so a test can press another button from inside a publish the
-    // way an ESPHome on_value automation can.
-    void (*onRadioState)(const char *state) = nullptr;
-    void (*onMeterReading)() = nullptr;
-
     std::vector<Reading> readings;
     std::vector<std::string> statuses;
     std::vector<std::string> radioStates;
