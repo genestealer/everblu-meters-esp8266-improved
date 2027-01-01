@@ -13,6 +13,7 @@ using the RADIAN protocol over 433 MHz with a CC1101 transceiver.
 # pyright: reportArgumentType=false
 
 import logging
+import re
 
 from esphome import pins
 import esphome.codegen as cg
@@ -47,6 +48,7 @@ from esphome.const import (
     UNIT_MINUTE,
     UNIT_PERCENT,
     Framework,
+    __version__ as ESPHOME_VERSION,
 )
 from esphome.core import CORE
 import esphome.final_validate as fv
@@ -755,14 +757,22 @@ def validate_extra_reads(config):
 def validate_extra_read_transport(config):
     web_server = fv.full_config.get().get(CONF_WEB_SERVER)
     if web_server is not None:
+        # Older releases only hide internal entities in the UI, not from web requests.
+        version = re.fullmatch(r"(\d+)\.(\d+)\.(\d+).*", ESPHOME_VERSION)
+        hides_internal = version is not None and (
+            tuple(map(int, version.groups())) > (2026, 11, 0)
+            or ESPHOME_VERSION == "2026.11.0"
+        )
         for key in EXTRA_READ_ENTITIES:
             if key in config and (
-                web_server.get(CONF_INCLUDE_INTERNAL, False)
+                not hides_internal
+                or web_server.get(CONF_INCLUDE_INTERNAL, False)
                 or not config[key].get(CONF_INTERNAL, False)
             ):
                 raise cv.Invalid(
                     "'web_server' would expose this optional read button. Disable it "
-                    "or use an internal button and leave 'include_internal' off.",
+                    "or use ESPHome 2026.11.0 or later with an internal button "
+                    "and 'include_internal' off.",
                     path=[key],
                 )
     return config

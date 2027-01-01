@@ -59,17 +59,22 @@ def test_optional_read_status_without_a_button_is_rejected():
 
 
 @pytest.mark.parametrize(
-    ("button", "web_server", "exposed"),
+    ("version", "button", "web_server", "exposed"),
     [
-        ({}, {}, True),
-        ({"internal": True}, {}, False),
-        ({"internal": True}, {"include_internal": True}, True),
+        ("2026.10.0", {}, None, False),
+        ("2026.10.0", {"internal": True}, {}, True),
+        ("2026.11.0b1", {"internal": True}, {}, True),
+        ("2026.11.0", {}, {}, True),
+        ("2026.11.0", {"internal": True}, {}, False),
+        ("2026.11.0", {"internal": True}, {"include_internal": True}, True),
     ],
 )
 def test_optional_read_button_cannot_be_exposed_by_web_server(
-    button, web_server, exposed
+    monkeypatch, version, button, web_server, exposed
 ):
-    token = comp.fv.full_config.set({"web_server": web_server})
+    monkeypatch.setattr(comp, "ESPHOME_VERSION", version)
+    full_config = {} if web_server is None else {"web_server": web_server}
+    token = comp.fv.full_config.set(full_config)
     config = {"read_wake_profile_button": button}
     try:
         if exposed:
