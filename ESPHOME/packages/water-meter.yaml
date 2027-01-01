@@ -10,7 +10,7 @@
 
 substitutions:
   # Where the component comes from. Leave these alone unless you want to stay
-  # on one version: then set everblu_ref (for example v3.8.0) and the same ref:
+  # on one version: then set everblu_ref (for example v4.0.0) and the same ref:
   # in your packages: block. See "Stay on one version" in ESPHOME/README.md.
   everblu_url: https://github.com/genestealer/everblu-meters-esp8266-improved
   everblu_ref: main

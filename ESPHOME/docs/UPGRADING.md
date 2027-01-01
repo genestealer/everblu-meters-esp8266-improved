@@ -2,9 +2,11 @@
 
 ESPHome fetches the component from this repository when it builds your firmware (at most once a day), so an update reaches you the next time you press **Install**. Check the notes below for every version between the one you had and the current one. The full list of changes is in the [changelog](../../CHANGELOG.md).
 
-## Unreleased
+## v4.0.0
 
-- **Optional reads.** Existing YAML, scheduled reads and history sensors need no changes. Add only the [optional buttons and result entities](../README.md#optional-read-only-diagnostics) you want. Adding a button does not start any additional automatic reads.
+- **Optional reads.** Existing YAML, scheduled reads and history sensors need no changes. Add only the [optional buttons and result entities](../README.md#optional-read-only-diagnostics) you want. Adding a button does not start any additional automatic reads. With `web_server:` the optional buttons need ESPHome 2026.11.0 or later, `internal: true` and `include_internal` left off, or the configuration fails validation.
+- **A frequency scan's final `status` ends with its wake-up count**, for example `Deep scan failed - no meter response (211 wake-ups sent)`. An automation that compares the whole text no longer matches: check how the text starts instead.
+- **Buttons act on the next pass of the main loop.** The read, scan, frequency reset, optional read and Diagnostic Report buttons no longer run inside the press, so an automation that presses one from `logger.on_message` or `on_value` cannot start it in the middle of another radio exchange. Stop Reading still acts at once.
 
 ## v3.8.0
 

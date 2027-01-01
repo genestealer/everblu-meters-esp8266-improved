@@ -154,12 +154,12 @@ By default the packages and the component both come from `main`, so a rebuild pi
 ```yaml
 substitutions:
   meter_code: "21-1234567-180"
-  everblu_ref: v3.8.0          # the component
+  everblu_ref: v4.0.0          # the component
 
 packages:
   everblu:
     url: https://github.com/genestealer/everblu-meters-esp8266-improved
-    ref: v3.8.0                # the package files
+    ref: v4.0.0                # the package files
     files:
       - ESPHOME/packages/esp32-devkit.yaml
       - ESPHOME/packages/water-meter.yaml
