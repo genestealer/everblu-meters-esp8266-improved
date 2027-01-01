@@ -156,6 +156,24 @@ public:
     static bool isAnyReadingInProgress() { return s_readersReading > 0; }
 
     /**
+     * @brief Marks the shared radio as in use for the lifetime of the object
+     *
+     * Held while a read exchange, a retune or another direct use of the radio is on
+     * the call stack. Reads, scans and frequency resets on any meter are refused
+     * while one is held, because ESPHome can run a button press synchronously from
+     * a log line printed in the middle of the exchange.
+     */
+    class RadioUse
+    {
+    public:
+        RadioUse() { s_radioUseDepth++; }
+        ~RadioUse() { s_radioUseDepth--; }
+        RadioUse(const RadioUse &) = delete;
+        RadioUse &operator=(const RadioUse &) = delete;
+    };
+    static bool isRadioInUse() { return s_radioUseDepth > 0; }
+
+    /**
      * @brief Check if CC1101 radio initialized successfully
      * @return true if radio is connected and initialized
      *
@@ -195,6 +213,7 @@ private:
     static MeterReader *s_active_reader;
     static bool s_radioConnected; // CC1101 initialisation result, shared like the radio itself
     static int s_readersReading;  // Meters with a read sequence holding the shared radio, retries included
+    static int s_radioUseDepth;   // RadioUse objects alive, see RadioUse
 
     void setReadingInProgress(bool reading);
 

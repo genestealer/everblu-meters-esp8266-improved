@@ -94,15 +94,14 @@ void EverbluMeterComponent::publish_extra_read_status_(MeterExtraReads::Kind kin
 }
 
 void EverbluMeterComponent::request_extra_read(MeterExtraReads::Kind kind) {
-  static bool active = false;
-  // Publishing a result or status can call back into another button synchronously.
-  if (active) {
-    ESP_LOGW(TAG, "Optional read ignored: another optional read is in progress");
+  // Publishing a result or status, or a log line from the driver, can press another
+  // button synchronously. The scope refuses nested radio calls on every meter.
+  if (MeterReader::isRadioInUse()) {
+    ESP_LOGW(TAG, "Optional read ignored: radio in use");
     return;
   }
-  active = true;
+  MeterReader::RadioUse radio_use;
   this->perform_extra_read_(kind);
-  active = false;
 }
 
 void EverbluMeterComponent::perform_extra_read_(MeterExtraReads::Kind kind) {
@@ -450,7 +449,8 @@ void EverbluMeterComponent::request_manual_read() {
     ESP_LOGW(TAG, "Manual read ignored: meter reader not ready");
     return;
   }
-  if (FrequencyManager::isScanInProgress() || this->meter_reader_->isReadingInProgress()) {
+  if (FrequencyManager::isScanInProgress() || this->meter_reader_->isReadingInProgress() ||
+      MeterReader::isRadioInUse()) {
     ESP_LOGW(TAG, "Manual read ignored: radio operation in progress");
     return;
   }
@@ -465,7 +465,8 @@ void EverbluMeterComponent::request_deep_scan() {
     ESP_LOGW(TAG, "Deep scan ignored: meter reader not ready");
     return;
   }
-  if (FrequencyManager::isScanInProgress() || this->meter_reader_->isReadingInProgress()) {
+  if (FrequencyManager::isScanInProgress() || this->meter_reader_->isReadingInProgress() ||
+      MeterReader::isRadioInUse()) {
     ESP_LOGW(TAG, "Deep scan ignored: radio operation in progress");
     return;
   }
@@ -480,7 +481,8 @@ void EverbluMeterComponent::request_scan() {
     ESP_LOGW(TAG, "Scan ignored: meter reader not ready");
     return;
   }
-  if (FrequencyManager::isScanInProgress() || this->meter_reader_->isReadingInProgress()) {
+  if (FrequencyManager::isScanInProgress() || this->meter_reader_->isReadingInProgress() ||
+      MeterReader::isRadioInUse()) {
     ESP_LOGW(TAG, "Scan ignored: radio operation in progress");
     return;
   }
@@ -495,7 +497,8 @@ void EverbluMeterComponent::request_reset_frequency() {
     ESP_LOGW(TAG, "Reset frequency ignored: meter reader not ready");
     return;
   }
-  if (FrequencyManager::isScanInProgress() || this->meter_reader_->isReadingInProgress()) {
+  if (FrequencyManager::isScanInProgress() || this->meter_reader_->isReadingInProgress() ||
+      MeterReader::isRadioInUse()) {
     ESP_LOGW(TAG, "Reset frequency ignored: radio operation in progress");
     return;
   }
@@ -520,6 +523,12 @@ void EverbluMeterComponent::request_diagnostic_report() {
     ESP_LOGW(TAG, "Diagnostic report ignored: frequency scan in progress");
     return;
   }
+  // The report writes to the radio, so it must not run inside another meter's exchange.
+  if (MeterReader::isRadioInUse()) {
+    ESP_LOGW(TAG, "Diagnostic report ignored: radio in use");
+    return;
+  }
+  MeterReader::RadioUse radio_use;
   // Deliberately does not require meter_reader_: the most common reason to press this is
   // that the radio never came up, and a report is most useful precisely then.
   this->apply_radio_context();

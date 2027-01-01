@@ -31,6 +31,9 @@ void test_esphome_reconnect_when_idle_reports_ready(void);
 void test_esphome_reconnect_during_a_scan_reports_the_scan(void);
 void test_esphome_reconnect_during_retries_reports_the_read(void);
 void test_esphome_reconnect_during_another_meters_retries_reports_the_read(void);
+void test_esphome_radio_calls_nested_in_an_exchange_are_refused(void);
+void test_esphome_radio_calls_nested_in_a_frequency_reset_are_refused(void);
+void test_esphome_radio_use_scope_refuses_reads_scans_and_resets(void);
 
 void setUp(void) { esphomeReaderSetUp(); }
 
@@ -63,6 +66,10 @@ int main(int, char **)
     RUN_TEST(test_esphome_reconnect_during_a_scan_reports_the_scan);
     RUN_TEST(test_esphome_reconnect_during_retries_reports_the_read);
     RUN_TEST(test_esphome_reconnect_during_another_meters_retries_reports_the_read);
+
+    RUN_TEST(test_esphome_radio_calls_nested_in_an_exchange_are_refused);
+    RUN_TEST(test_esphome_radio_calls_nested_in_a_frequency_reset_are_refused);
+    RUN_TEST(test_esphome_radio_use_scope_refuses_reads_scans_and_resets);
 
     RUN_TEST(test_esphome_read_publishes_the_corrected_wake_window);
     RUN_TEST(test_esphome_read_without_esp_time_publishes_raw_window_only);

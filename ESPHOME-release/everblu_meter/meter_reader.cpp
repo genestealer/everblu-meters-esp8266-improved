@@ -50,6 +50,7 @@ MeterReader::MeterReader(IConfigProvider *config, ITimeProvider *timeProvider, I
 MeterReader *MeterReader::s_active_reader = nullptr;
 bool MeterReader::s_radioConnected = false;
 int MeterReader::s_readersReading = 0;
+int MeterReader::s_radioUseDepth = 0;
 
 MeterReader::~MeterReader()
 {
@@ -427,6 +428,11 @@ bool MeterReader::shouldPerformScheduledRead()
 void MeterReader::triggerReading(bool isScheduled)
 {
     if (!m_initialized) return;
+    if (isRadioInUse())
+    {
+        LOG_W("everblu_meter", "Radio in use, skipping trigger");
+        return;
+    }
     if (m_readingInProgress)
     {
         LOG_W("everblu_meter", "Reading already in progress, skipping trigger");
@@ -480,7 +486,14 @@ void MeterReader::performReading()
           currentFreq, currentOffset * 1000.0);
 
     // Perform actual meter read
-    if (!radioInitCallback(getTunedFrequency()))
+    bool radioOk;
+    struct tmeter_data meter_data{};
+    {
+        RadioUse radioUse;
+        radioOk = radioInitCallback(getTunedFrequency());
+        if (radioOk) meter_data = meterReadCallback();
+    }
+    if (!radioOk)
     {
         s_radioConnected = false;
         handleFailedRead(ReadFailure::NotAttempted);
@@ -490,7 +503,6 @@ void MeterReader::performReading()
         return;
     }
     s_radioConnected = true;
-    struct tmeter_data meter_data = meterReadCallback();
 
     // Validate data. An index of 0 and a read counter of 0 are both real values,
     // so only the failure code marks a failed read.
@@ -842,6 +854,11 @@ void MeterReader::performFrequencyScan(bool deep)
         LOG_W("everblu_meter", "Frequency scan ignored: reading in progress");
         return;
     }
+    if (isRadioInUse())
+    {
+        LOG_W("everblu_meter", "Frequency scan ignored: radio in use");
+        return;
+    }
 
     if (!activateCallbackContext()) return;
     LOG_I("everblu_meter", "Starting frequency scan using meter %02u-%06lu (%s)...",
@@ -872,7 +889,7 @@ void MeterReader::performFrequencyScan(bool deep)
 
 void MeterReader::resetFrequencyOffset()
 {
-    if (FrequencyManager::isScanInProgress() || m_readingInProgress || !m_initialized) return;
+    if (FrequencyManager::isScanInProgress() || m_readingInProgress || !m_initialized || isRadioInUse()) return;
     if (!activateCallbackContext()) return;
 
     LOG_I("everblu_meter", "Resetting frequency offset to 0");
@@ -889,7 +906,11 @@ void MeterReader::resetFrequencyOffset()
 
     // Reinitialize radio with base frequency
     float baseFrequency = FrequencyManager::getBaseFrequency();
-    bool radio_ok = radioInitCallback(baseFrequency);
+    bool radio_ok;
+    {
+        RadioUse radioUse;
+        radio_ok = radioInitCallback(baseFrequency);
+    }
     s_radioConnected = radio_ok;
 
     if (radio_ok)
