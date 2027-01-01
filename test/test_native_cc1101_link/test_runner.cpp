@@ -124,6 +124,7 @@ void test_extra_read_reports_short_status_codes_without_returning_data(void);
 void test_extra_read_keeps_short_refusal_distinct_from_unknown_data_status(void);
 void test_extra_read_full_fdr_joins_both_frames_in_storage_order(void);
 void test_extra_read_full_fdr_does_not_send_frame8_after_refusal(void);
+void test_extra_read_full_fdr_formats_nothing_when_the_meter_is_silent(void);
 void test_extra_read_full_fdr_does_not_replace_an_archive_with_one_part(void);
 void test_extra_read_frame1_is_one_attempt_without_a_0x40_read(void);
 void test_extra_read_frame1_has_no_fallback_when_the_meter_is_silent(void);
@@ -265,6 +266,7 @@ int main(int, char **)
     RUN_TEST(test_extra_read_keeps_short_refusal_distinct_from_unknown_data_status);
     RUN_TEST(test_extra_read_full_fdr_joins_both_frames_in_storage_order);
     RUN_TEST(test_extra_read_full_fdr_does_not_send_frame8_after_refusal);
+    RUN_TEST(test_extra_read_full_fdr_formats_nothing_when_the_meter_is_silent);
     RUN_TEST(test_extra_read_full_fdr_does_not_replace_an_archive_with_one_part);
     RUN_TEST(test_extra_read_frame1_is_one_attempt_without_a_0x40_read);
     RUN_TEST(test_extra_read_frame1_has_no_fallback_when_the_meter_is_silent);

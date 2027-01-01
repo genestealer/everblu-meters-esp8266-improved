@@ -1861,6 +1861,20 @@ void test_extra_read_full_fdr_does_not_send_frame8_after_refusal(void)
     assertTransmitted(expectedRequestTransmission(RadianRequest::Frame7, 3));
 }
 
+void test_extra_read_full_fdr_formats_nothing_when_the_meter_is_silent(void)
+{
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    MeterExtraReads::FormattedReading reading{};
+
+    const auto result = MeterExtraReads::readAndFormat(MeterExtraReads::Kind::FullFdr, kFixtureMeterYear,
+                                                      kFixtureMeterSerial, reading);
+
+    TEST_ASSERT_TRUE(result.failure == ReadFailure::NoReply);
+    TEST_ASSERT_EQUAL_STRING("", reading.value);
+    TEST_ASSERT_EQUAL_STRING("", reading.metadata);
+    assertTransmitted(expectedRequestTransmission(RadianRequest::Frame7, 3));
+}
+
 void test_extra_read_full_fdr_does_not_replace_an_archive_with_one_part(void)
 {
     TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
