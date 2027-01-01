@@ -54,6 +54,7 @@ void test_set_timezone_offset_updates_local_reading_time(void);
 void test_reading_time_is_clamped(void);
 void test_auto_align_uses_window_midpoint(void);
 void test_auto_align_rejects_zero_length_window(void);
+void test_schedule_log_lines_reach_the_wifi_serial_monitor_once(void);
 
 // --- test_meter_clock.cpp ---
 void test_meter_clock_behind_shifts_window_later(void);
@@ -208,6 +209,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_reading_time_is_clamped);
     RUN_TEST(test_auto_align_uses_window_midpoint);
     RUN_TEST(test_auto_align_rejects_zero_length_window);
+    RUN_TEST(test_schedule_log_lines_reach_the_wifi_serial_monitor_once);
 
     RUN_TEST(test_meter_clock_behind_shifts_window_later);
     RUN_TEST(test_meter_clock_drift_is_rounded_to_the_nearest_minute);

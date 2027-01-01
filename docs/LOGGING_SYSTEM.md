@@ -2,7 +2,7 @@
 
 ## Overview
 
-The firmware implements a unified logging system that works consistently across both MQTT standalone mode and ESPHome integration mode. This ensures logs are visible whether connected via USB serial or WiFi: in ESPHome every log reaches the network log; in MQTT mode logs go to USB serial and some of them also to the WiFi serial monitor (see below).
+The firmware implements a unified logging system that works consistently across both MQTT standalone mode and ESPHome integration mode. This ensures logs are visible whether connected via USB serial or WiFi: in ESPHome every log reaches the network log; in MQTT mode logs go to USB serial and also to the WiFi serial monitor when it is on (see below).
 
 ## Architecture
 
@@ -26,8 +26,8 @@ LOG_E(tag, format, ...)  // Error level
 
 **MQTT Standalone Mode** (`USE_ESPHOME` not defined):
 
-- Routes to `Serial.printf()` with consistent formatting: `[Level][Tag] message`
-- Visible on the USB serial connection. Output from `main.cpp`, `meter_reader.cpp`, `utils.cpp` and `cc1101.cpp` also reaches the [WiFi serial monitor](WIFI_SERIAL_MONITOR.md) when it is on; the other services (for example frequency scans and the history printout) print to USB serial only
+- Writes to `everblu_log_stream()` (in `src/core/utils.cpp`) with consistent formatting: `[Level][Tag] message`
+- Visible on the USB serial connection, and on the [WiFi serial monitor](WIFI_SERIAL_MONITOR.md) when it is on, from every source file
 - Little overhead, but still best kept out of time-critical loops
 
 ## Usage Examples
@@ -66,7 +66,7 @@ LOG_E("Storage", "Failed to save offset: %f MHz", offset);
 
 ### MQTT Mode Only
 
-- **`src/main.cpp`** - Uses `TS_PRINTF()` / `TS_PRINTLN()` from `src/core/logging.h`, which add a timestamp and write to `Serial`
+- **`src/main.cpp`** - Uses `TS_PRINTF()` / `TS_PRINTLN()` from `src/core/logging.h`, which add a timestamp and write to `everblu_log_stream()`
   - Only runs in MQTT mode (never compiled for ESPHome)
 
 ## Why This Matters
@@ -170,7 +170,7 @@ LOG_I("MeterReader", "Read attempt %d/%d", retry, maxRetries);
 
 **Firmware Size:**
 
-- Same for MQTT mode (compiles to same Serial.printf)
+- MQTT mode: no extra RAM. Each call site costs a few bytes of flash for the `everblu_log_stream()` call (about 0.7 KB in total on `env:huzzah`)
 - +~2KB for ESPHome mode (logger infrastructure)
 
 ## Troubleshooting

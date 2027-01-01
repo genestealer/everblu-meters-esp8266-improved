@@ -40,7 +40,8 @@
  *
  * Usage: LOG_I("everblu_meter", "Message: %d", value);
  * - ESPHome: Expands to ESP_LOGI → WiFi + USB logs
- * - MQTT: Expands to Serial.printf → USB logs only
+ * - MQTT: Expands to a printf on everblu_log_stream() → USB logs, plus the
+ *   Wi-Fi serial monitor when WIFI_SERIAL_MONITOR_ENABLED is set
  */
 
 #pragma once
@@ -202,16 +203,26 @@ inline const char *everblu_log_timestamp()
 // `const char *` variable as the format will not compile on ESP8266. Use
 // TS_PRINTF("%s\n", var) instead. ESP32 and the native host build keep the
 // plain form, where PSTR is either a no-op or unavailable.
+//
+// WHERE THE LINES GO
+// ------------------
+// Every line is written to everblu_log_stream(): the Wi-Fi serial monitor when
+// WIFI_SERIAL_MONITOR_ENABLED is set in private.h (it copies each line to the
+// USB port too), otherwise the USB port. It is defined in utils.cpp, which
+// includes wifi_serial.h, so a file that logs reaches the monitor without
+// including wifi_serial.h or private.h itself.
+Print &everblu_log_stream();
+
 #if defined(ESP8266)
-#define EVB_PRINTF(fmt, ...) Serial.printf_P(PSTR(fmt), ##__VA_ARGS__)
-#define EVB_PRINTLN(msg) Serial.println(F(msg))
+#define EVB_PRINTF(fmt, ...) everblu_log_stream().printf_P(PSTR(fmt), ##__VA_ARGS__)
+#define EVB_PRINTLN(msg) everblu_log_stream().println(F(msg))
 #else
-#define EVB_PRINTF(fmt, ...) Serial.printf(fmt, ##__VA_ARGS__)
-#define EVB_PRINTLN(msg) Serial.println(msg)
+#define EVB_PRINTF(fmt, ...) everblu_log_stream().printf(fmt, ##__VA_ARGS__)
+#define EVB_PRINTLN(msg) everblu_log_stream().println(msg)
 #endif
 
-#define TS_PRINTLN(msg) do { Serial.print(everblu_log_timestamp()); EVB_PRINTLN(msg); } while (0)
-#define TS_PRINTF(fmt, ...) do { Serial.print(everblu_log_timestamp()); EVB_PRINTF(fmt, ##__VA_ARGS__); } while (0)
+#define TS_PRINTLN(msg) do { everblu_log_stream().print(everblu_log_timestamp()); EVB_PRINTLN(msg); } while (0)
+#define TS_PRINTF(fmt, ...) do { everblu_log_stream().print(everblu_log_timestamp()); EVB_PRINTF(fmt, ##__VA_ARGS__); } while (0)
 
 #define LOG_D(tag, format, ...) EVB_PRINTF("%s" EVB_ANSI_GRAY "[D][%s]" EVB_ANSI_RESET " " format "\n", everblu_log_timestamp(), tag, ##__VA_ARGS__)
 #define LOG_I(tag, format, ...) EVB_PRINTF("%s" EVB_ANSI_GREEN "[I]" EVB_ANSI_RESET "[%s] " format "\n", everblu_log_timestamp(), tag, ##__VA_ARGS__)

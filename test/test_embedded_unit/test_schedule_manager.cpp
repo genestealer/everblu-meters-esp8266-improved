@@ -10,6 +10,7 @@
 #include <cstring>
 #include <string>
 #include <Arduino.h>
+#include "native_fakes.h"
 #include "services/schedule_manager.h"
 
 // Wrapper to drive ScheduleManager using the legacy isReadingDay signature
@@ -473,4 +474,39 @@ void test_auto_align_rejects_zero_length_window(void)
 
     TEST_ASSERT_FALSE(ScheduleManager::autoAlignToMeterWindow(8, 8, true));
     TEST_ASSERT_EQUAL_INT(10, ScheduleManager::getReadingHourLocal());
+}
+
+static size_t countOf(const std::string &text, const char *needle)
+{
+    size_t count = 0;
+    for (size_t at = text.find(needle); at != std::string::npos; at = text.find(needle, at + 1))
+        count++;
+    return count;
+}
+
+/**
+ * Test: log lines from a file that does not include wifi_serial.h reach the Wi-Fi
+ * serial monitor, and the USB port gets each line once (#278)
+ */
+void test_schedule_log_lines_reach_the_wifi_serial_monitor_once(void)
+{
+    ScheduleManager::begin("Monday-Friday", 10, 0, 0);
+    struct tm monday = createTmForDay(1);
+    std::string usb;
+    std::string wifi;
+    NativeSerial::capture() = &usb;
+    wifiSerialCapture() = &wifi;
+    ScheduleManager::matchesReadingDay("Everyday", &monday); // LOG_W
+    ScheduleManager::autoAlignToMeterWindow(8, 8, true);     // TS_PRINTLN
+    wifiSerialCapture() = nullptr;
+    NativeSerial::capture() = nullptr;
+
+    const char *logWarning = "Unknown reading_schedule 'Everyday'";
+    const char *tsWarning = "Cannot auto-align: meter window is invalid";
+    TEST_ASSERT_EQUAL_size_t(1, countOf(wifi, logWarning));
+    TEST_ASSERT_EQUAL_size_t(1, countOf(wifi, tsWarning));
+    TEST_ASSERT_EQUAL_size_t(1, countOf(usb, logWarning));
+    TEST_ASSERT_EQUAL_size_t(1, countOf(usb, tsWarning));
+    // Nothing, the timestamps included, goes to the UART without reaching the monitor.
+    TEST_ASSERT_EQUAL_STRING(usb.c_str(), wifi.c_str());
 }

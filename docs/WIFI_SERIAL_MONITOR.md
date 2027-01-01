@@ -2,7 +2,7 @@
 
 ## Overview
 
-This project includes a WiFi-based serial monitor for the standalone MQTT firmware. It mirrors `Serial` output over WiFi via a TCP server, so you can monitor your device remotely without a USB connection. Only source files that include `wifi_serial.h` are mirrored: `main.cpp`, `meter_reader.cpp`, `utils.cpp` and `cc1101.cpp`. Output from the other services, for example frequency scans and the history printout, goes to USB serial only.
+This project includes a WiFi-based serial monitor for the standalone MQTT firmware. It mirrors `Serial` output over WiFi via a TCP server, so you can monitor your device remotely without a USB connection. Every line from the firmware's logging macros reaches it, including frequency scans, the history printout, the schedule, storage and NTP messages, whichever file they are in. `main.cpp`, `meter_reader.cpp`, `utils.cpp` and `cc1101.cpp` include `wifi_serial.h`, so their direct `Serial` output is mirrored too. Libraries print to USB serial only: for example the MQTT client's own debug messages do not reach the monitor.
 
 ## Features
 
@@ -134,6 +134,7 @@ You'll see:
    - `wifiSerialPrint(const char* str)`
    - `wifiSerialPrintln(const char* str)`
    - `wifiSerialPrintf(const char* format, ...)`
+4. **Logging**: the MQTT-mode `LOG_*`, `TS_PRINTLN`/`TS_PRINTF` and `EVB_PRINTLN`/`EVB_PRINTF` macros in `src/core/logging.h` write to `everblu_log_stream()` in `src/core/utils.cpp`. When the monitor is enabled that is `WiFiSerial`, which copies each line to USB serial as well. Otherwise it is the hardware UART.
 
 ### Behavior
 
