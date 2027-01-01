@@ -27,8 +27,8 @@ LOG_E(tag, format, ...)  // Error level
 **MQTT Standalone Mode** (`USE_ESPHOME` not defined):
 
 - Routes to `Serial.printf()` with consistent formatting: `[Level][Tag] message`
-- Only visible via USB serial connection
-- Minimal overhead for time-critical operations
+- Visible on the USB serial connection, and over the network when the [WiFi serial monitor](WIFI_SERIAL_MONITOR.md) is on
+- Little overhead, but still best kept out of time-critical loops
 
 ## Usage Examples
 
@@ -60,7 +60,7 @@ LOG_E("Storage", "Failed to save offset: %f MHz", offset);
 ### Radio driver
 
 - **`src/core/cc1101.cpp`** - RF protocol implementation
-  - Warnings and errors use `LOG_W` / `LOG_E`
+  - Some warnings and errors use `LOG_W` / `LOG_E`; others go through `echo_debug()`
   - Most other output uses `echo_debug()` from `src/core/utils.cpp`. About half of those lines always print; the verbose ones (hex dumps, timing) print only when `DEBUG_CC1101` (MQTT) or `debug_cc1101` (ESPHome) is on
   - In the ESPHome build `echo_debug()` passes its text to `LOG_I`, so it reaches the network log too. In the MQTT build it writes to `Serial`
 
@@ -109,7 +109,7 @@ LOG_E("Storage", "Failed to save offset: %f MHz", offset);
 
 - Not captured by ESPHome logger
 - Only visible if physically connected via USB
-- Zero overhead for time-critical code
+- Little overhead, but still best kept out of time-critical loops
 
 **ESPHome Logger (ESP_LOG* macros):**
 
