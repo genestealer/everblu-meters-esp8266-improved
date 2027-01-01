@@ -12,7 +12,30 @@ Releases are created manually by tagging commits with version tags matching `v*.
 - Keep PR coverage explicit per release so branch-only work is auditable against merge history.
 - Add new versions below, not above this section.
 
-## [Unreleased]
+## [v4.0.0] - 2027-01-01
+
+### AI Metadata
+
+```yaml
+release_type: major
+base_branch: main
+release_branch: develop
+includes_prs: [269, 270, 271, 272, 273, 275, 276, 279, 280, 281, 282, 283, 285, 286, 287]
+notable_superseded_work:
+  - "#272 guarded the optional reads with a static re-entry flag; #285 removed it and defers every ESPHome radio button with defer() instead"
+  - "#271 counted requests that the send guard refused or that never reached the radio as scan wake-ups; #285 fixed this before release"
+scope_summary:
+  - "replies captured to their own length instead of a fixed 124 bytes; late acknowledgements recognised (#198 step 1, #269)"
+  - "send allow-list gains exact read requests for 0x70 frames 1, 7 and 8 and 0x6A blocks 3 and 36 (#198 step 2, #270)"
+  - "opt-in manual reads in both builds: wake profile, raw current flow, full FDR archive and an experimental frame 1 read (#188, #166, #156, #272)"
+  - "frequency scans report the wake-ups they sent in the log, status and Diagnostic Report (#249, #271, #273)"
+  - "frequency scans send 15 to 18 requests after the first answer instead of 21 to 24 (#249, #283)"
+  - "ESPHome radio buttons act on the next main-loop pass, so an automation cannot start one inside another radio call (#285)"
+  - "MQTT: discovery sends def_ent_id so Home Assistant 2025.10 and later give new entities the documented IDs (#277, #280)"
+  - "MQTT: the Wi-Fi serial monitor receives every firmware log line (#278, #281)"
+  - "docs: brought up to date after the protocol refactor, four old pages archived, reply field inventory (#199, #188, #276, #279, #282)"
+  - "tests and CI: review follow-up tests; Codecov receives only gcovr's merged report (#275, #286, #287)"
+```
 
 ### Added
 
@@ -22,14 +45,14 @@ Releases are created manually by tagging commits with version tags matching `v*.
 - **Read the raw current flow on demand** ([#198](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/198)). The result is unitless until the units and scaling are confirmed. This is disabled by default in both builds.
 - **Retrieve the full FDR archive on demand** ([#166](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/166)). ESPHome and MQTT expose the full raw archive and the meter's encoding settings without replacing monthly history. ESPHome's new buttons use the native API or local automations. If you enable `web_server:`, use ESPHome 2026.11.0 or later and keep the optional buttons internal and hidden from the web server. The standalone MQTT build keeps the samples and settings together in one retained message. Thanks to mnbf9rca for the FDR work in [PR #165](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/165).
 - **Try a frame 1 read without changing normal reads** ([#156](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/156)). Both builds offer a separate experimental command for modules that ignore `0x40`. It makes one attempt without retrying or changing the clock.
-- **Frequency scans say how many times they woke the meter** ([#249](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/249)). Every scan step is a full reading, and each one the meter hears adds one to its read counter and uses some of its battery. When a scan ends, its result in the log, the ESPHome `status` sensor and the MQTT `status_message` topic now ends with the number of wake-ups it sent, for example `Deep scan failed - no meter response (211 wake-ups sent)`. This covers every scan: Deep Scan, Frequency Scan, the automatic scan after failed reads and the scan at first start. The beginner frequency page, the FAQ and the troubleshooting page explain the cost, give the usual number of steps for each kind of scan and say not to run scans often. Nothing new is transmitted.
+- **Frequency scans say how many times they woke the meter** ([#249](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/249)). Every scan step is a full reading. Each one the meter hears adds one to its read counter and uses some of its battery. When a scan ends, its result in the log, the ESPHome `status` sensor and the MQTT `status_message` topic now ends with the number of wake-ups it sent, for example `Deep scan failed - no meter response (211 wake-ups sent)`. This covers every scan: Deep Scan, Frequency Scan, the automatic scan after failed reads and the scan at first start. The beginner frequency page, the FAQ and the troubleshooting page explain the cost, give the usual number of steps for each kind of scan and say not to run scans often. Nothing new is transmitted.
 - **The Diagnostic Report shows the last frequency scan** ([#249](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/249)). A new `Last frequency scan:` line gives the meter's last scan result with the number of wake-ups it sent, or `none since start-up`, in both builds. With several meters in ESPHome, each meter's report shows its own last scan.
 
 ### Changed
 
 - **Frequency scans send fewer reads after the first answer** ([#249](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/249)). Both builds usually send 15 to 18 requests for refinement and verification instead of 21 to 24. If the chosen frequency fails verification, the scan also checks the last refinement answer before resuming acquisition, unless it was already the candidate. Scans still use only the `0x40` read and check the chosen frequency before saving it. The meter's actual read count depends on which requests it hears.
 - **Replies are captured to their own length** ([#198](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/198)). The receiver reads a reply's length byte while the reply arrives and captures that frame instead of a fixed 124 bytes, then parses only up to it. The full 124-byte 0x40 reply and the 18-byte acknowledgement are captured exactly as before, so a normal read does not change. A 0x40 reply without its optional tail (52 bytes) is no longer followed by noise that could be read as history. A one-byte reply is logged with its code and counted as a failed read. When the acknowledgement arrives late, in the window meant for the data frame, it is recognised and the firmware listens once more for the data frame instead of failing the read. With `debug_cc1101: true` (ESPHome) or `DEBUG_CC1101 1` (MQTT) the acknowledgement is decoded and its bytes are logged after the data frame, with whether it is a valid acknowledgement from the meter. Nothing new is transmitted.
-- **Four out-of-date pages moved to the archive** ([#199](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/199)). `API_DOCUMENTATION.md`, `GDO2_FIFO_MANAGEMENT.md`, `SPI_RELIABILITY_GUIDE.md` and the ESPHome build notes described code that has since changed, so they are now in `docs/archive/` with a note saying so. The GDO2 section of `docs/HARDWARE.md` now explains the start-up self-test and the "GDO2 still HIGH" warning, and the MQTT build error, the ESPHome config errors and `private.example.h` point to it. The ESPHome README says how to build from a local copy.
+- **Four out-of-date pages moved to the archive** ([#199](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/199)). `API_DOCUMENTATION.md`, `GDO2_FIFO_MANAGEMENT.md`, `SPI_RELIABILITY_GUIDE.md` and the ESPHome build notes described code that has since changed, so they are now in `docs/archive/` with a note saying so. The GDO2 section of `docs/HARDWARE.md` now explains the start-up self-test and the "GDO2 still HIGH" warning. The MQTT build error, the ESPHome config errors and `private.example.h` point to it. The ESPHome README says how to build from a local copy.
 
 ### Fixed
 
