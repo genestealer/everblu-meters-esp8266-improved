@@ -20,7 +20,7 @@ Releases are created manually by tagging commits with version tags matching `v*.
 release_type: major
 base_branch: main
 release_branch: develop
-includes_prs: [269, 270, 271, 272, 273, 275, 276, 279, 280, 281, 282, 283, 285, 286, 287]
+includes_prs: [269, 270, 271, 272, 273, 275, 276, 279, 280, 281, 282, 283, 285, 286, 287, 290]
 notable_superseded_work:
   - "#272 guarded the optional reads with a static re-entry flag; #285 removed it and defers every ESPHome radio button with defer() instead"
   - "#271 counted requests that the send guard refused or that never reached the radio as scan wake-ups; #285 fixed this before release"
@@ -35,6 +35,7 @@ scope_summary:
   - "MQTT: the Wi-Fi serial monitor receives every firmware log line (#278, #281)"
   - "docs: brought up to date after the protocol refactor, four old pages archived, reply field inventory (#199, #188, #276, #279, #282)"
   - "tests and CI: review follow-up tests; Codecov receives only gcovr's merged report (#275, #286, #287)"
+  - "v4.0.0 release review fixes: CI builds the MQTT optional reads, tested ESPHome busy check and mqtt_id strip, docs (#290)"
 ```
 
 ### Added

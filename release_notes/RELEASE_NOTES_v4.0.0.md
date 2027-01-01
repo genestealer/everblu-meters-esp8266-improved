@@ -101,6 +101,7 @@ ESPHome is not affected by either.
 - Fix two review findings: defer ESPHome radio buttons (#272) and unsent scan wake-ups (#271) by @genestealer in [#285](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/285)
 - Tests and docs: follow-ups to the 31 Dec and 1 Jan reviews and Codecov lines by @genestealer in [#286](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/286)
 - CI: upload only gcovr's merged coverage report to Codecov by @genestealer in [#287](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/287)
+- Fix the v4.0.0 release review findings by @genestealer in [#290](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/290)
 
 ## Issues closed
 
