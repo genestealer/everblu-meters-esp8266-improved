@@ -496,9 +496,9 @@ extra_read_status:
 
 The optional `extra_read_status` text sensor reports the last button attempt. Errors are also logged. A failed read leaves the last good result unchanged. A module may not support one of the reads or may refuse it with the access field set to zero.
 
-These buttons do not change the meter's clock, configuration or stored frequency offset. They do not run at boot or alongside scheduled reads. Use them sparingly while the meter is awake: each press costs one wake-up, or two for Full FDR. There are no retries or scans.
+These buttons do not change the meter's clock, configuration or stored frequency offset. They do not run at boot or alongside scheduled reads. Use them sparingly while the meter is awake: each press costs one wake-up, or up to two for Full FDR. There are no retries or scans.
 
-Use the native API or local automations. Do not expose these buttons through ESPHome's `mqtt:` component because a retained command could replay.
+Use the native API or local automations. The component never publishes these buttons over ESPHome's `mqtt:` component, because a retained command could repeat a read; their results are published as usual.
 With `web_server:` enabled, optional read buttons require ESPHome 2026.11.0 or later. Set them to `internal: true` for local automations and leave `include_internal` off.
 
 ### Sensor options

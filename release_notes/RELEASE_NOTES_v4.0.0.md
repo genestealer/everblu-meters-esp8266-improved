@@ -1,13 +1,15 @@
 # Release Notes - v4.0.0
 
-New read-only reads you can run by hand (the meter's listening hours, a raw flow value, its full stored history and an experimental read for modules that ignore the normal one), replies received to their own length, frequency scans that wake the meter less and say how often they woke it and MQTT fixes for Home Assistant entity IDs and the Wi-Fi serial monitor. There are no breaking changes: existing configurations build and read as before.
+New read-only reads you can run by hand (the meter's listening hours, a raw flow value, its full stored history and an experimental read for modules that ignore the normal one), replies received to their own length, frequency scans that wake the meter less and say how often they woke it and MQTT fixes for Home Assistant entity IDs and the Wi-Fi serial monitor.
+
+**v4.0.0 has no breaking changes and needs no configuration change.** Existing configurations build and read as before. The points below say what to check after the update.
 
 ## Upgrade notes
 
 - **No configuration change is needed** in either build. Scheduled reads, monthly history and the existing sensors work as before. The new reads stay off until you add them (see [Optional read-only reads](#optional-read-only-reads)).
 - **A frequency scan's result now ends with its wake-up count.** The final scan message in the ESPHome `status` sensor and the MQTT `status_message` topic gains a suffix with the count, so `Deep scan failed - no meter response` becomes `Deep scan failed - no meter response (211 wake-ups sent)`. An automation that compares the whole text no longer matches: check how the text starts instead.
 - **MQTT: entity IDs on Home Assistant 2026.4 or later** ([#277](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/277)). Earlier firmware suggested each entity's ID in a form that Home Assistant 2026.4 stopped reading. Entities it created on 2026.4 or later got IDs made from the device and entity names instead, for example `sensor.everblu_meter_1234567_reading_total`. They keep those IDs after the update, because Home Assistant only uses the suggested ID when it first creates an entity. To use the IDs in `docs/METER_PREFIX_CONFIGURATION.md`, rename the entities in Home Assistant (**Settings > Devices & services > Entities**, then the entity's settings). Renaming keeps their history. Entities created on an earlier Home Assistant are not affected and new entities get the documented IDs.
-- **ESPHome: buttons pressed from an automation wait for the radio.** The read, scan, frequency reset, optional read and Diagnostic Report buttons now start on the next pass of ESPHome's main loop. From Home Assistant you will not notice. A `logger.on_message` or `on_value` automation that presses one of them no longer starts it in the middle of another radio exchange. Stop Reading still acts at once.
+- **ESPHome: buttons act on the next pass of the main loop.** The read, scan, frequency reset, optional read and Diagnostic Report buttons no longer run inside the press itself. From Home Assistant you will not notice. A `logger.on_message` or `on_value` automation that presses one of them no longer starts it in the middle of another radio exchange. Stop Reading still acts at once.
 
 ## Highlights
 
@@ -29,9 +31,9 @@ Four reads that the firmware has not sent before are now available as buttons. E
 | Full FDR | The meter's full stored consumption archive (180 bytes, in Base64) and the settings needed to decode it. It is raw: the reader does not date the intervals or turn them into statistics |
 | Frame 1 (experimental) | One attempt at a different read for modules that ignore the normal one ([#156](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/156)). Its result is kept apart from the normal volume and history |
 
-Each press wakes the meter once (Full FDR twice) and adds one to its read counter for each request it hears. Use them sparingly while the meter is awake. A failed read leaves the last good result unchanged and there are no retries. An optional status entity reports the last attempt.
+Each press wakes the meter once (Full FDR up to twice) and adds one to its read counter for each request it hears. Use them sparingly while the meter is awake. A failed read leaves the last good result unchanged and there are no retries. An optional status entity reports the last attempt.
 
-The wake profile, current flow, full FDR and frame 1 reads were tested on one of the maintainer's meters with ESPHome. The MQTT build's optional reads are tested on the host only. Frame 1 has not yet been tried on a module that ignores the normal read. Thanks to mnbf9rca for the full FDR frame layout and storage order work in [PR #165](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/165).
+The wake profile, current flow, full FDR and frame 1 reads were tested on one of the maintainer's meters with ESPHome. In the MQTT build the shared read and formatting code has host tests and CI builds the firmware with the reads on, but its command topic and buttons have not been tried on a device. Frame 1 has not yet been tried on a module that ignores the normal read. Thanks to mnbf9rca for the full FDR frame layout and storage order work in [PR #165](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/165).
 
 **ESPHome**: add the button and its result entities to the meter's `everblu_meter:` entry. For example:
 
@@ -47,9 +49,9 @@ everblu_meter:
     name: "Optional Read Status"
 ```
 
-The other pairs are `read_current_flow_button` with `current_flow_raw`, `read_full_fdr_button` with `fdr_archive` and `fdr_archive_metadata` and `try_frame1_button` with `frame1_reading`. A button without its result entities, or the other way round, fails validation. Use the native API or local automations. If your device has `web_server:`, these buttons need ESPHome 2026.11.0 or later, `internal: true` on each button and `include_internal` left off; otherwise the configuration fails validation, so that the web page cannot press them. Do not expose them through ESPHome's `mqtt:` component, because a retained command could repeat a read.
+The other pairs are `read_current_flow_button` with `current_flow_raw`, `read_full_fdr_button` with `fdr_archive` and `fdr_archive_metadata` and `try_frame1_button` with `frame1_reading`. A button without its result entities, or the other way round, fails validation. Use the native API or local automations. If your device has `web_server:`, these buttons need ESPHome 2026.11.0 or later, `internal: true` on each button and `include_internal` left off; otherwise the configuration fails validation, so that the web page cannot press them. The component never publishes these buttons over ESPHome's `mqtt:` component, because a retained command could repeat a read; their results are published as usual.
 
-**MQTT**: add `#define ENABLE_OPTIONAL_READS 1` to `include/private.h` and rebuild. With Home Assistant discovery on, the buttons appear on the device. They publish to `<base>/extra_read`, so your MQTT user needs publish and subscribe access to that topic. Never send these commands with the retain flag; the firmware clears a retained one before it subscribes. The results are retained topics: `wake_profile`, `current_flow_raw`, `fdr_archive` (samples and settings in one message) and `frame1_reading`, plus `extra_read_status`. `docs/MQTT_TOPICS.md` describes each one.
+**MQTT**: add `#define ENABLE_OPTIONAL_READS 1` to `include/private.h` and rebuild. It costs about 1.2 KB of RAM on an ESP8266. With Home Assistant discovery on, the buttons appear on the device. They publish to `<base>/extra_read`, so your MQTT user needs publish and subscribe access to that topic. Never send these commands with the retain flag; the firmware clears a retained one before it subscribes. The results are retained topics: `wake_profile`, `current_flow_raw`, `fdr_archive` (samples and settings in one message) and `frame1_reading`, plus `extra_read_status`. `docs/MQTT_TOPICS.md` describes each one.
 
 ## Replies received to their own length
 

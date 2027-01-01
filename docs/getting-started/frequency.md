@@ -57,12 +57,12 @@ A scan takes many steps:
 
 Once a scan gets an answer, it usually sends 15 to 18 more requests to choose and check a frequency. If the chosen frequency fails its check, it can send three more to check the last frequency that answered during the first sweep of nearby frequencies. The meter may hear fewer or more requests, including those sent before the first answer. A false start or a later confirmation reading adds more. The number of steps can vary.
 
-A scan that finds nothing usually costs the meter less than its number of steps. Most steps are too far from the meter's frequency for it to hear them, and in our tests those steps did not change the read counter. A weak signal may be an exception: the meter may hear some steps whose answers the device cannot make out, and each of those counts. We have not measured how often that happens.
+A scan that finds nothing usually costs the meter less than its number of steps. Most steps are too far from the meter's frequency for it to hear them. In our tests those steps did not change the read counter. A weak signal may be an exception: the meter may hear some steps whose answers the device cannot make out. Each of those counts. We have not measured how often that happens.
 
 So:
 
 - Only scan when readings fail and you have checked everything in [When to scan](#when-to-scan).
-- Do not scan on a timer or from an automation, and do not press the button again and again. The offset a scan finds is saved, so you should not need to scan again unless readings start failing.
+- Do not scan on a timer or from an automation. Do not press the button again and again either. The offset a scan finds is saved, so you should not need to scan again unless readings start failing.
 - If a scan finds nothing, the frequency is probably not the problem. Check the meter code, the time and the distance again before you try another.
 
 When a scan ends, the log shows how many wake-ups it sent. So does the Status sensor in ESPHome, or the `status_message` topic with MQTT. For example: `Deep scan failed - no meter response (211 wake-ups sent)`.
