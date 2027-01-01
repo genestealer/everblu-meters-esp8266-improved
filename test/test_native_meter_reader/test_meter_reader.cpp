@@ -1620,6 +1620,29 @@ void test_a_recovery_scan_that_retunes_the_radio_marks_it_connected_again(void)
     TEST_ASSERT_EQUAL_STRING("Idle", g_publisher.lastRadioState().c_str());
 }
 
+void test_radio_is_busy_while_any_meter_reads_or_scans(void)
+{
+    // The ESPHome optional reads refuse while this is true, so it must cover
+    // another meter's read sequence and a scan with no read in progress.
+    g_config.frequency = 433.82f;
+    fakeRadio().responses.push_back(FakeRadio::failure(ReadFailure::NoReply));
+
+    MeterReader reader = makeReader();
+    MeterReader scanOwner = makeReader();
+
+    TEST_ASSERT_FALSE(MeterReader::isRadioBusy());
+    reader.triggerReading(false);
+    TEST_ASSERT_TRUE(MeterReader::isRadioBusy());
+    reader.stopReading();
+    TEST_ASSERT_FALSE(MeterReader::isRadioBusy());
+
+    scanOwner.performFrequencyScan(false);
+    TEST_ASSERT_FALSE(MeterReader::isAnyReadingInProgress());
+    TEST_ASSERT_TRUE(MeterReader::isRadioBusy());
+    drainFrequencyScan(scanOwner);
+    TEST_ASSERT_FALSE(MeterReader::isRadioBusy());
+}
+
 void test_stop_during_another_meters_scan_still_cancels_this_meters_retries(void)
 {
     // Only the meter that started a scan can cancel it, but Stop on any other meter

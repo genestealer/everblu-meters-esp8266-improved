@@ -240,7 +240,8 @@ jobs:
 
   # Negative validation: assert that intentionally-invalid configs are REJECTED
   # by the component's config validators (validate_esp32_framework, validate_pins,
-  # validate_gdo2_required, validate_reading_schedule, validate_meter_code).
+  # validate_gdo2_required, validate_reading_schedule, validate_meter_code,
+  # validate_extra_reads, validate_extra_read_transport).
   # These fixtures must never compile - the test passes when `esphome config`
   # exits non-zero AND prints the expected error substring.
   negative-validation:

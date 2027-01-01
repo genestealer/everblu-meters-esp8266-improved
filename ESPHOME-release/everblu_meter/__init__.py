@@ -781,6 +781,13 @@ def validate_extra_read_transport(config):
 FINAL_VALIDATE_SCHEMA = validate_extra_read_transport
 
 
+def _without_mqtt(conf):
+    # ESPHome only creates an MQTT companion for an entity with an mqtt_id.
+    # Dropping it keeps the optional read buttons off the mqtt: component, where
+    # a retained command would repeat a read on every reconnect.
+    return {name: value for name, value in conf.items() if name != CONF_MQTT_ID}
+
+
 CONFIG_SCHEMA = cv.All(
     CONFIG_SCHEMA,
     # dump_config() and the diagnostic report render pin summaries with the buffer-based
@@ -1106,9 +1113,7 @@ async def to_code(config):
         cg.add_build_flag("-DUSE_EVERBLU_EXTRA_READS")
         for key, (kind, (result_key, *_)) in EXTRA_READ_ENTITIES.items():
             if (conf := config.get(key)) is not None:
-                btn = await button.new_button(
-                    {key: value for key, value in conf.items() if key != CONF_MQTT_ID}
-                )
+                btn = await button.new_button(_without_mqtt(conf))
                 cg.add(btn.set_parent(var))
                 cg.add(btn.set_kind(kind))
                 sens = await text_sensor.new_text_sensor(config[result_key])

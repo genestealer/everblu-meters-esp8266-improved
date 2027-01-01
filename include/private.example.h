@@ -148,7 +148,11 @@
 
 // Enable the manual read-only wake profile, raw flow, FDR and frame 1 commands.
 // No optional requests are sent at boot or on the reading schedule.
+// Costs about 1.2 KB of RAM on an ESP8266.
+// Wrapped in #ifndef so CI can build it with -DENABLE_OPTIONAL_READS=1.
+#ifndef ENABLE_OPTIONAL_READS
 #define ENABLE_OPTIONAL_READS 0
+#endif
 
 // Meter number prefix in entity IDs
 // 1 (default): include the meter serial (e.g. "123456_everblu_meter_value").
@@ -222,7 +226,10 @@
 // Radio protocol debug output
 // 1 = enable verbose CC1101 / RADIAN logging and hex dumps
 // 0 = disable (default)
+// Wrapped in #ifndef so the native_cc1101_debug tests can set it to 1.
+#ifndef DEBUG_CC1101
 #define DEBUG_CC1101 0
+#endif
 
 // Front-end RX input attenuation (dB)
 // Use this only if the device has to sit very close to the meter (under 0.5 m)

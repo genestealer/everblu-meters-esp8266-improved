@@ -1865,8 +1865,9 @@ int receive_radian_frame(int size_byte, int rx_tmo_ms, uint8_t *rxBuffer, int rx
     echo_debug(debug_out, "[ERROR] Timeout waiting for GDO0 (frame start)\n");
     return 0;
   }
-  // Fixed-length capture sized from the expected frame (4x oversampled). This
-  // reads exactly one frame's worth and returns promptly, which keeps the tight
+  // Capture sized from the expected frame (4x oversampled) and, when following
+  // the reply's length byte, cut down to that frame once the byte decodes. This
+  // reads one frame's worth and returns promptly, which keeps the tight
   // ACK-then-data reply timing the meter expects. (An earlier capture-to-end
   // experiment lingered on noise and broke reads - see git history.)
   uint16_t l_expected_bytes = l_radian_frame_size_byte * 4;
