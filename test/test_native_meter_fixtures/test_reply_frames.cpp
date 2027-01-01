@@ -199,7 +199,7 @@ void test_frame1_fields(void)
 
 void test_frame7_fields_at_both_lengths(void)
 {
-    // 135 bytes in the apps, 137 in the PR #165 author's report (6.2).
+    // 135 bytes in the apps, 137 in the PR #165 author's report and our 1 January 2027 capture (6.2).
     for (size_t len : {(size_t)135, (size_t)137})
     {
         std::vector<uint8_t> frame = blank_reply(len);
