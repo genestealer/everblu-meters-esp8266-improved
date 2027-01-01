@@ -35,6 +35,15 @@
 // When true, echo_debug() output is suppressed (see utils.h).
 bool g_echo_debug_quiet = false;
 
+#if !defined(USE_ESPHOME)
+// Declared in logging.h. `Serial` here is the Wi-Fi mirror when the monitor is
+// enabled (wifi_serial.h remaps it) and the hardware UART when it is not.
+Print &everblu_log_stream()
+{
+	return Serial;
+}
+#endif
+
 // Emit the accumulated line and start a new one. Honours g_echo_debug_quiet for the
 // same reason echo_debug() does: a frequency scan performs a full read per step, and
 // the frame dumps are noise there.

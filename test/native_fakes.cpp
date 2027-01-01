@@ -286,14 +286,31 @@ bool StorageAbstraction::clearAll()
 // WiFi serial mirror: reduced to the local stdout stream
 // ---------------------------------------------------------------------------
 
+std::string *&wifiSerialCapture()
+{
+    static std::string *sink = nullptr;
+    return sink;
+}
+
 // Only needed when the monitor is compiled in; otherwise wifi_serial.h aliases
 // WiFiSerial straight to the native Serial shim and there is nothing to fake.
 #if WIFI_SERIAL_MONITOR_ENABLED
 
 WifiSerialStream WiFiSerial(::Serial);
 
-size_t WifiSerialStream::write(uint8_t c) { return _usb.write(c); }
-size_t WifiSerialStream::write(const uint8_t *buffer, size_t size) { return _usb.write(buffer, size); }
+size_t WifiSerialStream::write(uint8_t c)
+{
+    if (wifiSerialCapture() != nullptr)
+        wifiSerialCapture()->push_back((char)c);
+    return _usb.write(c);
+}
+
+size_t WifiSerialStream::write(const uint8_t *buffer, size_t size)
+{
+    if (wifiSerialCapture() != nullptr)
+        wifiSerialCapture()->append((const char *)buffer, size);
+    return _usb.write(buffer, size);
+}
 void WifiSerialStream::flush() { _usb.flush(); }
 int WifiSerialStream::available() { return 0; }
 int WifiSerialStream::read() { return -1; }
