@@ -342,7 +342,7 @@ The apps never send `0x40` to a module they class as new generation: they read f
 
 ### 5.7 Commands this project never sends
 
-This project only reads. Today the firmware sends one fixed request: a bare `0x40`.
+This project only reads. Today the firmware sends one fixed request: a bare `0x40`. Its send allow-list also lists `0x70` frames 1, 7 and 8 and `0x6A` blocks 3 and 36, one block per request, each with the time and access fields zero ([#198](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/198)). No feature sends them yet.
 
 The apps define the command codes below [app-only]. Only those marked "read" may be sent, in the forms in 5.2 only: time and access fields as described there, never frame 0 and never blocks 18 or 19. These rules apply to Cyble and Pulse modules (product codes `0x45` and `0x4A`) only. This project never reads heat or Intelis modules.
 
@@ -526,7 +526,7 @@ Every predefined frame starts with the status byte at byte 16 (5.5). No real `0x
 | 9 | Irrigation volume FDR | 118 | 136 | |
 | 10 | Irrigation threshold FDR | 121 | 139 | |
 
-All but frames 0, 4, 5 and 6 are longer than the 124-byte `0x40` reply, the longest frame our receiver expects today.
+All but frames 0, 4, 5 and 6 are longer than the 124-byte `0x40` reply. Our firmware sends only `0x40` today; its receiver follows the length byte up to the longest reply expected for each request, 139 bytes for frame 8.
 
 ### 6.4 Field dictionary
 

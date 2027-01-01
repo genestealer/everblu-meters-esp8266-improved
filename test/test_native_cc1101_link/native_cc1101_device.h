@@ -94,6 +94,12 @@ struct NativeCC1101
     uint32_t txOnAir = 0;   ///< Bytes clocked out on air (not flushed with SFTX)
     bool txActive = false;  ///< STX issued and the FIFO has not underflowed yet
     bool txUnderflow = false;
+    bool txOverflow = false; ///< A byte was written to a full TX FIFO and lost
+    /**
+     * When non-zero, the FIFO runs dry as soon as the driver reads TXBYTES with
+     * this many bytes written: what a stalled ESP looks like between two writes.
+     */
+    size_t underflowAtTxLogSize = 0;
     /**
      * On-air rate in tenths of a byte per millisecond.
      *
@@ -190,6 +196,16 @@ inline uint8_t readRegister(NativeCC1101 &device, uint8_t address, bool is_statu
         case 0x35: // MARCSTATE
             return device.marcstate;
         case 0x3A: // TXBYTES
+            if (device.underflowAtTxLogSize != 0 && device.txLog.size() >= device.underflowAtTxLogSize &&
+                !device.txUnderflow)
+            {
+                device.txOnAir += device.txBytes;
+                device.txBytes = 0;
+                device.txActive = false;
+                device.txUnderflow = true;
+                device.marcstate = 0x16;
+                device.chipState = kChipStateTxUnderflow;
+            }
             return (uint8_t)((device.txUnderflow ? 0x80 : 0x00) | device.txBytes);
         case 0x3B: // RXBYTES
             return (uint8_t)(device.rxRemaining() > kCc1101FifoSize ? kCc1101FifoSize
@@ -389,6 +405,10 @@ inline void applyTransaction(NativeCC1101 &device, uint8_t *buffer, size_t lengt
             if (device.txBytes < kCc1101FifoSize)
             {
                 device.txBytes++;
+            }
+            else
+            {
+                device.txOverflow = true;
             }
         }
         else if (reg < 0x3E)
