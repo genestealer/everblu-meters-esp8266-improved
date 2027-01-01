@@ -256,6 +256,6 @@ gcovr --root . --object-directory .pio/build/ --print-summary \
   --filter src/ --exclude-throw-branches
 ```
 
-The host builds use `-fno-exceptions`, as the device does, so calls carry no
-exception edges that no test could take; `--exclude-throw-branches` also drops any
-left in code inlined from library headers.
+The coverage builds use `-fno-exceptions`, as the ESP8266 build does, so calls carry no
+exception edges that no test could take. `--exclude-throw-branches` is a safeguard
+that would drop any left in code inlined from library headers; it drops nothing today.

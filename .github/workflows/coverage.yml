@@ -101,9 +101,9 @@ jobs:
         # them. Worth remembering when a coverage delta looks odd.
         # Every file under src/ that a host test builds is reported; test code is
         # not. ESPHOME/components/ is not built on the host, so it has no data.
-        # The host builds use -fno-exceptions (platformio.ini), as the device does;
-        # --exclude-throw-branches also drops any exception edge left in code
-        # inlined from library headers.
+        # The coverage builds use -fno-exceptions (platformio.ini), as the ESP8266
+        # build does. --exclude-throw-branches is a safeguard: it drops nothing today
+        # but would drop any exception edge in code inlined from library headers.
         run: |
           gcovr \
             --root . \
