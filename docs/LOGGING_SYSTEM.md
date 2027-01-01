@@ -27,7 +27,7 @@ LOG_E(tag, format, ...)  // Error level
 **MQTT Standalone Mode** (`USE_ESPHOME` not defined):
 
 - Routes to `Serial.printf()` with consistent formatting: `[Level][Tag] message`
-- Visible on the USB serial connection, and over the network when the [WiFi serial monitor](WIFI_SERIAL_MONITOR.md) is on
+- Visible on the USB serial connection. Output from `main.cpp`, `meter_reader.cpp`, `utils.cpp` and `cc1101.cpp` also reaches the [WiFi serial monitor](WIFI_SERIAL_MONITOR.md) when it is on; the other services (for example frequency scans and the history printout) print to USB serial only
 - Little overhead, but still best kept out of time-critical loops
 
 ## Usage Examples
@@ -108,7 +108,7 @@ LOG_E("Storage", "Failed to save offset: %f MHz", offset);
 - Writes directly to UART hardware buffer
 
 - Not captured by ESPHome logger
-- Only visible if physically connected via USB
+- Only visible if physically connected via USB (ESPHome build)
 - Little overhead, but still best kept out of time-critical loops
 
 **ESPHome Logger (ESP_LOG* macros):**
@@ -165,7 +165,7 @@ LOG_I("MeterReader", "Read attempt %d/%d", retry, maxRetries);
 **Memory Usage:**
 
 - Minimal - macros compile to appropriate backend
-- No runtime overhead in MQTT mode (direct Serial)
+- Little runtime overhead in MQTT mode (`Serial`, or the WiFi serial monitor's ring buffer when it is on)
 - Slight overhead in ESPHome mode (logger buffer)
 
 **Firmware Size:**
@@ -173,14 +173,13 @@ LOG_I("MeterReader", "Read attempt %d/%d", retry, maxRetries);
 - Same for MQTT mode (compiles to same Serial.printf)
 - +~2KB for ESPHome mode (logger infrastructure)
 
-1# Troubleshooting
+## Troubleshooting
 
 ### Logs Still Missing Over WiFi
 
 1. Verify ESPHome logger level in YAML:
 
-1``yaml
-
+```yaml
 logger:
   level: DEBUG  # or INFO, VERBOSE, etc.
 
@@ -208,8 +207,8 @@ If you see duplicate logs, check for mixed usage:
 // Wrong - will duplicate
 Serial.println("Starting read");
 LOG_I("Tag", "Starting read");
-<https://esphome.io/components/logger.html>
-// Correct - choos<https://www.arduino.cc/reference/en/language/functions/communication/serial/>
+
+// Correct - choose one
 LOG_I("Tag", "Starting read");
 ```
 

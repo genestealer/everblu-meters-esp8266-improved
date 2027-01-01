@@ -2,7 +2,7 @@
 
 ## Overview
 
-This project includes a WiFi-based serial monitor that mirrors all `Serial.print` and `Serial.println` output over WiFi via a TCP server. This allows you to monitor your device remotely without a USB connection.
+This project includes a WiFi-based serial monitor for the standalone MQTT firmware. It mirrors `Serial` output over WiFi via a TCP server, so you can monitor your device remotely without a USB connection. Only source files that include `wifi_serial.h` are mirrored: `main.cpp`, `meter_reader.cpp`, `utils.cpp` and `cc1101.cpp`. Output from the other services, for example frequency scans and the history printout, goes to USB serial only.
 
 ## Features
 
