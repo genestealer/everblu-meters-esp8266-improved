@@ -81,8 +81,9 @@ request, so each one the meter hears advances its read counter and uses some of 
 battery. In the #230 capture sweeps, requests the meter did not answer left the counter
 unchanged. At 433.82 MHz a Deep Scan that never hears the meter sends 211 requests and
 a recovery scan 244 (33 local, then the full Deep Scan). A scan that hears the meter but
-cannot confirm a frequency also sends the refinement and candidate reads described
-below for each response it heard. A scan that finds the meter
+cannot confirm a frequency adds a refinement for each response it heard, with candidate
+reads if that refinement decoded anything, and gives up after the third such response.
+A scan that finds the meter
 sends the acquisition steps up to the first response plus usually 15 to 18 more: up to
 12 refinement reads, three candidate reads and, when a calibration is already saved,
 three at that. If the candidate fails verification and differs from the last refinement
