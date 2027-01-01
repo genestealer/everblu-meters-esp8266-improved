@@ -2138,6 +2138,9 @@ void printDiagnosticReport()
   ctx.gdo0_pin_text = nullptr;
   ctx.gdo2_pin_text = nullptr;
   ctx.meter_initialised = cc1101RadioConnected;
+  char lastScan[96];
+  FrequencyManager::describeLastScan(lastScan, sizeof(lastScan));
+  ctx.last_scan_text = lastScan;
 
   const char *report = cc1101_print_diagnostic_report(&ctx);
 

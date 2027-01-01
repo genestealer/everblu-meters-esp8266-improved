@@ -371,7 +371,7 @@ All are optional: leave one out and it is not created. The packages include most
 
 | Key | What it shows |
 | --- | --- |
-| `status` | What the component is doing: `Ready`, `Reading successful`, `Retry scheduled`, `Failed after max retries`, `Reading stopped`, `Confirming new calibration`, `Auto frequency scan after failed reads`, scan progress messages or `Error` |
+| `status` | What the component is doing: `Ready`, `Reading successful`, `Retry scheduled`, `Failed after max retries`, `Reading stopped`, `Confirming new calibration`, `Auto frequency scan after failed reads`, scan progress messages, the result of a frequency scan with the number of wake-ups it sent or `Error` |
 | `error` | The last error, or `None` after a successful reading |
 | `radio_state` | The CC1101: `Idle`, `Reading`, `Frequency Scanning` or `unavailable`. `Error` means a scan ended with a radio or storage fault |
 | `timestamp` | Time of the last successful reading |
@@ -473,7 +473,7 @@ The values are in pulses. On a meter at 1 L per pulse they are litres. It update
 | `scan_button` | Search within 20 kHz either side of this meter's saved frequency, then run a Deep Scan if nothing answers |
 | `deep_scan_button` | Search 200 kHz either side of this meter's `frequency`, then fine-tune around the first answer |
 | `reset_frequency_button` | Clear this meter's saved offset |
-| `diagnostic_report_button` | Write one block to the log with the pins, an SPI self-test, the key CC1101 settings and the GDO0 and GDO2 levels. It works even when the radio never started. Press it first when reporting a problem |
+| `diagnostic_report_button` | Write one block to the log with the pins, an SPI self-test, the key CC1101 settings, the GDO0 and GDO2 levels and this meter's last frequency scan with the number of wake-ups it sent. It works even when the radio never started. Press it first when reporting a problem |
 
 ### Optional read-only diagnostics
 

@@ -1020,6 +1020,7 @@ const char *cc1101_print_diagnostic_report(const cc1101_report_context_t *ctx)
   REPORT_APPEND("  GDO0 level: %s (expect LOW while idle), GDO2 level: %s\n", gdo0_level, gdo2_level);
   REPORT_APPEND("  GDO0 wiring self-test: %s\n", gdo0_verdict);
   REPORT_APPEND("  GDO2 fault count: %lu\n", (unsigned long) cc1101_get_gdo2_timeout_count());
+  REPORT_APPEND("  Last frequency scan: %s\n", (ctx->last_scan_text != NULL) ? ctx->last_scan_text : "unknown");
   REPORT_APPEND("  Meter reader initialised: %s\n", ctx->meter_initialised ? "yes" : "no");
   REPORT_APPEND("===== end of report =====");
 

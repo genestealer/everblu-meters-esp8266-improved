@@ -112,6 +112,12 @@ public:
     void setAdaptiveThreshold(int threshold) { m_calibration.adaptiveThreshold = threshold > 0 ? threshold : 1; }
     bool shouldPerformAutoScan() const { return m_calibration.autoScan && !m_calibration.hasStored; }
 
+    /** @brief This meter's last scan result with its wake-up count, for the Diagnostic Report (#249). */
+    void describeLastScan(char *buffer, size_t size) const
+    {
+        FrequencyManager::describeLastScan(m_calibration, buffer, size);
+    }
+
     /**
      * @brief Check whether a deep frequency scan is currently running
      * @return true while the scan state machine is being stepped

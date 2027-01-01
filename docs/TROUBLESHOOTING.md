@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Start with the **Diagnostic Report** button (MQTT and ESPHome). It prints the pins, an SPI self-test, key CC1101 registers and the GDO line levels in one block, which tells a wiring fault from a radio problem. Paste it into any issue you open. Details: [MQTT_TOPICS.md](MQTT_TOPICS.md#diagnostic-report).
+Start with the **Diagnostic Report** button (MQTT and ESPHome). It prints the pins, an SPI self-test, key CC1101 registers, the GDO line levels and the last frequency scan in one block, which tells a wiring fault from a radio problem. Paste it into any issue you open. Details: [MQTT_TOPICS.md](MQTT_TOPICS.md#diagnostic-report).
 
 | Symptom                                                        | Most likely cause                    | Go to                                                                                |
 | -------------------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------ |

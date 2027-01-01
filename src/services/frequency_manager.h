@@ -89,6 +89,8 @@ public:
         int successfulReads = 0;      // Reads accumulated toward the threshold
         float cumulativeError = 0.0f; // Accumulated FREQEST error in MHz
         char storageKey[24] = "freq_offset"; // Per-meter persistence key
+        const char *lastScanResult = nullptr; // This meter's last scan result, a string literal (#249)
+        uint16_t lastScanWakeUps = 0;         // Wake-ups that scan sent
         ~Calibration();
     };
 
@@ -251,6 +253,17 @@ public:
     static uint16_t scanWakeUps();
 
     /**
+     * @brief Describe a meter's last scan for the Diagnostic Report (#249)
+     *
+     * Writes the scan result with its wake-up count, as the scan reported it when it
+     * ended, or "none since start-up".
+     */
+    static void describeLastScan(const Calibration &calibration, char *buffer, size_t size);
+
+    /** @brief The same for the active calibration (the MQTT build's only meter). */
+    static void describeLastScan(char *buffer, size_t size);
+
+    /**
      * @brief Advance the scan by one step
      *
      * Performs at most one radio transaction per call. No-op when no scan is running.
@@ -370,7 +383,9 @@ private:
     static bool readAt(float frequency, tmeter_data &data);
     static void record(Quality &quality, const tmeter_data &data);
     static bool better(const Quality &candidate, const Quality &previous);
+    // message must be a string literal: the meter keeps the pointer for the Diagnostic Report.
     static void finishScan(ScanOutcome outcome, const char *message);
+    static void formatScanResult(char *buffer, size_t size, const char *message, uint16_t wakeUps);
     static void stepAcquire();
     static void advanceOutward();
     static void stepRefine();

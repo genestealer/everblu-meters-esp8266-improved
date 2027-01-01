@@ -476,6 +476,7 @@ void test_report_states_the_configuration_it_was_given(void)
     ctx.cs_pin_text = "managed by the ESPHome SPI bus";
     ctx.gdo0_pin_text = "GPIO27 (inverted)";
     ctx.gdo2_pin_text = "GPIO26";
+    ctx.last_scan_text = "Deep scan failed - no meter response (211 wake-ups sent)";
 
     const char *report = cc1101_print_diagnostic_report(&ctx);
     TEST_ASSERT_NOT_NULL(report);
@@ -493,6 +494,8 @@ void test_report_states_the_configuration_it_was_given(void)
     assertReportContains(report, "PARTNUM: 0x00 (expect 0x00), VERSION: 0x14 (expect 0x04 or 0x14)");
     assertReportContains(report, "MARCSTATE: 0x0D (RX)");
     assertReportContains(report, "GDO0 wiring self-test: passed");
+    // Each scan step wakes the meter, so a report shows what the last scan cost (#249).
+    assertReportContains(report, "Last frequency scan: Deep scan failed - no meter response (211 wake-ups sent)\n");
     assertReportContains(report, "Meter reader initialised: yes");
     assertReportContains(report, "===== end of report =====");
 }
@@ -554,6 +557,7 @@ void test_report_works_without_any_context(void)
     TEST_ASSERT_NOT_NULL(report);
     assertReportContains(report, "Meter Code: unknown (year=0, serial=0, Water)");
     assertReportContains(report, "SPI Link Self-Test: PASSED");
+    assertReportContains(report, "Last frequency scan: unknown\n");
     assertReportContains(report, "===== end of report =====");
 }
 

@@ -262,6 +262,7 @@ void FrequencyManager::advanceOutward()
 bool FrequencyManager::isScanInProgress() { return s_scan.phase != ScanPhase::Idle; }
 FrequencyManager::ScanOutcome FrequencyManager::lastScanOutcome() { return s_lastScanOutcome; }
 uint16_t FrequencyManager::scanWakeUps() { return s_scan.wakeUps; }
+void FrequencyManager::describeLastScan(char *buffer, size_t size) { describeLastScan(*s_calibration, buffer, size); }
 void FrequencyManager::requestScanCancel() { s_scanCancelRequested = true; }
 
 // Single exit point for the scan. Anything other than a verified result puts the
@@ -285,18 +286,38 @@ void FrequencyManager::finishScan(ScanOutcome outcome, const char *message)
     s_scan.phase = ScanPhase::Idle;
     s_scanCancelRequested = false;
     s_lastScanOutcome = outcome;
+    s_calibration->lastScanResult = message;
+    s_calibration->lastScanWakeUps = s_scan.wakeUps;
     char result[96];
-    // A plain format string would sit in RAM on ESP8266.
-#if defined(ESP8266)
-    snprintf_P(result, sizeof(result), PSTR("%s (%u wake-up%s sent)"), message, (unsigned)s_scan.wakeUps,
-               s_scan.wakeUps == 1 ? "" : "s");
-#else
-    snprintf(result, sizeof(result), "%s (%u wake-up%s sent)", message, (unsigned)s_scan.wakeUps,
-             s_scan.wakeUps == 1 ? "" : "s");
-#endif
+    formatScanResult(result, sizeof(result), message, s_scan.wakeUps);
     LOG_I("everblu_meter", "%s: %s, tuning %.6f MHz", s_calibration->storageKey, result, getTunedFrequency());
     if (s_scan.statusCallback)
         s_scan.statusCallback(radioFault ? "Error" : "Idle", result);
+}
+
+// Shared by the scan result and the Diagnostic Report, so the two always read the same.
+void FrequencyManager::formatScanResult(char *buffer, size_t size, const char *message, uint16_t wakeUps)
+{
+    // A plain format string would sit in RAM on ESP8266.
+#if defined(ESP8266)
+    snprintf_P(buffer, size, PSTR("%s (%u wake-up%s sent)"), message, (unsigned)wakeUps, wakeUps == 1 ? "" : "s");
+#else
+    snprintf(buffer, size, "%s (%u wake-up%s sent)", message, (unsigned)wakeUps, wakeUps == 1 ? "" : "s");
+#endif
+}
+
+void FrequencyManager::describeLastScan(const Calibration &calibration, char *buffer, size_t size)
+{
+    if (calibration.lastScanResult != nullptr)
+    {
+        formatScanResult(buffer, size, calibration.lastScanResult, calibration.lastScanWakeUps);
+        return;
+    }
+#if defined(ESP8266)
+    snprintf_P(buffer, size, PSTR("none since start-up"));
+#else
+    snprintf(buffer, size, "none since start-up");
+#endif
 }
 
 // One radio transaction. A failed retune is a hardware fault rather than an RF miss,
