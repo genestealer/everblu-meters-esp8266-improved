@@ -122,7 +122,8 @@ unchanged. At 433.82 MHz a Deep Scan that finds nothing sends 211 requests and a
 recovery scan 244 (33 local, then the full Deep Scan). A scan that finds the meter
 sends the acquisition steps up to the first response plus usually 21 to 24 more: 18
 refinement reads, three candidate reads and, when a calibration is already saved,
-three at that. Each false start adds another refinement and verification.
+three at that. Each false start adds another refinement and the acquisition steps to the
+next response, plus three candidate reads if that refinement decoded anything.
 The final log line and status message give the number sent (#249).
 
 ### Phase 1: Acquisition (coarse pass)
