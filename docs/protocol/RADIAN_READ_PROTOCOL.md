@@ -260,7 +260,7 @@ No reply to either has been captured. Both layouts are app-only.
 
 ### 5.4 Block IDs for `0x6A`
 
-The reply payload is a one-byte status followed by the requested blocks in the order requested, back to back with no headers. The apps refuse a request whose reply would exceed 126 bytes, status included, for a Cyble [app-only]. No block read has ever been captured, so whether a meter accepts one is [unconfirmed]. IDs are decimal and sizes are in bytes. Status for the table: app-only.
+The reply payload is a one-byte status followed by the requested blocks in the order requested, back to back with no headers. The apps refuse a request whose reply would exceed 126 bytes, status included, for a Cyble [app-only]. Single-block reads of block 3 (L = 22) and block 36 (L = 23) returned status 0 and matched the layouts below on one EverBlu Cyble water meter [observed: 2027-01-01]. IDs are decimal and sizes are in bytes. The remaining block layouts are [app-only].
 
 | ID | Size | Block |
 | ---: | ---: | --- |
@@ -417,7 +417,7 @@ Every predefined frame starts with the status byte at byte 16 (5.5). No real `0x
 
 **Frame 0, module settings.** L = 102 (104 on a Pulse). It holds the module's full settings, including a credential, so it is not described here and this project never reads it.
 
-**Frame 1, reading with FDR.** L = 129.
+**Frame 1, reading with FDR.** L = 129. One EverBlu Cyble water meter returned status 0, an index matching its `0x40` reply and a wake profile matching block 3 [observed: 2027-01-01]. This does not establish AnyQuest Basic compatibility.
 
 | Bytes | Size | Field |
 | --- | --- | --- |
@@ -478,7 +478,7 @@ Every predefined frame starts with the status byte at byte 16 (5.5). No real `0x
 | 38 | 10 | Five peak values, uint16 LE each |
 | 48 | 15 | Five peak dates, 3 bytes each |
 
-**Frame 7, full FDR first part.** The apps define L = 135. The PR #165 author reports L = 137 (`0x89`) from his meter and the synthetic frames in the PR also carry two extra bytes before the CRC [community claim]. Which length real meters send is [unconfirmed].
+**Frame 7, full FDR first part.** The apps define L = 135. The PR #165 author reports L = 137 (`0x89`) from his meter and the synthetic frames in the PR also carry two extra bytes before the CRC [community claim]. One EverBlu Cyble water meter returned L = 137 and status 0 [observed: 2027-01-01]. The last two bytes before the CRC have no confirmed meaning. The test stopped at this point without sending frame 8.
 
 | Bytes | Size | Field |
 | --- | --- | --- |
@@ -490,7 +490,7 @@ Every predefined frame starts with the status byte at byte 16 (5.5). No real `0x
 | 35 | 4 | FDR global index |
 | 39 | 88 | FDR values, newest part |
 | 127 | 6 | Water-intelligence flags |
-| 133 | 2 | Extra bytes reported in PR #165 only, meaning [unconfirmed] |
+| 133 | 2 | Extra bytes in the 137-byte variant, meaning [unconfirmed] |
 
 **Frame 8, full FDR second part.** L = 139 (`0x8B`). The PR #165 author reports the same length [community claim].
 
