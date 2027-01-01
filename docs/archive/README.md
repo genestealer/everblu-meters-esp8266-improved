@@ -24,4 +24,8 @@ Old reviews, reports and superseded guides, kept as a record. They do not descri
 | [PAYLOAD_ANALYSIS.md](PAYLOAD_ANALYSIS.md) | Early analysis of the meter's reply; several fields are misread | [FRAME_VALIDATION.md](../FRAME_VALIDATION.md) |
 | [HARDWARE_OFFLOAD_ANALYSIS.md](HARDWARE_OFFLOAD_ANALYSIS.md) | CC1101 offload study, based on a line coding the meter does not use | [FRAME_VALIDATION.md](../FRAME_VALIDATION.md) |
 | [TROUBLESHOOTING_CORRUPTED_READINGS.md](TROUBLESHOOTING_CORRUPTED_READINGS.md) | Walkthrough for decoding bad readings; its byte offsets are wrong | [TROUBLESHOOTING.md](../TROUBLESHOOTING.md#volume-readings-are-wrong) |
+| [API_DOCUMENTATION.md](API_DOCUMENTATION.md) | Reference for functions in `src/`; some have since been removed, renamed or moved into classes | The comments in the header files under `src/` |
+| [GDO2_FIFO_MANAGEMENT.md](GDO2_FIFO_MANAGEMENT.md) | Design notes for using GDO2 as the CC1101 FIFO threshold signal (issues #83 and #84) | [HARDWARE.md](../HARDWARE.md#gdo2) |
+| [SPI_RELIABILITY_GUIDE.md](SPI_RELIABILITY_GUIDE.md) | Investigation of ESP8266 boards corrupting SPI data (issue #20) | [HARDWARE.md](../HARDWARE.md), [TROUBLESHOOTING.md](../TROUBLESHOOTING.md) |
+| [ESPHOME_BUILD_NOTES.md](ESPHOME_BUILD_NOTES.md) | How the ESPHome release component was once prepared by hand | [ESPHome developer guide](../../ESPHOME/docs/DEVELOPER_GUIDE.md#component-structure) |
 | [chatgpt Introduction to RADIAN Protocol.txt](<chatgpt Introduction to RADIAN Protocol.txt>) and [.docx](<chatgpt Introduction to RADIAN Protocol.docx>) | Unverified AI-generated introduction to RADIAN | None |

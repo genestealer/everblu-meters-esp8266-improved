@@ -82,7 +82,7 @@
 
 // GDO2 is required. If you cannot wire it, comment out the GDO2 line above
 // and uncomment the line below instead. The firmware will not compile with
-// neither. Background: docs/GDO2_FIFO_MANAGEMENT.md
+// neither. Details: the GDO2 section of docs/HARDWARE.md
 // #define DISABLE_GDO2_FIFO_MANAGEMENT
 
 // ============================================================================

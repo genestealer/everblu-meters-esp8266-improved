@@ -676,7 +676,7 @@ def validate_gdo2_required(config):
             "  - To keep the legacy SPI-polling behaviour: remove 'gdo2_pin:' and keep "
             "'disable_gdo2_fifo_management: true'.\n"
             "\n"
-            "See ESPHOME/README.md (Wiring) and docs/GDO2_FIFO_MANAGEMENT.md for details.",
+            "See ESPHOME/README.md (Wiring) and the GDO2 section of docs/HARDWARE.md for details.",
             path=[CONF_DISABLE_GDO2],
         )
     if not disabled and not has_pin:
@@ -692,7 +692,7 @@ def validate_gdo2_required(config):
             "  2. To keep the legacy SPI-polling behaviour instead, opt out explicitly:\n"
             "         disable_gdo2_fifo_management: true\n"
             "\n"
-            "See ESPHOME/README.md (Wiring) and docs/GDO2_FIFO_MANAGEMENT.md for full details.",
+            "See ESPHOME/README.md (Wiring) and the GDO2 section of docs/HARDWARE.md for full details.",
             path=[CONF_GDO2_PIN],
         )
     return config

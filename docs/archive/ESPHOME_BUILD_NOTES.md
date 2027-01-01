@@ -1,6 +1,8 @@
 # ESPHome Build Configuration Notes
 
-> **📖 Documentation**: See [README](../README.md) for complete ESPHome documentation index.
+> **Archived 1 January 2027.** Kept as a record; most of it describes a folder layout and copy steps that no longer exist. Current guide: [Component structure](../../ESPHOME/docs/DEVELOPER_GUIDE.md#component-structure) in the ESPHome developer guide.
+
+> **📖 Documentation**: See [README](../../ESPHOME/README.md) for complete ESPHome documentation index.
 
 ## Important: For Developers Only
 
@@ -16,7 +18,7 @@ pwsh ESPHOME/prepare-component-release.ps1
 bash ESPHOME/prepare-component-release.sh
 ```
 
-This copies the component and the shared files from `src/` into `ESPHOME-release/everblu_meter/`, flattened into that one folder. It also rewrites the `#include` paths to match. See the [developer guide](DEVELOPER_GUIDE.md).
+This copies the component and the shared files from `src/` into `ESPHOME-release/everblu_meter/`, flattened into that one folder. It also rewrites the `#include` paths to match. See the [developer guide](../../ESPHOME/docs/DEVELOPER_GUIDE.md).
 
 ## Source File Access
 
