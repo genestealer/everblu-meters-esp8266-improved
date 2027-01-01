@@ -31,6 +31,7 @@
 #include "core/meter_code_parser.h"    // Shared METER_CODE parser
 #include "core/utils.h"                 // Utility functions
 #include "core/delayed_calls.h"         // Delayed calls that survive the millis() wrap
+#include "core/ha_discovery.h"          // Entity ID keys in Home Assistant discovery payloads
 #include "services/schedule_manager.h"  // Schedule management
 #include "services/meter_history.h"      // Shared historical data processing (JSON + serial)
 #include "services/frequency_manager.h" // Shared frequency calibration (scan/adaptive/storage)
@@ -1213,7 +1214,6 @@ String buildDiscoveryJson(const char *name, const char *entity_id, const char *i
   json = "{\n";
   json += "  \"name\": \"" + String(name) + "\",\n";
   json += "  \"uniq_id\": \"" + getMeterPrefix() + String(entity_id) + "\",\n";
-  json += "  \"obj_id\": \"" + getMeterPrefix() + String(entity_id) + "\",\n";
   if (icon)
     json += "  \"ic\": \"" + String(icon) + "\",\n";
   if (unit)
@@ -1350,7 +1350,8 @@ void publishMeterSettings()
 // Description: Helper function to publish a single MQTT discovery message for Home Assistant
 // @param domain The Home Assistant domain (sensor, button, binary_sensor, etc.)
 // @param entity The entity name suffix (e.g., "everblu_meter_value")
-// @param jsonPayload The complete JSON discovery payload
+// @param jsonPayload The complete JSON discovery payload. def_ent_id and obj_id are added here
+//                    from its uniq_id, so the entity ID's domain always matches the topic.
 static void publishDiscoveryMessage(const char *domain, const char *entity, const String &jsonPayload)
 {
   // Buffer sizes increased for safety margin to prevent overflow
@@ -1364,7 +1365,7 @@ static void publishDiscoveryMessage(const char *domain, const char *entity, cons
   snprintf(entityId, sizeof(entityId), "%s", entity);
 #endif
   snprintf(configTopic, sizeof(configTopic), "homeassistant/%s/%s/config", domain, entityId);
-  mqtt.publish(configTopic, jsonPayload.c_str(), true);
+  mqtt.publish(configTopic, haDiscoveryWithEntityIds(domain, jsonPayload), true);
   delay(5);
 }
 
@@ -1380,7 +1381,7 @@ static void publishExtraReadDiscovery()
 #if ENABLE_OPTIONAL_READS
     const String entityId = getMeterPrefix() + buttonId;
     String config = "{\"name\":\"" + String(entry.buttonName) + "\",\"uniq_id\":\"" + entityId;
-    config += "\",\"obj_id\":\"" + entityId + "\",\"avty_t\":\"" + String(mqttBaseTopic) + "/status";
+    config += "\",\"avty_t\":\"" + String(mqttBaseTopic) + "/status";
     config += "\",\"cmd_t\":\"" + String(mqttBaseTopic) + "/extra_read\",\"pl_prs\":\"" + String(entry.command);
     config += "\",\"ent_cat\":\"diagnostic\",\"dev\":{" + buildDeviceJson() + "}}";
     publishDiscoveryMessage("button", buttonId.c_str(), config);
@@ -1414,7 +1415,6 @@ void publishHADiscovery()
   json = "{\n";
   json += "  \"name\": \"Reading (Total)\",\n";
   json += "  \"uniq_id\": \"" + getMeterPrefix() + "everblu_meter_value\",\n";
-  json += "  \"obj_id\": \"" + getMeterPrefix() + "everblu_meter_value\",\n";
   json += "  \"ic\": \"" + String(meterIcon) + "\",\n";
   json += "  \"unit_of_meas\": \"" + String(meterUnit) + "\",\n";
   json += "  \"dev_cla\": \"" + String(meterDeviceClass) + "\",\n";
@@ -1434,7 +1434,6 @@ void publishHADiscovery()
   json = "{\n";
   json += "  \"name\": \"Read Counter\",\n";
   json += "  \"uniq_id\": \"" + getMeterPrefix() + "everblu_meter_counter\",\n";
-  json += "  \"obj_id\": \"" + getMeterPrefix() + "everblu_meter_counter\",\n";
   json += "  \"ic\": \"mdi:counter\",\n";
   json += "  \"qos\": 0,\n";
   json += "  \"avty_t\": \"" + String(mqttBaseTopic) + "/status\",\n";
@@ -1448,7 +1447,6 @@ void publishHADiscovery()
   json = "{\n";
   json += "  \"name\": \"Last Read\",\n";
   json += "  \"uniq_id\": \"" + getMeterPrefix() + "everblu_meter_timestamp\",\n";
-  json += "  \"obj_id\": \"" + getMeterPrefix() + "everblu_meter_timestamp\",\n";
   json += "  \"ic\": \"mdi:clock\",\n";
   json += "  \"dev_cla\": \"timestamp\",\n";
   json += "  \"qos\": 0,\n";
@@ -1463,7 +1461,6 @@ void publishHADiscovery()
   json = "{\n";
   json += "  \"name\": \"Request Reading Now\",\n";
   json += "  \"uniq_id\": \"" + getMeterPrefix() + "everblu_meter_request\",\n";
-  json += "  \"obj_id\": \"" + getMeterPrefix() + "everblu_meter_request\",\n";
   json += "  \"qos\": 0,\n";
   json += "  \"avty_t\": \"" + String(mqttBaseTopic) + "/status\",\n";
   json += "  \"cmd_t\": \"" + String(mqttBaseTopic) + "/trigger_force\",\n";
@@ -1527,7 +1524,6 @@ void publishHADiscovery()
   json = "{\n";
   json += "  \"name\": \"Restart Device\",\n";
   json += "  \"uniq_id\": \"" + getMeterPrefix() + "everblu_meter_restart\",\n";
-  json += "  \"obj_id\": \"" + getMeterPrefix() + "everblu_meter_restart\",\n";
   json += "  \"qos\": 0,\n";
   json += "  \"avty_t\": \"" + String(mqttBaseTopic) + "/status\",\n";
   json += "  \"cmd_t\": \"" + String(mqttBaseTopic) + "/restart\",\n";
@@ -1540,7 +1536,6 @@ void publishHADiscovery()
   json = "{\n";
   json += "  \"name\": \"Deep Frequency Scan\",\n";
   json += "  \"uniq_id\": \"" + getMeterPrefix() + "everblu_meter_deep_scan\",\n";
-  json += "  \"obj_id\": \"" + getMeterPrefix() + "everblu_meter_deep_scan\",\n";
   json += "  \"ic\": \"mdi:radar\",\n";
   json += "  \"qos\": 0,\n";
   json += "  \"avty_t\": \"" + String(mqttBaseTopic) + "/status\",\n";
@@ -1558,7 +1553,6 @@ void publishHADiscovery()
   {
     String object = String("everblu_meter_") + scanCommands[index];
     json = "{\"name\":\"" + String(scanNames[index]) + "\",\"uniq_id\":\"" + getMeterPrefix() + object;
-    json += "\",\"obj_id\":\"" + getMeterPrefix() + object;
     json += "\",\"ic\":\"" + String(scanIcons[index]) + "\",\"qos\":0,\"avty_t\":\"" + String(mqttBaseTopic) + "/status";
     json += "\",\"cmd_t\":\"" + String(mqttBaseTopic) + "/" + scanCommands[index];
     json += "\",\"pl_prs\":\"" + String(index == 0 ? "scan" : "stop") + "\",\"ent_cat\":\"config\",\"dev\":{" + buildDeviceJson() + "}}";
@@ -1568,7 +1562,6 @@ void publishHADiscovery()
   json = "{\n";
   json += "  \"name\": \"Reset Frequency Offset\",\n";
   json += "  \"uniq_id\": \"" + getMeterPrefix() + "everblu_meter_reset_frequency\",\n";
-  json += "  \"obj_id\": \"" + getMeterPrefix() + "everblu_meter_reset_frequency\",\n";
   json += "  \"ic\": \"mdi:restore\",\n";
   json += "  \"qos\": 0,\n";
   json += "  \"avty_t\": \"" + String(mqttBaseTopic) + "/status\",\n";
@@ -1582,7 +1575,6 @@ void publishHADiscovery()
   json = "{\n";
   json += "  \"name\": \"Diagnostic Report\",\n";
   json += "  \"uniq_id\": \"" + getMeterPrefix() + "everblu_meter_diagnostic_report\",\n";
-  json += "  \"obj_id\": \"" + getMeterPrefix() + "everblu_meter_diagnostic_report\",\n";
   json += "  \"ic\": \"mdi:clipboard-text-search-outline\",\n";
   json += "  \"qos\": 0,\n";
   json += "  \"avty_t\": \"" + String(mqttBaseTopic) + "/status\",\n";
@@ -1598,7 +1590,6 @@ void publishHADiscovery()
   json = "{\n";
   json += "  \"name\": \"Diagnostic Report\",\n";
   json += "  \"uniq_id\": \"" + getMeterPrefix() + "everblu_meter_diagnostic_report_state\",\n";
-  json += "  \"obj_id\": \"" + getMeterPrefix() + "everblu_meter_diagnostic_report_state\",\n";
   json += "  \"ic\": \"mdi:clipboard-text-search-outline\",\n";
   json += "  \"dev_cla\": \"timestamp\",\n";
   json += "  \"qos\": 0,\n";
@@ -1615,7 +1606,6 @@ void publishHADiscovery()
   json = "{\n";
   json += "  \"name\": \"Active Reading\",\n";
   json += "  \"uniq_id\": \"" + getMeterPrefix() + "everblu_meter_active_reading\",\n";
-  json += "  \"obj_id\": \"" + getMeterPrefix() + "everblu_meter_active_reading\",\n";
   json += "  \"dev_cla\": \"running\",\n";
   json += "  \"qos\": 0,\n";
   json += "  \"avty_t\": \"" + String(mqttBaseTopic) + "/status\",\n";

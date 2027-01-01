@@ -150,6 +150,12 @@ void test_read_outcome_stale_pending_date_key_is_dropped(void);
 void test_read_outcome_busy_commands_are_refused_with_a_reason(void);
 void test_read_outcome_reconnect_states(void);
 
+// --- test_ha_discovery.cpp ---
+void test_ha_discovery_sensor_gets_default_entity_id_with_its_domain(void);
+void test_ha_discovery_compact_button_gets_default_entity_id_with_its_domain(void);
+void test_ha_discovery_unprefixed_binary_sensor_keeps_the_bare_id(void);
+void test_ha_discovery_payload_without_unique_id_is_unchanged(void);
+
 void setUp(void) {}
 
 void tearDown(void) {}
@@ -291,6 +297,11 @@ int main(int argc, char **argv)
     RUN_TEST(test_read_outcome_stale_pending_date_key_is_dropped);
     RUN_TEST(test_read_outcome_busy_commands_are_refused_with_a_reason);
     RUN_TEST(test_read_outcome_reconnect_states);
+
+    RUN_TEST(test_ha_discovery_sensor_gets_default_entity_id_with_its_domain);
+    RUN_TEST(test_ha_discovery_compact_button_gets_default_entity_id_with_its_domain);
+    RUN_TEST(test_ha_discovery_unprefixed_binary_sensor_keeps_the_bare_id);
+    RUN_TEST(test_ha_discovery_payload_without_unique_id_is_unchanged);
 
     return UNITY_END();
 }
