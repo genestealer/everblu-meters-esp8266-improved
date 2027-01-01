@@ -75,7 +75,7 @@ Reads Itron/Actaris EverBlu Cyble water and gas meters through a CC1101 433 MHz 
 - `Closes #N` in a PR into `develop` does not close the issue, because the default branch is `main`. Close issues by hand or from the release PR into `main`.
 - Push only to `origin`. Never push to the `b4dpxl` or `upstream` remotes.
 - Before merging any PR, even one the maintainer has asked you to merge:
-  1. Run the `review-pr` skill on its head commit and confirm each finding against the code. Commits pushed after the review need reviewing too.
+  1. Run the `review-pr` skill on its head commit and confirm each finding against the code. Commits pushed after the review need reviewing too. Also deal with every review and inline comment on the PR on GitHub (Copilot still reviews some PRs there); `review-pr` collects them.
   2. Run the tests for the areas it changes. `./scripts/run-tests.ps1 -Build` runs the host suites, the ESPHome config tests and both firmware builds. Add `-Esphome` when `src/` or the component changes and `-Lint` when Python changes. Check that no step shows SKIP or SKIPPED, in the output or the summary.
   3. Wait for every CI check to finish (`gh pr checks <N> --watch`, in a terminal of its own). Do not merge with a failing check. `CI passed` (`.github/workflows/ci-gate.yml`) is the required check: it waits for the other workflows and fails if any failed. After re-running a failed workflow, re-run the CI gate too. The maintainer can bypass it; never use `gh pr merge --admin` yourself. `codecov/patch` is the only exception, and only when every uncovered line is in test code.
   4. Tell the maintainer what the review found and what was fixed before merging.
