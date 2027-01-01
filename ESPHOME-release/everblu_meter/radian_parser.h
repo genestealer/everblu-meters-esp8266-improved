@@ -392,7 +392,9 @@ bool radian_parse_reply_status(const uint8_t *decoded_buffer, size_t size, struc
 // 0x70 and 0x6A replies (#198)
 // ---------------------------------------------------------------------------
 // Layouts from docs/protocol/RADIAN_READ_PROTOCOL.md sections 5.4, 6.2 and 6.4,
-// all from the Itron apps only: no real 0x70 or 0x6A reply has been captured.
+// taken from the Itron apps. One water meter returned each reply parsed here on
+// 1 January 2027 with these lengths (sections 5.2 and 6.2); those replies are
+// not stored as fixtures.
 // Each parser takes a frame whose CRC and sender have been checked
 // (cc1101_read_request()) and needs its length byte to be the exact length of
 // that reply. Integers are little-endian. Byte 16 of every reply is a status
