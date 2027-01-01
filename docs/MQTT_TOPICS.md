@@ -127,14 +127,16 @@ Set `ENABLE_OPTIONAL_READS 1` in `include/private.h` and rebuild to enable these
 | --- | --- | --- | --- |
 | Read Wake Profile | `wake_profile` | `wake_profile` | JSON with `opening_hour` and `closing_hour` in meter time, the numeric `weekday_mask` and the `weekdays` it enables. Bit 0 represents Monday through bit 6 for Sunday. This does not change the reader's schedule |
 | Read Current Flow | `current_flow` | `current_flow_raw` | An unsigned decimal integer without a unit. Neither the units nor the scaling are confirmed |
-| Read Full FDR | `full_fdr` | `fdr_archive` and `fdr_archive_metadata` | The meter's full stored consumption archive and its encoding settings |
+| Read Full FDR | `full_fdr` | `fdr_archive` | JSON containing the meter's full stored consumption archive and its encoding settings |
 | Try Frame 1 | `try_frame1` | `frame1_reading` | One experimental read for modules that ignore `0x40`. JSON with `index_pulses`, `reads_counter`, raw `battery_code` and `pulse_value`. This does not replace a normal read |
 
 The result topics and `extra_read_status` are retained. A failed radio read does not overwrite a previous good reading. Check `extra_read_status` for the latest attempt. The reader does not run these commands at boot, on a schedule or as a fallback. Each attempt costs one wake-up, or up to two for Full FDR. Use them sparingly while the meter is awake. A module can be silent, unsupported or refuse the read. The commands never send a non-zero time or access field and never retry.
 
 ### Full FDR archive
 
-The format is the same for ESPHome and MQTT. `fdr_archive` is a 240-character Base64 string which decodes to 180 bytes. The first 92 bytes come from frame 8 (older) and the last 88 from frame 7 (newer). `fdr_archive_metadata` is a JSON object with:
+In the standalone MQTT build, `fdr_archive` is one retained JSON message with a `samples` string and a `metadata` object from the same read. Home Assistant shows the samples as the sensor state and the metadata as its attributes. In ESPHome, the same fields are exposed as two text sensors, `fdr_archive` and `fdr_archive_metadata`.
+
+The samples are a 240-character Base64 string which decodes to 180 bytes. The first 92 bytes come from frame 8 (older) and the last 88 from frame 7 (newer). The metadata object contains:
 
 - `period`: 0 monthly, 1 weekly, 2 daily or 3 hourly.
 - `start_day` and `start_hour`: the stored history's interval settings in meter time.
@@ -142,7 +144,7 @@ The format is the same for ESPHome and MQTT. `fdr_archive` is a 240-character Ba
 - `global_index_pulses`: the cumulative index at the end of the newest interval.
 - `leak_days_hex`: the 14 leak-day bytes in hexadecimal, starting with the current month. The high bit is the stored flag.
 
-Metadata is published first, then the archive. These are separate updates, so they can show values from different reads until both updates arrive. `Full FDR: OK` is published after both.
+In ESPHome the two sensors update separately, metadata first. The optional read status reports `Full FDR: OK` after both values have been published.
 
 The archive is raw. The reader does not guess timestamps or turn its values into Home Assistant statistics. To decode it, use the widths, scaling and reserved values in the [RADIAN protocol description](protocol/RADIAN_READ_PROTOCOL.md#8-full-fdr-stored-consumption-history). It takes a separate meter clock reading to date the intervals. Thanks to mnbf9rca for the frame layout and storage order work in [PR #165](https://github.com/genestealer/everblu-meters-esp8266-improved/pull/165).
 

@@ -221,6 +221,12 @@ Result readAndFormat(Kind kind, uint8_t year, uint32_t serial, FormattedReading 
     return {ReadFailure::NotAttempted, ReplyIssue::InvalidReadKind};
 }
 
+bool formatFdrMqttPayload(const FormattedReading &reading, char *out, size_t size)
+{
+    const int len = snprintf(out, size, "{\"samples\":\"%s\",\"metadata\":%s}", reading.value, reading.metadata);
+    return len >= 0 && static_cast<size_t>(len) < size;
+}
+
 const char *label(Kind kind)
 {
     switch (kind)

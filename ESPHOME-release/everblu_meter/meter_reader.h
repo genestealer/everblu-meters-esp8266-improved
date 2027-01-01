@@ -147,6 +147,7 @@ public:
      * @return true if reading active
      */
     bool isReadingInProgress() const { return m_readingInProgress; }
+    static bool isAnyReadingInProgress() { return s_readersReading > 0; }
 
     /**
      * @brief Check if CC1101 radio initialized successfully

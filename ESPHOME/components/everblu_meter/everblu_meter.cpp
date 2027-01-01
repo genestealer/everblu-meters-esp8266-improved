@@ -94,6 +94,18 @@ void EverbluMeterComponent::publish_extra_read_status_(MeterExtraReads::Kind kin
 }
 
 void EverbluMeterComponent::request_extra_read(MeterExtraReads::Kind kind) {
+  static bool active = false;
+  // Publishing a result or status can call back into another button synchronously.
+  if (active) {
+    ESP_LOGW(TAG, "Optional read ignored: another optional read is in progress");
+    return;
+  }
+  active = true;
+  this->perform_extra_read_(kind);
+  active = false;
+}
+
+void EverbluMeterComponent::perform_extra_read_(MeterExtraReads::Kind kind) {
   const auto index = static_cast<size_t>(kind);
   if (index >= static_cast<size_t>(MeterExtraReads::Kind::Count) || this->extra_read_sensors_[index] == nullptr ||
       (kind == MeterExtraReads::Kind::FullFdr && this->fdr_archive_metadata_sensor_ == nullptr)) {
@@ -104,7 +116,7 @@ void EverbluMeterComponent::request_extra_read(MeterExtraReads::Kind kind) {
     this->publish_extra_read_status_(kind, "Meter reader not ready", false);
     return;
   }
-  if (FrequencyManager::isScanInProgress() || this->meter_reader_->isReadingInProgress()) {
+  if (FrequencyManager::isScanInProgress() || MeterReader::isAnyReadingInProgress()) {
     this->publish_extra_read_status_(kind, "Radio operation in progress", false);
     return;
   }

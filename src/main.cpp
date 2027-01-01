@@ -440,7 +440,7 @@ static bool publishSub(const char *suffix, const char *payload, bool retain = fa
   return mqtt.publish(topicBuffer, payload, retain);
 }
 
-#if ENABLE_OPTIONAL_READS
+#if ENABLE_OPTIONAL_READS || ENABLE_HA_DISCOVERY
 struct ExtraReadTopic
 {
   MeterExtraReads::Kind kind;
@@ -1202,7 +1202,8 @@ String buildDeviceJson()
 // Helper function to build discovery JSON for a sensor
 String buildDiscoveryJson(const char *name, const char *entity_id, const char *icon,
                           const char *unit = nullptr, const char *dev_class = nullptr,
-                          const char *state_class = nullptr, const char *ent_category = nullptr)
+                          const char *state_class = nullptr, const char *ent_category = nullptr,
+                          bool fdrArchive = false)
 {
   // Pre-allocate memory to prevent heap fragmentation from multiple reallocations
   // Estimated size: base structure (~350 bytes) + optional fields (~100 bytes)
@@ -1224,6 +1225,12 @@ String buildDiscoveryJson(const char *name, const char *entity_id, const char *i
   json += "  \"qos\": 0,\n";
   json += "  \"avty_t\": \"" + String(mqttBaseTopic) + "/status\",\n";
   json += "  \"stat_t\": \"" + String(mqttBaseTopic) + "/" + String(entity_id) + "\",\n";
+  if (fdrArchive)
+  {
+    json += "  \"val_tpl\": \"{{ value_json.samples }}\",\n";
+    json += "  \"json_attr_t\": \"" + String(mqttBaseTopic) + "/" + String(entity_id) + "\",\n";
+    json += "  \"json_attr_tpl\": \"{{ value_json.metadata | tojson }}\",\n";
+  }
   json += "  \"frc_upd\": true,\n";
   if (ent_category)
     json += "  \"ent_cat\": \"" + String(ent_category) + "\",\n";
@@ -1361,26 +1368,34 @@ static void publishDiscoveryMessage(const char *domain, const char *entity, cons
   delay(5);
 }
 
-#if ENABLE_OPTIONAL_READS && ENABLE_HA_DISCOVERY
+#if ENABLE_HA_DISCOVERY
 static void publishExtraReadDiscovery()
 {
   for (const auto &entry : kExtraReadTopics)
   {
     const String buttonId = String("everblu_meter_read_") + entry.command;
+    const String sensorId = String("everblu_meter_") + entry.state;
+#if ENABLE_OPTIONAL_READS
     const String entityId = getMeterPrefix() + buttonId;
     String config = "{\"name\":\"" + String(entry.buttonName) + "\",\"uniq_id\":\"" + entityId;
     config += "\",\"obj_id\":\"" + entityId + "\",\"avty_t\":\"" + String(mqttBaseTopic) + "/status";
     config += "\",\"cmd_t\":\"" + String(mqttBaseTopic) + "/extra_read\",\"pl_prs\":\"" + String(entry.command);
     config += "\",\"ent_cat\":\"diagnostic\",\"dev\":{" + buildDeviceJson() + "}}";
     publishDiscoveryMessage("button", buttonId.c_str(), config);
-    const String sensorId = String("everblu_meter_") + entry.state;
     publishDiscoveryMessage("sensor", sensorId.c_str(),
-                            buildDiscoveryJson(entry.sensorName, entry.state, nullptr, nullptr, nullptr, nullptr, "diagnostic"));
+                            buildDiscoveryJson(entry.sensorName, entry.state, nullptr, nullptr, nullptr, nullptr,
+                                               "diagnostic", entry.kind == MeterExtraReads::Kind::FullFdr));
+#else
+    publishDiscoveryMessage("button", buttonId.c_str(), "");
+    publishDiscoveryMessage("sensor", sensorId.c_str(), "");
+#endif
   }
-  publishDiscoveryMessage("sensor", "everblu_meter_fdr_archive_metadata",
-                          buildDiscoveryJson("FDR Archive Metadata", "fdr_archive_metadata", nullptr, nullptr, nullptr, nullptr, "diagnostic"));
+#if ENABLE_OPTIONAL_READS
   publishDiscoveryMessage("sensor", "everblu_meter_extra_read_status",
                           buildDiscoveryJson("Optional Read Status", "extra_read_status", nullptr, nullptr, nullptr, nullptr, "diagnostic"));
+#else
+  publishDiscoveryMessage("sensor", "everblu_meter_extra_read_status", "");
+#endif
 }
 #endif
 
@@ -1668,8 +1683,16 @@ static void performExtraRead(const ExtraReadTopic &topic)
     publishExtraReadStatus(label, detail);
     return;
   }
-  if ((topic.kind == MeterExtraReads::Kind::FullFdr && !publishSub("fdr_archive_metadata", reading.metadata, true)) ||
-      !publishSub(topic.state, reading.value, true))
+  bool published;
+  if (topic.kind == MeterExtraReads::Kind::FullFdr)
+  {
+    char payload[sizeof(reading.value) + sizeof(reading.metadata) + 32];
+    published = MeterExtraReads::formatFdrMqttPayload(reading, payload, sizeof(payload)) &&
+                publishSub(topic.state, payload, true);
+  }
+  else
+    published = publishSub(topic.state, reading.value, true);
+  if (!published)
   {
     publishExtraReadStatus(label, "Could not publish the reply");
     return;
@@ -1904,9 +1927,7 @@ void onConnectionEstablished()
 #if ENABLE_HA_DISCOVERY
   TS_PRINTLN("[MQTT] Send Home Assistant discovery config.");
   publishHADiscovery();
-#if ENABLE_OPTIONAL_READS
   publishExtraReadDiscovery();
-#endif
 #else
   TS_PRINTLN("[MQTT] Home Assistant discovery disabled by ENABLE_HA_DISCOVERY=0");
 #endif

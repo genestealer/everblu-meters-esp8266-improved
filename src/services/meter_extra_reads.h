@@ -60,6 +60,7 @@ Result readCurrentFlow(uint8_t year, uint32_t serial, uint32_t &out);
 Result readFullFdr(uint8_t year, uint32_t serial, FdrArchive &out);
 Result tryFrame1(uint8_t year, uint32_t serial, radian_frame1 &out);
 Result readAndFormat(Kind kind, uint8_t year, uint32_t serial, FormattedReading &out);
+bool formatFdrMqttPayload(const FormattedReading &reading, char *out, size_t size);
 const char *label(Kind kind);
 
 void formatResult(const Result &result, char *out, size_t size);

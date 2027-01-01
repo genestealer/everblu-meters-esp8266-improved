@@ -1631,14 +1631,18 @@ void test_stop_during_another_meters_scan_still_cancels_this_meters_retries(void
     MeterReader reader = makeReader();
     MeterReader scanOwner = makeReader();
 
+    TEST_ASSERT_FALSE(MeterReader::isAnyReadingInProgress());
     reader.triggerReading(false);
     TEST_ASSERT_TRUE(reader.isReadingInProgress());
+    TEST_ASSERT_FALSE(scanOwner.isReadingInProgress());
+    TEST_ASSERT_TRUE(MeterReader::isAnyReadingInProgress());
     scanOwner.performFrequencyScan();
     TEST_ASSERT_TRUE(FrequencyManager::isScanInProgress());
 
     reader.stopReading();
 
     TEST_ASSERT_FALSE(reader.isReadingInProgress());
+    TEST_ASSERT_FALSE(MeterReader::isAnyReadingInProgress());
     TEST_ASSERT_TRUE(FrequencyManager::isScanInProgress());
     TEST_ASSERT_TRUE(g_publisher.lastError().find("Scan belongs to meter") == 0);
     // This meter's own read is reported as stopped.

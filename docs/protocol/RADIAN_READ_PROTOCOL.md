@@ -342,7 +342,7 @@ The apps never send `0x40` to a module they class as new generation: they read f
 
 ### 5.7 Commands this project never sends
 
-This project only reads. Today the firmware sends one fixed request: a bare `0x40`. Its send allow-list also lists `0x70` frames 1, 7 and 8 and `0x6A` blocks 3 and 36, one block per request, each with the time and access fields zero ([#198](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/198)). No feature sends them yet.
+This project only reads. Routine reads send a bare `0x40`. Opt-in manual reads can also send `0x70` frames 1, 7 and 8 and `0x6A` blocks 3 and 36, one block per request, each with the time and access fields zero ([#198](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/198)). The send allow-list permits only those forms.
 
 The apps define the command codes below [app-only]. Only those marked "read" may be sent, in the forms in 5.2 only: time and access fields as described there, never frame 0 and never blocks 18 or 19. These rules apply to Cyble and Pulse modules (product codes `0x45` and `0x4A`) only. This project never reads heat or Intelis modules.
 
@@ -413,7 +413,7 @@ Offsets are frame bytes (envelope included). Field types are in 6.4.
 
 ### 6.2 Predefined frames (`0x70`)
 
-Every predefined frame starts with the status byte at byte 16 (5.5). No real `0x70` reply has been captured: all the layouts below come from the apps [app-only]. The PR #165 author reports reading frames 7 and 8 from his own meter; the frames in the PR are synthetic [community claim]. The frame names are our own descriptions.
+Every predefined frame starts with the status byte at byte 16 (5.5). The layouts below come from the apps [app-only] unless an observation is noted. Frames 1, 7 and 8 were captured individually on one EverBlu Cyble water meter. The PR #165 author also reports reading frames 7 and 8 from his own meter; the frames in the PR are synthetic [community claim]. The frame names are our own descriptions.
 
 **Frame 0, module settings.** L = 102 (104 on a Pulse). It holds the module's full settings, including a credential, so it is not described here and this project never reads it.
 
@@ -576,7 +576,7 @@ Frame 8 adds the older half of the FDR (section 8) and the time-of-use and billi
 
 ## 8. Full FDR (stored consumption history)
 
-Status for this section: app-only, unless stated otherwise. No real FDR reply has been captured.
+Status for this section: app-only, unless stated otherwise. Frames 7 and 8 were captured separately on one meter; a paired live archive read has not been tested (6.2).
 
 ### 8.1 What is stored
 
@@ -685,11 +685,11 @@ So `0xFF` does not mean "not reported". It is one value of an age-dependent "pas
 - Which RF tone is mark.
 - The deviation and channel bandwidth from a primary document.
 - Whether our meters answer on a Sunday, what window hours 0 and 0 mean and which five days the post-2010 schedule uses (section 3).
-- Whether frame 7 is 135 bytes (apps) or 137 (PR #165) (6.2).
+- Which modules return the 135-byte frame 7 variant and what the extra two bytes in the observed 137-byte variant mean (6.2).
 - Whether the status byte of a normal reply uses the error-code table (5.5).
 - How a meter treats a partly non-zero time field (5.2) and whether it checks the access field.
 - Whether every new-generation Basic module answers `0x40` (5.6, #156).
-- Whether a meter accepts a `0x6A` block read (5.4).
+- Which modules and blocks support `0x6A` beyond the two successful single-block reads on one meter (5.4).
 - The current-flow unit and averaging period (section 9).
 - What makes a day count as a leak day (6.4).
 - Whether daily or hourly FDR modules fill the `0x40` monthly indexes (8.4) and why the PR #165 meter reports 43 months (8.1).

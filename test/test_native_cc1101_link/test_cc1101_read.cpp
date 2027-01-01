@@ -1612,6 +1612,12 @@ void test_extra_read_full_fdr_joins_both_frames_in_storage_order(void)
     TEST_ASSERT_EQUAL_STRING("{\"global_index_pulses\":13330,\"pulse_value\":5,\"period\":2,\"start_day\":1,"
                              "\"start_hour\":10,\"turn_factor_code\":1,\"resolution\":3,"
                              "\"leak_days_hex\":\"8000000000000000000000000000\"}", reading.metadata);
+    const std::string expected =
+        std::string("{\"samples\":\"") + reading.value + "\",\"metadata\":" + reading.metadata + "}";
+    char mqttPayload[464];
+    TEST_ASSERT_TRUE(MeterExtraReads::formatFdrMqttPayload(reading, mqttPayload, sizeof(mqttPayload)));
+    TEST_ASSERT_EQUAL_STRING(expected.c_str(), mqttPayload);
+    TEST_ASSERT_FALSE(MeterExtraReads::formatFdrMqttPayload(reading, mqttPayload, expected.size()));
     auto tx = expectedRequestTransmission(RadianRequest::Frame7, 3);
     const auto next = expectedRequestTransmission(RadianRequest::Frame8, 3);
     tx.insert(tx.end(), next.begin(), next.end());

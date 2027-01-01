@@ -234,6 +234,7 @@ class EverbluMeterComponent final : public PollingComponent,
   bool gdo0_error_logged_{false};  // One-shot flag to prevent log flooding
 
 #ifdef USE_EVERBLU_EXTRA_READS
+  void perform_extra_read_(MeterExtraReads::Kind kind);
   void publish_extra_read_status_(MeterExtraReads::Kind kind, const char *detail, bool success);
   text_sensor::TextSensor *extra_read_sensors_[static_cast<size_t>(MeterExtraReads::Kind::Count)]{};
   text_sensor::TextSensor *fdr_archive_metadata_sensor_{nullptr};

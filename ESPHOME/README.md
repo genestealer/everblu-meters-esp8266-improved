@@ -499,6 +499,8 @@ The optional `extra_read_status` text sensor reports the last button attempt. Er
 
 These buttons do not change the meter's clock, configuration or stored frequency offset. They do not run at boot or alongside scheduled reads. Use them sparingly while the meter is awake: each press costs one wake-up, or two for Full FDR. There are no retries or scans.
 
+Use the native API or local automations. Do not expose these buttons through ESPHome's `mqtt:` component because a retained command could replay.
+
 ### Sensor options
 
 Each sensor takes ESPHome's usual sensor options:

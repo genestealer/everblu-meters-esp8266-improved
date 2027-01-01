@@ -28,6 +28,7 @@ import esphome.config_validation as cv
 from esphome.const import (
     CONF_FREQUENCY,
     CONF_ID,
+    CONF_MQTT_ID,
     CONF_NUMBER,
     CONF_TIME_ID,
     DEVICE_CLASS_BATTERY,
@@ -1072,7 +1073,9 @@ async def to_code(config):
         cg.add_build_flag("-DUSE_EVERBLU_EXTRA_READS")
         for key, (kind, (result_key, *_)) in EXTRA_READ_ENTITIES.items():
             if (conf := config.get(key)) is not None:
-                btn = await button.new_button(conf)
+                btn = await button.new_button(
+                    {key: value for key, value in conf.items() if key != CONF_MQTT_ID}
+                )
                 cg.add(btn.set_parent(var))
                 cg.add(btn.set_kind(kind))
                 sens = await text_sensor.new_text_sensor(config[result_key])
