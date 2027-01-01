@@ -37,8 +37,9 @@ End-to-end replay of real radio captures.
 - `test_requests.cpp` checks every request the firmware can build byte for byte
   against the protocol description, CRC included, and that each passes the
   allow-list. `test_reply_frames.cpp` parses 0x70 and 0x6A replies built field
-  by field from the description. No real reply of either kind has been
-  captured. The synthetic frames from PR #165 in
+  by field from the description. One water meter answered each of these
+  requests on 1 January 2027 with the layouts described; those replies are not
+  stored as fixtures. The synthetic frames from PR #165 in
   `test/fixtures/full_fdr/pr165_synthetic.h` are used only to check that the
   parser agrees with that work.
 - `test_field_parser.cpp` compares the field-table parser with a frozen copy of

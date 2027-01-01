@@ -443,7 +443,7 @@ After implementing fixes:
 3. **CRC Validation**: Log all CRC failures
 
    ```cpp
-   if (!validate_radian_crc(...)) {
+   if (!radian_validate_crc(...)) {
      echo_debug(1, "CRC FAIL - SPI crruption likely\n");
      // Log to MQTT for analysis
    }

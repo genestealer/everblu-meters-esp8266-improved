@@ -81,7 +81,7 @@ Readings are scheduled (10:00 UTC, Monday to Friday, by default), so you do not 
 
 A successful read fills in the volume, battery, counter and signal sensors. If an attempt fails, the device tries again after 5 seconds, up to `MAX_RETRIES` attempts (default 5). After that it enters a one-hour cooldown: a scheduled read that falls inside the cooldown is taken when it ends, and **Request Reading Now** ignores the cooldown. See [troubleshooting](TROUBLESHOOTING.md) if reads keep failing.
 
-The CC1101 has a 270 kHz receive bandwidth and ±67.7 kHz of automatic frequency-offset compensation, so it usually locks on at the default 433.82 MHz without a scan. Run a **Frequency Scan** only if reads keep failing with a good signal. See [frequency](#frequency).
+The CC1101 corrects small frequency errors by itself during each reading, about 14.5 kHz either way. The filter it listens through is 58 kHz wide. Run a **Frequency Scan** only if reads keep failing with a good signal. See [frequency](#frequency).
 
 ## 4. Later updates over Wi-Fi (OTA)
 

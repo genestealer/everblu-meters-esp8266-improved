@@ -28,6 +28,10 @@ Releases are created manually by tagging commits with version tags matching `v*.
 
 - **Replies are captured to their own length** ([#198](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/198)). The receiver reads a reply's length byte while the reply arrives and captures that frame instead of a fixed 124 bytes, then parses only up to it. The full 124-byte 0x40 reply and the 18-byte acknowledgement are captured exactly as before, so a normal read does not change. A 0x40 reply without its optional tail (52 bytes) is no longer followed by noise that could be read as history. A one-byte reply is logged with its code and counted as a failed read. When the acknowledgement arrives late, in the window meant for the data frame, it is recognised and the firmware listens once more for the data frame instead of failing the read. With `debug_cc1101: true` (ESPHome) or `DEBUG_CC1101 1` (MQTT) the acknowledgement is decoded and its bytes are logged after the data frame, with whether it is a valid acknowledgement from the meter. Nothing new is transmitted.
 
+### Fixed
+
+- **Documentation brought up to date after the protocol refactor** ([#199](https://github.com/genestealer/everblu-meters-esp8266-improved/issues/199)). The frequency pages now say the radio listens through a 58 kHz filter and corrects about 14.5 kHz by itself, not 270 kHz and 67.7 kHz: the wider filter was only ever set at start-up. The history page describes the current code, topics and JSON, the frame validation page now says the CRC follows the reply's own length and the protocol pages record the paired full FDR read and the optional reads. The firmware differences page marks #246 and #247 as done. Old file paths, a deleted test branch, the ESPHome `meter_year`/`meter_serial` keys (now `meter_code`), the meter prefix issue link and the moved Sontex datasheet links are corrected.
+
 ## [v3.8.0] - 2026-12-30
 
 ### AI Metadata

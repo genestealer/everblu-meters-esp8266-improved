@@ -413,7 +413,7 @@ Offsets are frame bytes (envelope included). Field types are in 6.4.
 
 ### 6.2 Predefined frames (`0x70`)
 
-Every predefined frame starts with the status byte at byte 16 (5.5). The layouts below come from the apps [app-only] unless an observation is noted. Frames 1, 7 and 8 were captured individually on one EverBlu Cyble water meter. The PR #165 author also reports reading frames 7 and 8 from his own meter; the frames in the PR are synthetic [community claim]. The frame names are our own descriptions.
+Every predefined frame starts with the status byte at byte 16 (5.5). The layouts below come from the apps [app-only] unless an observation is noted. Frames 1, 7 and 8 were captured on one EverBlu Cyble water meter, frames 7 and 8 also as a pair. The PR #165 author also reports reading frames 7 and 8 from his own meter; the frames in the PR are synthetic [community claim]. The frame names are our own descriptions.
 
 **Frame 0, module settings.** L = 102 (104 on a Pulse). It holds the module's full settings, including a credential, so it is not described here and this project never reads it.
 
@@ -492,7 +492,7 @@ Every predefined frame starts with the status byte at byte 16 (5.5). The layouts
 | 127 | 6 | Water-intelligence flags |
 | 133 | 2 | Extra bytes in the 137-byte variant, meaning [unconfirmed] |
 
-**Frame 8, full FDR second part.** L = 139 (`0x8B`). The PR #165 author reports the same length [community claim]. In a separate test on the same EverBlu Cyble water meter, frame 8 returned L = 139 and status 0. Its battery and read counter were consistent with the surrounding `0x40` reads [observed: 2027-01-01]. Frames 7 and 8 were tested individually, not as a paired archive read.
+**Frame 8, full FDR second part.** L = 139 (`0x8B`). The PR #165 author reports the same length [community claim]. In a separate test on the same EverBlu Cyble water meter, frame 8 returned L = 139 and status 0. Its battery and read counter were consistent with the surrounding `0x40` reads [observed: 2027-01-01]. Frames 7 and 8 were first tested individually. A later paired read through the firmware's full FDR option returned both again with status 0. The 180-byte archive built from them matched the one from the separate reads [observed: 2027-01-01].
 
 | Bytes | Size | Field |
 | --- | --- | --- |
@@ -526,7 +526,7 @@ Every predefined frame starts with the status byte at byte 16 (5.5). The layouts
 | 9 | Irrigation volume FDR | 118 | 136 | |
 | 10 | Irrigation threshold FDR | 121 | 139 | |
 
-All but frames 0, 4, 5 and 6 are longer than the 124-byte `0x40` reply. Our firmware sends only `0x40` today; its receiver follows the length byte up to the longest reply expected for each request, 139 bytes for frame 8.
+All but frames 0, 4, 5 and 6 are longer than the 124-byte `0x40` reply. Routine reads send only `0x40`. The optional reads also send frames 1, 7 and 8 (5.7). The receiver follows the length byte up to the longest reply expected for each request, 139 bytes for frame 8.
 
 ### 6.4 Field dictionary
 
@@ -576,7 +576,7 @@ Frame 8 adds the older half of the FDR (section 8) and the time-of-use and billi
 
 ## 8. Full FDR (stored consumption history)
 
-Status for this section: app-only, unless stated otherwise. Frames 7 and 8 were captured separately on one meter; a paired live archive read has not been tested (6.2).
+Status for this section: app-only, unless stated otherwise. Frames 7 and 8 were captured on one meter, first separately and then as a pair through the firmware's full FDR option (6.2).
 
 ### 8.1 What is stored
 

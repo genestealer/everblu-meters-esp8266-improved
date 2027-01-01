@@ -6,7 +6,7 @@ Most people never need this page. Read it if the meter will not answer even thou
 
 The meter talks on **433.82 MHz**. The radio module has a small crystal that sets the frequency it listens on. On cheap modules that crystal is often a little off. The radio then listens slightly beside the meter.
 
-The radio corrects small errors on its own, on every reading, up to about 67 kHz either way. That covers most modules, so most people never need to scan.
+The radio corrects small errors on its own, on every reading, up to about 15 kHz either way. Many modules are that close, so many people never need to scan.
 
 ## Three numbers
 

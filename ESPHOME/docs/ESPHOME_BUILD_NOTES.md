@@ -16,7 +16,7 @@ pwsh ESPHOME/prepare-component-release.ps1
 bash ESPHOME/prepare-component-release.sh
 ```
 
-This copies updated files from `src/` into `ESPHOME-release/everblu_meter/src/`.
+This copies the component and the shared files from `src/` into `ESPHOME-release/everblu_meter/`, flattened into that one folder. It also rewrites the `#include` paths to match. See the [developer guide](DEVELOPER_GUIDE.md).
 
 ## Source File Access
 
@@ -119,7 +119,7 @@ For **active development/testing**: **Option 2** (symbolic links) or **Option 3*
 
 The `ESPHOME-release` folder contains a pre-built, self-contained component ready for end users.
 
-Developers modifying source files in `src/` must run the preparation script to update `ESPHOME-release/everblu_meter/src/`.
+Developers modifying source files in `src/` must run the preparation script to update `ESPHOME-release/everblu_meter/`.
 
 ## Build Script
 

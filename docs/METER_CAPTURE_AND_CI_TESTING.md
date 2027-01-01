@@ -64,6 +64,8 @@ oversampled RX buffer printed *before* software decode:
 [CC1101] Raw pre-decode RX buffer (748 oversampled bytes):
 ```
 
+748 bytes is the size for a full `0x40` reply. Since the receiver follows each reply's length byte, other replies give other sizes.
+
 The extractor detects these and also writes a second file:
 
 - test/fixtures/meter_frames/raw_frames.lst
@@ -155,8 +157,8 @@ A second job in the same workflow runs `pio test -e native_asan -v`: the
 
 The fixtures come from three meters on good days, so the most useful new
 captures are the ones that look different. Raw frames and scan curves are
-physical-layer data: they stay valid through the planned rewrites of the parser
-and decoder, which is when they matter most.
+physical-layer data: they stay valid through rewrites of the parser and
+decoder, which is when they matter most.
 
 What to capture, roughly in order of value:
 
@@ -166,9 +168,10 @@ What to capture, roughly in order of value:
 2. **Reads at the edge of the band**: tune a few kHz inside each end of the
    band a scan found and read with `debug_cc1101` on. These give real marginal
    frames, the kind the decoder and CRC most need testing against.
-   The capture sweep on the temporary `agent/freq-sweep` branch does both
-   at once: it reads evenly across +/- 28.6 kHz in both directions and logs
-   the raw frame and the outcome of every read (see its `CAPTURE_SWEEP.md`).
+   The maintainer's sweeps in `test/fixtures/scan_curves/` did both at once
+   with a temporary capture-sweep build (#230, no longer kept): it read evenly
+   across +/- 28.6 kHz in both directions and logged the raw frame and the
+   outcome of every read.
 3. **Other meters**: gas meters, Cyble Basic, older firmware, meters that read
    only intermittently.
 4. **Ordinary reads at other times of day** and in other weather, from your own

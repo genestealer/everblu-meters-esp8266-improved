@@ -2,7 +2,7 @@
 
 ## Overview
 
-This project includes a WiFi-based serial monitor that mirrors all `Serial.print` and `Serial.println` output over WiFi via a TCP server. This allows you to monitor your device remotely without a USB connection.
+This project includes a WiFi-based serial monitor for the standalone MQTT firmware. It mirrors `Serial` output over WiFi via a TCP server, so you can monitor your device remotely without a USB connection. Only source files that include `wifi_serial.h` are mirrored: `main.cpp`, `meter_reader.cpp`, `utils.cpp` and `cc1101.cpp`. Output from the other services, for example frequency scans and the history printout, goes to USB serial only.
 
 ## Features
 
@@ -38,7 +38,7 @@ The TCP port can be customized by defining `WIFI_SERIAL_PORT` before including `
 **IMPORTANT**: The WiFi serial monitor is **disabled by default** for security reasons:
 
 - **Unauthenticated Access**: Any device on your local network can connect without a password
-- **Unencrypted**: All serial output is sent in plain text over the network
+- **Unencrypted**: The mirrored output is sent in plain text over the network
 - **Sensitive Data Exposure**: Serial output may contain WiFi credentials, MQTT credentials, or internal system states
 - **Network Overhead**: Streaming serial output over WiFi adds overhead to the device
 
@@ -116,15 +116,15 @@ You'll see:
 
 ```
 === WiFi Serial Monitor Connected ===
-[followed by all Serial output]
+[followed by the mirrored Serial output]
 ```
 
 ## Implementation Details
 
-### Files Added
+### Files
 
-- **`src/wifi_serial.h`**: Header file with function declarations
-- **`src/wifi_serial.cpp`**: Implementation of the WiFi serial server
+- **`src/core/wifi_serial.h`**: Header file with function declarations
+- **`src/core/wifi_serial.cpp`**: Implementation of the WiFi serial server
 
 ### Integration Points
 
@@ -168,7 +168,6 @@ This should not happen - USB Serial output is always preserved. If you experienc
 ## Technical Notes
 
 - **TCP No-Delay**: Nagle algorithm is disabled for lower latency
-- **Buffer Management**: Uses WiFiClient internal buffering (no additional buffers)
-- **Memory Impact**: Minimal - only one WiFiServer and one WiFiClient object
-- **Performance**: Connection handling is non-blocking and designed to minimize impact on the main application loop; however, individual write operations may block when TCP buffers are full or the connection is slow (see not
-e above)
+- **Buffer Management**: Output goes into an 8 KB ring buffer (`WIFI_SERIAL_TX_BUF_SIZE`) that `wifiSerialLoop()` sends to the client, so printing does not wait for the network. If the buffer fills, further output is dropped until there is room
+- **Memory Impact**: See [Performance Impact](#performance-impact)
+- **Performance**: Connection handling is non-blocking and designed to minimise impact on the main application loop; however, the send in `wifiSerialLoop()` may block when TCP buffers are full or the connection is slow (see note above)

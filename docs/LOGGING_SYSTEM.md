@@ -2,7 +2,7 @@
 
 ## Overview
 
-The firmware implements a unified logging system that works consistently across both MQTT standalone mode and ESPHome integration mode. This ensures logs are visible whether connected via USB serial or WiFi.
+The firmware implements a unified logging system that works consistently across both MQTT standalone mode and ESPHome integration mode. This ensures logs are visible whether connected via USB serial or WiFi: in ESPHome every log reaches the network log; in MQTT mode logs go to USB serial and some of them also to the WiFi serial monitor (see below).
 
 ## Architecture
 
@@ -27,8 +27,8 @@ LOG_E(tag, format, ...)  // Error level
 **MQTT Standalone Mode** (`USE_ESPHOME` not defined):
 
 - Routes to `Serial.printf()` with consistent formatting: `[Level][Tag] message`
-- Only visible via USB serial connection
-- Minimal overhead for time-critical operations
+- Visible on the USB serial connection. Output from `main.cpp`, `meter_reader.cpp`, `utils.cpp` and `cc1101.cpp` also reaches the [WiFi serial monitor](WIFI_SERIAL_MONITOR.md) when it is on; the other services (for example frequency scans and the history printout) print to USB serial only
+- Little overhead, but still best kept out of time-critical loops
 
 ## Usage Examples
 
@@ -55,20 +55,19 @@ LOG_E("Storage", "Failed to save offset: %f MHz", offset);
 - **`src/core/utils.cpp`** - `printMeterDataSummary()`, signal quality functions
 - **`src/services/meter_reader.cpp`** - All orchestration and status messages
 - **`src/services/meter_history.cpp`** - Historical data printing
+- **`src/services/frequency_manager.cpp`** - Frequency scans and the saved offset
 
-### ⚠️ Still Using Direct Serial (Time-Critical)
+### Radio driver
 
 - **`src/core/cc1101.cpp`** - RF protocol implementation
-  - **Reason**: Time-critical RF operations require minimal latency
-  - ESPHome logger operations can add 10-3000ms blocking delay
-  - Would cause frame corruption and missed receptions
-  - **Status**: Intentionally kept as direct `Serial.print()` / `printf()`
+  - Some warnings and errors use `LOG_W` / `LOG_E`; others go through `echo_debug()`
+  - Most other output uses `echo_debug()` from `src/core/utils.cpp`. About half of those lines always print; the verbose ones (hex dumps, timing) print only when `DEBUG_CC1101` (MQTT) or `debug_cc1101` (ESPHome) is on
+  - In the ESPHome build `echo_debug()` passes its text to `LOG_I`, so it reaches the network log too. In the MQTT build it writes to `Serial`
 
-### 🔄 Legacy Serial (MQTT Mode Only)
+### MQTT Mode Only
 
-- **`src/main.cpp`** - Uses direct `Serial.printf()` throughout
+- **`src/main.cpp`** - Uses `TS_PRINTF()` / `TS_PRINTLN()` from `src/core/logging.h`, which add a timestamp and write to `Serial`
   - Only runs in MQTT mode (never compiled for ESPHome)
-  - No need to convert since it's mode-specific
 
 ## Why This Matters
 
@@ -109,8 +108,8 @@ LOG_E("Storage", "Failed to save offset: %f MHz", offset);
 - Writes directly to UART hardware buffer
 
 - Not captured by ESPHome logger
-- Only visible if physically connected via USB
-- Zero overhead for time-critical code
+- Only visible if physically connected via USB (ESPHome build)
+- Little overhead, but still best kept out of time-critical loops
 
 **ESPHome Logger (ESP_LOG* macros):**
 
@@ -126,8 +125,7 @@ LOG_E("Storage", "Failed to save offset: %f MHz", offset);
 | Status updates | ✓ Fast | ✓ Acceptable | Use LOG_* |
 | Meter summaries | ✓ Fast | ✓ Acceptable | Use LOG_* |
 | Historical data | ✓ Fast | ✓ Acceptable | Use LOG_* |
-| RF protocol | ✓ Critical | ❌ Too slow | Keep Serial |
-| SPI timing | ✓ Critical | ❌ Too slow | Keep Serial |
+| Inside a timed radio or SPI loop | Avoid | Avoid | Log before or after the timed part |
 
 ## Migration Guide
 
@@ -141,7 +139,7 @@ LOG_E("Storage", "Failed to save offset: %f MHz", offset);
 - User-facing summaries
 - Debugging info (non-critical)
 
-❌ **Keep as Serial.print():**
+❌ **Do not log inside:**
 
 - Time-critical loops
 - RF transmission/reception
@@ -167,7 +165,7 @@ LOG_I("MeterReader", "Read attempt %d/%d", retry, maxRetries);
 **Memory Usage:**
 
 - Minimal - macros compile to appropriate backend
-- No runtime overhead in MQTT mode (direct Serial)
+- Little runtime overhead in MQTT mode (`Serial`, plus a copy into the WiFi serial monitor's ring buffer when it is on)
 - Slight overhead in ESPHome mode (logger buffer)
 
 **Firmware Size:**
@@ -175,14 +173,13 @@ LOG_I("MeterReader", "Read attempt %d/%d", retry, maxRetries);
 - Same for MQTT mode (compiles to same Serial.printf)
 - +~2KB for ESPHome mode (logger infrastructure)
 
-1# Troubleshooting
+## Troubleshooting
 
 ### Logs Still Missing Over WiFi
 
 1. Verify ESPHome logger level in YAML:
 
-1``yaml
-
+```yaml
 logger:
   level: DEBUG  # or INFO, VERBOSE, etc.
 
@@ -210,8 +207,8 @@ If you see duplicate logs, check for mixed usage:
 // Wrong - will duplicate
 Serial.println("Starting read");
 LOG_I("Tag", "Starting read");
-<https://esphome.io/components/logger.html>
-// Correct - choos<https://www.arduino.cc/reference/en/language/functions/communication/serial/>
+
+// Correct - choose one
 LOG_I("Tag", "Starting read");
 ```
 
