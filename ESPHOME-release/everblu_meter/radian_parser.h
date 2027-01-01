@@ -392,7 +392,9 @@ bool radian_parse_reply_status(const uint8_t *decoded_buffer, size_t size, struc
 // 0x70 and 0x6A replies (#198)
 // ---------------------------------------------------------------------------
 // Layouts from docs/protocol/RADIAN_READ_PROTOCOL.md sections 5.4, 6.2 and 6.4,
-// all from the Itron apps only: no real 0x70 or 0x6A reply has been captured.
+// taken from the Itron apps. One water meter returned each reply parsed here on
+// 1 January 2027 with these lengths (sections 5.2, 5.4 and 6.2); those replies are
+// not stored as fixtures.
 // Each parser takes a frame whose CRC and sender have been checked
 // (cc1101_read_request()) and needs its length byte to be the exact length of
 // that reply. Integers are little-endian. Byte 16 of every reply is a status
@@ -403,7 +405,7 @@ static constexpr size_t RADIAN_WAKE_PROFILE_REPLY_LEN = 22; // 0x6A block 3
 static constexpr size_t RADIAN_CURRENT_FLOW_REPLY_LEN = 23; // 0x6A block 36
 static constexpr size_t RADIAN_FRAME1_LEN = 129;
 static constexpr size_t RADIAN_FRAME7_LEN = 135;          // as the apps define it
-static constexpr size_t RADIAN_FRAME7_LEN_REPORTED = 137; // as the PR #165 author reports it
+static constexpr size_t RADIAN_FRAME7_LEN_REPORTED = 137; // as the PR #165 author reports it and our capture returned
 static constexpr size_t RADIAN_FRAME8_LEN = 139;
 
 /// Meter ID in 0x70 frames (6.2): 12 bytes, stored reversed.

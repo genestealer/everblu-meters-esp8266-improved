@@ -1210,6 +1210,178 @@ void test_read_listens_again_only_once(void)
     TEST_ASSERT_EQUAL_UINT32(3, (uint32_t)nativeCC1101().rxWindowIndex);
 }
 
+namespace
+{
+    /// @p raw_bytes of alternating samples, then @p stream. Single-sample runs
+    /// are glitches to the decoder, so nothing in the lead frames a byte.
+    std::vector<uint8_t> afterUnframedLead(size_t raw_bytes, const std::vector<uint8_t> &stream)
+    {
+        std::vector<uint8_t> out(raw_bytes, 0x55);
+        out.insert(out.end(), stream.begin(), stream.end());
+        return out;
+    }
+
+    /// Everything the firmware logs from here to the end of the test. The
+    /// buffer is static because a failed assertion leaves the test with a
+    /// longjmp, and tearDown() detaches it.
+    std::string &captureLog()
+    {
+        static std::string text;
+        text.clear();
+        NativeSerial::capture() = &text;
+        return text;
+    }
+
+    bool logContains(const std::string &log, const char *needle)
+    {
+        return log.find(needle) != std::string::npos;
+    }
+}
+
+void test_read_follows_the_length_byte_when_the_reply_arrives_a_few_bytes_at_a_time(void)
+{
+    // The length byte is only looked for once 16 raw bytes are in; a reply that
+    // trickles in 8 bytes a poll is still captured to its own length.
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    nativeCC1101ArmReply(meterStream(shortReadingFrame(), AfterFrame::Noise));
+    nativeCC1101().rxChunk = 8;
+
+    const tmeter_data data = readFixtureMeter();
+
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
+    TEST_ASSERT_EQUAL(123456, data.volume);
+    TEST_ASSERT_EQUAL_UINT32(((52 + 8) * 12 / 8 + 1) * 4, (uint32_t)drainedInWindowFromEnd(0));
+}
+
+void test_read_keeps_looking_for_a_length_byte_behind_samples_that_do_not_decode(void)
+{
+    // The first 16 and 24 raw bytes frame nothing. The length byte decodes by
+    // the 32nd, which is still inside the 64 the driver waits for it.
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    nativeCC1101ArmReply(afterUnframedLead(20, meterStream(shortReadingFrame(), AfterFrame::Noise)));
+    nativeCC1101().rxChunk = 8;
+
+    const tmeter_data data = readFixtureMeter();
+
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
+    TEST_ASSERT_EQUAL(123456, data.volume);
+    TEST_ASSERT_EQUAL_UINT32(((52 + 8) * 12 / 8 + 1) * 4, (uint32_t)drainedInWindowFromEnd(0));
+}
+
+void test_read_keeps_the_full_capture_when_no_length_byte_decodes_in_64_bytes(void)
+{
+    // After 64 raw bytes without a length byte the driver stops looking and
+    // captures the longest reply. A length found later would size the capture
+    // from the wrong start and cut this frame short.
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    nativeCC1101ArmReply(afterUnframedLead(72, meterStream(shortReadingFrame(), AfterFrame::Noise)));
+    nativeCC1101().rxChunk = 8;
+
+    const tmeter_data data = readFixtureMeter();
+
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::None);
+    TEST_ASSERT_EQUAL(123456, data.volume);
+    TEST_ASSERT_EQUAL_UINT32(748, (uint32_t)drainedInWindowFromEnd(0));
+}
+
+void test_read_reports_a_capture_that_decodes_to_nothing_as_corrupted(void)
+{
+    // Energy in the data window, but not one framed byte: a frame arrived and
+    // could not be read, which is not the same as no reply.
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    nativeCC1101ArmReply(std::vector<uint8_t>(1200, 0x55));
+
+    const tmeter_data data = readFixtureMeter();
+
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::CrcFailed);
+    TEST_ASSERT_EQUAL_UINT32(748, (uint32_t)drainedInWindowFromEnd(0));
+}
+
+void test_read_keeps_the_full_capture_for_a_length_byte_above_the_longest_reply(void)
+{
+    // No 0x40 reply is longer than 124 bytes: a length byte of 200 is noise.
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    std::vector<uint8_t> frame = shortReadingFrame();
+    frame[0] = 200;
+    nativeCC1101ArmReply(meterStream(frame, AfterFrame::Noise));
+
+    const tmeter_data data = readFixtureMeter();
+
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::CrcFailed);
+    TEST_ASSERT_EQUAL_UINT32(748, (uint32_t)drainedInWindowFromEnd(0));
+}
+
+void test_read_keeps_the_raw_bytes_already_read_when_the_length_byte_comes_late(void)
+{
+    // 57 raw bytes a poll and a lead that frames nothing: the acknowledgement's
+    // length byte is found at 114 raw bytes, past the 112 its capture needs.
+    // The capture ends there, and the debug log gives the size it really took.
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    nativeCC1101ArmWindows({{}, afterUnframedLead(57, meterStream(ackFrame(), AfterFrame::Mark))});
+    nativeCC1101().rxChunk = 57;
+#if DEBUG_CC1101
+    const std::string &log = captureLog();
+#endif
+
+    const tmeter_data data = readFixtureMeter();
+
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::CrcFailed);
+    TEST_ASSERT_EQUAL_UINT32(114, (uint32_t)drainedInWindowFromEnd(0));
+#if DEBUG_CC1101
+    TEST_ASSERT_TRUE(logContains(log, "Length byte 18: capturing 114 raw bytes"));
+#endif
+}
+
+void test_read_rejects_a_one_byte_reply_from_another_meter(void)
+{
+    // A one-byte reply is only reported as this meter's answer when this meter
+    // sent it; from anyone else it is a frame that is not ours.
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    nativeCC1101ArmReply(meterStream(replyFrame(0x11, {0x04}, kFixtureMeterSerial + 1), AfterFrame::Noise));
+    const std::string &log = captureLog();
+
+    const tmeter_data data = readFixtureMeter();
+
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::ParseRejected);
+    TEST_ASSERT_EQUAL(0, data.volume);
+    TEST_ASSERT_TRUE(logContains(log, "Reply is not data from meter 20-0257750"));
+    TEST_ASSERT_FALSE(logContains(log, "one-byte reply"));
+}
+
+// ---------------------------------------------------------------------------
+// A transmitter that stops draining
+// ---------------------------------------------------------------------------
+
+void test_read_sends_no_request_when_the_transmit_fifo_stops_draining(void)
+{
+    // The FIFO stops draining once the last wake-up block is in, so room for
+    // the request never comes and none of it is written.
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    nativeCC1101().txLog.clear(); // drop the boot-time GDO2 self-test bytes
+    nativeCC1101().txStallAtTxLogSize = (size_t)77 * 8;
+    const uint32_t gdo2Timeouts = cc1101_get_gdo2_timeout_count();
+
+    const tmeter_data data = readFixtureMeter();
+
+    TEST_ASSERT_TRUE(data.failure == ReadFailure::NoReply);
+    TEST_ASSERT_EQUAL_UINT32(77 * 8, (uint32_t)nativeCC1101().txLog.size());
+    TEST_ASSERT_FALSE(nativeCC1101().txOverflow);
+#if defined(GDO2)
+    // With GDO2 wired the wait is on that line, and a wait that runs out is counted.
+    TEST_ASSERT_GREATER_THAN_UINT32(gdo2Timeouts, cc1101_get_gdo2_timeout_count());
+#else
+    TEST_ASSERT_EQUAL_UINT32(gdo2Timeouts, cc1101_get_gdo2_timeout_count());
+#endif
+}
+
 // ---------------------------------------------------------------------------
 // Read requests other than 0x40 (#198). These tests drive cc1101_read_request()
 // and the optional read service on the simulated radio.
@@ -1288,6 +1460,29 @@ void test_read_request_stops_when_the_fifo_runs_dry_between_the_parts(void)
     TEST_ASSERT_TRUE(result.failure == ReadFailure::NoReply);
     TEST_ASSERT_EQUAL_UINT32((uint32_t)first_part, (uint32_t)nativeCC1101().txLog.size());
     TEST_ASSERT_EQUAL_UINT32((uint32_t)first_part, nativeCC1101().txOnAir);
+}
+
+void test_read_request_gives_up_on_the_rest_when_the_fifo_stops_draining(void)
+{
+    // The first 39 request bytes go in, then the FIFO holds still: there is never
+    // room for the rest, so it is not written and the shortfall is logged.
+    nativeCC1101Install();
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    nativeCC1101().txLog.clear(); // drop the boot-time GDO2 self-test bytes
+    const size_t first_part = (size_t)77 * 8 + 39;
+    nativeCC1101().txStallAtTxLogSize = first_part;
+    uint8_t request[100];
+    TEST_ASSERT_GREATER_THAN_INT(39, Make_Radian_Request(request, RadianRequest::Frame8, kFixtureMeterYear,
+                                                         kFixtureMeterSerial, 3));
+    uint8_t frame[139];
+    const std::string &log = captureLog();
+
+    const struct radian_read_result result = readRequest(RadianRequest::Frame8, frame, sizeof(frame));
+
+    TEST_ASSERT_TRUE(result.failure == ReadFailure::NoReply);
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)first_part, (uint32_t)nativeCC1101().txLog.size());
+    TEST_ASSERT_FALSE(nativeCC1101().txOverflow);
+    TEST_ASSERT_TRUE(logContains(log, "The request was not sent whole"));
 }
 
 void test_read_request_takes_a_139_byte_reply(void)
@@ -1466,6 +1661,32 @@ void test_extra_read_wake_profile_rejects_unknown_hours(void)
     TEST_ASSERT_EQUAL_STRING("Invalid meter wake hours", status);
 }
 
+void test_extra_read_wake_profile_rejects_opening_after_closing(void)
+{
+    // Both hours are on the clock, but the window would close before it opens.
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    nativeCC1101ArmWindows({{}, meterStream(replyFrame(0x11, {0, 18, 6, 0x1F}), AfterFrame::Noise)});
+    radian_wake_profile profile{9, 17, 0x1F};
+
+    const auto result = MeterExtraReads::readWakeProfile(kFixtureMeterYear, kFixtureMeterSerial, profile);
+
+    TEST_ASSERT_FALSE(result.ok());
+    TEST_ASSERT_TRUE(result.issue == MeterExtraReads::ReplyIssue::InvalidWakeHours);
+    TEST_ASSERT_EQUAL_UINT8(9, profile.opening_hour);
+    TEST_ASSERT_EQUAL_UINT8(17, profile.closing_hour);
+}
+
+void test_extra_read_labels_name_every_kind(void)
+{
+    TEST_ASSERT_EQUAL_STRING("Wake profile", MeterExtraReads::label(MeterExtraReads::Kind::WakeProfile));
+    TEST_ASSERT_EQUAL_STRING("Current flow", MeterExtraReads::label(MeterExtraReads::Kind::CurrentFlow));
+    TEST_ASSERT_EQUAL_STRING("Full FDR", MeterExtraReads::label(MeterExtraReads::Kind::FullFdr));
+    TEST_ASSERT_EQUAL_STRING("Frame 1", MeterExtraReads::label(MeterExtraReads::Kind::Frame1));
+    // Count is the number of kinds, not a read; it gets the same wording as an
+    // unknown kind read through readAndFormat().
+    TEST_ASSERT_EQUAL_STRING("Unknown optional read", MeterExtraReads::label(MeterExtraReads::Kind::Count));
+}
+
 void test_extra_read_wake_profile_can_report_no_listening_days(void)
 {
     TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
@@ -1637,6 +1858,20 @@ void test_extra_read_full_fdr_does_not_send_frame8_after_refusal(void)
     TEST_ASSERT_TRUE(result.issue == MeterExtraReads::ReplyIssue::ShortReply);
     TEST_ASSERT_EQUAL_UINT8(4, result.code);
     TEST_ASSERT_EQUAL_UINT32(47, archive.global_index);
+    assertTransmitted(expectedRequestTransmission(RadianRequest::Frame7, 3));
+}
+
+void test_extra_read_full_fdr_formats_nothing_when_the_meter_is_silent(void)
+{
+    TEST_ASSERT_TRUE(cc1101_init(kReadFrequency));
+    MeterExtraReads::FormattedReading reading{};
+
+    const auto result = MeterExtraReads::readAndFormat(MeterExtraReads::Kind::FullFdr, kFixtureMeterYear,
+                                                      kFixtureMeterSerial, reading);
+
+    TEST_ASSERT_TRUE(result.failure == ReadFailure::NoReply);
+    TEST_ASSERT_EQUAL_STRING("", reading.value);
+    TEST_ASSERT_EQUAL_STRING("", reading.metadata);
     assertTransmitted(expectedRequestTransmission(RadianRequest::Frame7, 3));
 }
 

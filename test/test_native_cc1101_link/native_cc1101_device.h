@@ -101,6 +101,12 @@ struct NativeCC1101
      */
     size_t underflowAtTxLogSize = 0;
     /**
+     * When non-zero, the FIFO stops draining once this many bytes have been
+     * written, while the radio still reports TX: a transmitter that has stopped
+     * clocking data out. Nothing underflows, so the FIFO never makes room again.
+     */
+    size_t txStallAtTxLogSize = 0;
+    /**
      * On-air rate in tenths of a byte per millisecond.
      *
      * 2.4 kbps is 300 bytes a second, so 3 tenths per ms. Draining from the
@@ -152,6 +158,14 @@ struct NativeCC1101
      * and re-strobe recovers, and one that never comes back.
      */
     uint16_t rxEntryFailures = 0;
+    /**
+     * When non-zero, the most bytes one RXBYTES read reports waiting.
+     *
+     * Zero hands the driver up to a full FIFO at each poll. A small value is a
+     * reply arriving a few bytes at a time, so the driver sees the start of the
+     * frame before the rest of it.
+     */
+    size_t rxChunk = 0;
 
     size_t rxRemaining() const { return rxFrame.size() - rxPos; }
 
@@ -208,8 +222,14 @@ inline uint8_t readRegister(NativeCC1101 &device, uint8_t address, bool is_statu
             }
             return (uint8_t)((device.txUnderflow ? 0x80 : 0x00) | device.txBytes);
         case 0x3B: // RXBYTES
-            return (uint8_t)(device.rxRemaining() > kCc1101FifoSize ? kCc1101FifoSize
-                                                                    : device.rxRemaining());
+        {
+            size_t waiting = device.rxRemaining() > kCc1101FifoSize ? kCc1101FifoSize : device.rxRemaining();
+            if (device.rxChunk != 0 && waiting > device.rxChunk)
+            {
+                waiting = device.rxChunk;
+            }
+            return (uint8_t)waiting;
+        }
         default:
             // Status registers that are not modelled read as zero rather than as
             // something that could be mistaken for a real measurement.
@@ -236,6 +256,10 @@ inline uint8_t statusByte(const NativeCC1101 &device, bool is_read)
 inline void advanceTransmit(NativeCC1101 &device, unsigned long elapsed_ms)
 {
     if (!device.txActive)
+    {
+        return;
+    }
+    if (device.txStallAtTxLogSize != 0 && device.txLog.size() >= device.txStallAtTxLogSize)
     {
         return;
     }

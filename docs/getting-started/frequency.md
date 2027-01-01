@@ -57,7 +57,7 @@ A scan takes many steps:
 
 Once a scan gets an answer, it usually sends 15 to 18 more requests to choose and check a frequency. If the chosen frequency fails its check, it can send three more to check the last frequency that answered during the first sweep of nearby frequencies. The meter may hear fewer or more requests, including those sent before the first answer. A false start or a later confirmation reading adds more. The number of steps can vary.
 
-A scan that finds nothing usually costs the meter less than its number of steps. Most steps are too far from the meter's frequency for it to hear them, and in our tests those steps did not change the read counter. The exception is a weak signal: the meter hears every step but the device cannot make out its answers, so every step counts.
+A scan that finds nothing usually costs the meter less than its number of steps. Most steps are too far from the meter's frequency for it to hear them, and in our tests those steps did not change the read counter. A weak signal may be an exception: the meter may hear some steps whose answers the device cannot make out, and each of those counts. We have not measured how often that happens.
 
 So:
 

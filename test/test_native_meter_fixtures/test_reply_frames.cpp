@@ -2,7 +2,8 @@
  * @file test_reply_frames.cpp
  * @brief Parsers for the 0x70 and 0x6A replies (#198)
  *
- * No real 0x70 or 0x6A reply has been captured, so each reply here is built
+ * One water meter answered each of these reads on 1 January 2027, but those
+ * replies are not stored as fixtures, so each reply here is built
  * field by field from docs/protocol/RADIAN_READ_PROTOCOL.md (sections 5.4,
  * 6.2 and 6.4), every field with its own value, and parsed back. The PR #165
  * frames are synthetic too and are used only as a consistency check with that
@@ -198,7 +199,7 @@ void test_frame1_fields(void)
 
 void test_frame7_fields_at_both_lengths(void)
 {
-    // 135 bytes in the apps, 137 in the PR #165 author's report (6.2).
+    // 135 bytes in the apps, 137 in the PR #165 author's report and our 1 January 2027 capture (6.2).
     for (size_t len : {(size_t)135, (size_t)137})
     {
         std::vector<uint8_t> frame = blank_reply(len);
@@ -263,18 +264,25 @@ void test_frame8_fields(void)
 
 void test_reply_parsers_need_the_exact_length(void)
 {
-    // A one-byte error reply, the wrong frame or a frame cut short is not parsed.
+    // A one-byte error reply, the wrong frame or a frame cut short is not parsed,
+    // and neither is a valid frame with no result to fill.
     struct Case
     {
         size_t len;
         bool (*parse)(const uint8_t *, size_t);
+        bool (*parse_without_result)(const uint8_t *, size_t);
     };
     static const Case cases[] = {
-        {22, [](const uint8_t *f, size_t n) { radian_wake_profile_reply r; return radian_parse_wake_profile_reply(f, n, &r); }},
-        {23, [](const uint8_t *f, size_t n) { radian_current_flow_reply r; return radian_parse_current_flow_reply(f, n, &r); }},
-        {129, [](const uint8_t *f, size_t n) { radian_frame1 r; return radian_parse_frame1(f, n, &r); }},
-        {135, [](const uint8_t *f, size_t n) { radian_frame7 r; return radian_parse_frame7(f, n, &r); }},
-        {139, [](const uint8_t *f, size_t n) { radian_frame8 r; return radian_parse_frame8(f, n, &r); }},
+        {22, [](const uint8_t *f, size_t n) { radian_wake_profile_reply r; return radian_parse_wake_profile_reply(f, n, &r); },
+         [](const uint8_t *f, size_t n) { return radian_parse_wake_profile_reply(f, n, nullptr); }},
+        {23, [](const uint8_t *f, size_t n) { radian_current_flow_reply r; return radian_parse_current_flow_reply(f, n, &r); },
+         [](const uint8_t *f, size_t n) { return radian_parse_current_flow_reply(f, n, nullptr); }},
+        {129, [](const uint8_t *f, size_t n) { radian_frame1 r; return radian_parse_frame1(f, n, &r); },
+         [](const uint8_t *f, size_t n) { return radian_parse_frame1(f, n, nullptr); }},
+        {135, [](const uint8_t *f, size_t n) { radian_frame7 r; return radian_parse_frame7(f, n, &r); },
+         [](const uint8_t *f, size_t n) { return radian_parse_frame7(f, n, nullptr); }},
+        {139, [](const uint8_t *f, size_t n) { radian_frame8 r; return radian_parse_frame8(f, n, &r); },
+         [](const uint8_t *f, size_t n) { return radian_parse_frame8(f, n, nullptr); }},
     };
     for (const Case &c : cases)
     {
@@ -282,6 +290,7 @@ void test_reply_parsers_need_the_exact_length(void)
         frame[0] = (uint8_t)c.len;
         TEST_ASSERT_TRUE(c.parse(frame.data(), frame.size()));
         TEST_ASSERT_TRUE(c.parse(frame.data(), c.len));
+        TEST_ASSERT_FALSE(c.parse_without_result(frame.data(), frame.size()));
         TEST_ASSERT_FALSE(c.parse(frame.data(), c.len - 1)); // not all decoded
         TEST_ASSERT_FALSE(c.parse(nullptr, frame.size()));
         for (uint8_t other : {(uint8_t)19, (uint8_t)(c.len - 1), (uint8_t)(c.len + 1)})
@@ -299,7 +308,6 @@ void test_reply_parsers_need_the_exact_length(void)
     std::memset(&reply, 0xAA, sizeof(reply));
     TEST_ASSERT_FALSE(radian_parse_wake_profile_reply(frame.data(), frame.size(), &reply));
     TEST_ASSERT_EQUAL_UINT8(0, reply.wake.opening_hour);
-    TEST_ASSERT_FALSE(radian_parse_wake_profile_reply(frame.data(), frame.size(), nullptr));
 }
 
 void test_frame1_meter_id_follows_the_meter_id_rules(void)

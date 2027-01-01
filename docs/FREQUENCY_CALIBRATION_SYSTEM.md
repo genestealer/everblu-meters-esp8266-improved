@@ -79,17 +79,17 @@ See the [current scan policy](../ESPHOME/README.md#frequency-scans-in-multi-mete
 Every acquisition, refinement and verification read is a full wake-up and `0x40`
 request, so each one the meter hears advances its read counter and uses some of its
 battery. In the #230 capture sweeps, requests the meter did not answer left the counter
-unchanged. At 433.82 MHz a Deep Scan that finds nothing sends 211 requests and a
-recovery scan 244 (33 local, then the full Deep Scan). A scan that finds the meter
+unchanged. At 433.82 MHz a Deep Scan that never hears the meter sends 211 requests and
+a recovery scan 244 (33 local, then the full Deep Scan). A scan that finds the meter
 sends the acquisition steps up to the first response plus usually 15 to 18 more: up to
 12 refinement reads, three candidate reads and, when a calibration is already saved,
 three at that. If the candidate fails verification and differs from the last refinement
 answer, three more reads check that last answer before resuming acquisition. Clipped
-windows and fewer decoded samples reduce the refinement count.
-Each false start adds another refinement and the acquisition steps to the
-next response, plus three candidate reads if that refinement decoded anything.
-The final log line and status message give the number sent (#249). A subsequent
-confirmation reading is separate.
+windows and fewer decoded samples reduce the refinement count. Each false start adds
+another refinement and the acquisition steps to the next response, plus three candidate
+reads if that refinement decoded anything. A scan gives up after the third response it
+cannot confirm. The final log line and status message give the number sent (#249). A
+subsequent confirmation reading is separate.
 
 ### Phase 1: Acquisition (coarse pass)
 
